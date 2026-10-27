@@ -1,8 +1,9 @@
-import { AlertCircle, Box, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Filter, LogIn, Search, Users, X } from "lucide-react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { AlertCircle, Box, Building2, Check, ChevronDown, ChevronRight, Download, FileText, Filter, LogIn, Search, Users, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { Spinner } from "../components/Spinner.jsx";
+import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { exportAuditLogs, getAuditLogs } from "../services/api.js";
 import { auditDayHeading, auditDayKey, auditDescription, auditEntityReference, auditExportFilename, auditLabel, auditMetadataRows, auditRelativeTime, malaysiaAuditDate } from "../utils/audit.js";
@@ -14,7 +15,7 @@ function ActionIcon({ log }) {
   const action = log.action?.toLowerCase() || "";
   const type = log.entity_type?.toUpperCase();
   const positive = /collected|resolved|activated/.test(action) && !action.includes("deactivated");
-  const Icon = positive ? Check : type === "PARCEL_ROOM" ? Building2 : type === "PARCEL" ? Box : type === "DISPUTE" ? AlertCircle : type === "ACCOUNT" ? Users : LogIn;
+  const Icon = positive ? Check : type === "PARCEL_ROOM" ? Building2 : type === "PARCEL" ? Box : type === "DISPUTE" ? AlertCircle : ['ACCOUNT', 'USER_ACCOUNT'].includes(type) ? Users : LogIn;
   return <span className={`audit-action-icon ${positive ? "positive" : type === "DISPUTE" ? "dispute" : "standard"}`}><Icon size={16} aria-hidden="true" /></span>;
 }
 
@@ -65,19 +66,14 @@ function AuditDetails({ log, onClose }) {
     return () => element.close();
   }, []);
   const details = [
-    ["Date & time (Malaysia)", malaysiaAuditDate(log.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit" })],
+    ["Date & time", malaysiaAuditDate(log.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit" })],
     ["Performed by", log.actor?.name || log.actor?.email || "Not available"],
     ["Role", auditLabel(log.actor?.role)],
     ["Entity type", auditLabel(log.entity_type)],
     ["Entity reference", log.entity_type === "PARCEL_ROOM" ? auditEntityReference(log) : log.entity_reference || "Not available"],
     ...(log.entity_type === "PARCEL_ROOM" ? [] : [["Record ID", log.entity_id || "Not available"]])
   ];
-  return <dialog ref={dialog} className="audit-details-dialog" aria-labelledby="audit-details-title" onCancel={onClose} onClick={(event) => {
-    if (event.target === dialog.current) {
-      const rect = dialog.current.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
-    }
-  }}>
+  return <dialog ref={dialog} className="audit-details-dialog" aria-labelledby="audit-details-title" onCancel={onClose}>
     <header><div><span>ACTIVITY DETAILS</span><h2 id="audit-details-title">{auditLabel(log.action)}</h2></div><button type="button" className="audit-icon-button" autoFocus onClick={onClose} title="Close details" aria-label="Close details"><X size={18} /></button></header>
     <div className="audit-details-body">
       <dl>{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
@@ -94,7 +90,7 @@ export function AuditTrailPage() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(10);
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [options, setOptions] = useState({ actions: [], roles: [] });
@@ -107,7 +103,7 @@ export function AuditTrailPage() {
   const [exportError, setExportError] = useState("");
   const [exportSuccess, setExportSuccess] = useState("");
   const exportController = useRef(null);
-  const isAdmin = user?.role === "ADMIN";
+  const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
   const hasFilters = Boolean(filters.search || filters.date || filters.actions.length || filters.role);
 
   useEffect(() => {
@@ -188,26 +184,25 @@ export function AuditTrailPage() {
   });
 
   return <ProtectedLayout profile={user}>
-    <section className="audit-page">
-      {isAdmin && <header className="workspace-page-actions">
-        {isAdmin && <button className="secondary-button audit-export-button" type="button" disabled={exporting || loading || Boolean(error) || search.trim() !== filters.search} onClick={downloadCsv}><Download size={16} aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}</button>}
-      </header>}
-
+    <section className="audit-page compact-data-page">
       <div className="audit-filters" aria-label="Audit Trail filters">
-        <label className="audit-search audit-control"><span className="sr-only">Search audit logs</span><Search size={17} aria-hidden="true" /><input type="search" maxLength={120} placeholder="Search tracking, unit, actor, details..." value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button type="button" title="Clear search" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</label>
-        <label className="audit-date audit-control"><span>Date</span><input aria-label="Date (Malaysia time)" type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} /></label>
+        <label className="audit-search audit-control"><span className="sr-only">Search audit logs</span><Search size={17} aria-hidden="true" /><input type="search" maxLength={120} placeholder={user?.role === 'SUPER_ADMIN' ? 'Search account, email, actor or details...' : 'Search tracking, unit, actor, details...'} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button type="button" title="Clear search" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</label>
+        <label className="audit-date audit-control"><span>Date</span><input aria-label="Date" type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} /></label>
         <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />
-        <label className="audit-role audit-control"><span className="sr-only">Role</span><select aria-label="Role" value={filters.role} onChange={(event) => updateFilter("role", event.target.value)}><option value="">All Roles</option>{(options.roles || []).filter((role) => role !== "SUPER_ADMIN").map((role) => <option value={role} key={role}>{auditLabel(role)}</option>)}</select></label>
+        <label className="audit-role audit-control"><span className="sr-only">Role</span><select aria-label="Role" value={filters.role} onChange={(event) => updateFilter("role", event.target.value)}><option value="">All Roles</option>{(options.roles || []).map((role) => <option value={role} key={role}>{auditLabel(role)}</option>)}</select></label>
         <button className="audit-icon-button" type="button" onClick={resetFilters} disabled={!hasFilters && !search} title="Reset filters" aria-label="Reset filters"><X size={18} /></button>
+        {isAdmin && <button className="secondary-button audit-export-button" type="button" disabled={exporting || loading || Boolean(error) || search.trim() !== filters.search} onClick={downloadCsv}>
+          {exporting ? <Spinner label="Exporting..." /> : <Download size={16} aria-hidden="true" />}{exporting ? 'Exporting...' : 'Export'}
+        </button>}
       </div>
 
       {exportError && <div className="audit-error" role="alert">{exportError}</div>}
       {exportSuccess && <p className="audit-export-success" role="status">{exportSuccess}</p>}
 
-      <div className="audit-log-region" aria-busy={loading}>
-        <div className="audit-list-summary"><span>{loading ? "Loading activities..." : error ? "Audit Trail unavailable" : `${pagination?.total ?? 0} ${(pagination?.total ?? 0) === 1 ? "entry" : "entries"}`}</span><span>Malaysia time (MYT)</span></div>
-        {loading ? <div className="audit-state" role="status"><Spinner label="Loading audit logs..." /></div> : error ? <div className="audit-state audit-error" role="alert"><AlertCircle size={25} /><h2>{forbidden ? "Access restricted" : "Unable to load activities"}</h2><p>{error}</p>{!forbidden && <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>Retry</button>}</div> : logs.length === 0 ? <div className="audit-state"><FileText size={30} /><h2>{hasFilters ? "No matching activities" : "No activities recorded yet"}</h2><p>{hasFilters ? "Try another search, date, action, or role." : "Recorded operational activities will appear here."}</p>{hasFilters && <button className="secondary-button" type="button" onClick={resetFilters}>Reset filters</button>}</div> : <table className="audit-table">
-          <caption className="sr-only">Recorded operational activities in Malaysia time</caption>
+      <div className="audit-log-region compact-table-frame" aria-busy={loading}>
+        <div className="audit-list-summary"><span>{loading ? "Loading activities..." : error ? "Audit Trail unavailable" : `${pagination?.total ?? 0} ${(pagination?.total ?? 0) === 1 ? "entry" : "entries"}`}</span></div>
+        {loading ? <div className="audit-state" role="status"><Spinner label="Loading audit logs..." /></div> : error ? <div className="audit-state audit-error" role="alert"><AlertCircle size={25} /><h2>{forbidden ? "Access restricted" : "Unable to load activities"}</h2><p>{error}</p>{!forbidden && <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>Retry</button>}</div> : logs.length === 0 ? <div className="audit-state"><FileText size={30} /><h2>{hasFilters ? "No matching activities" : "No activities recorded yet"}</h2><p>{hasFilters ? "Try another search, date, action, or role." : "Recorded operational activities will appear here."}</p>{hasFilters && <button className="secondary-button" type="button" onClick={resetFilters}>Reset filters</button>}</div> : <table className="audit-table system-compact-table">
+          <caption className="sr-only">Recorded operational activities</caption>
           <thead><tr><th scope="col">Date & Time</th><th scope="col">Performed By / Role</th><th scope="col">Action / Entity</th><th scope="col">Details</th></tr></thead>
           {groups.map((group) => <tbody key={group.key}>
             <tr className="audit-date-group"><th colSpan={4} scope="rowgroup">{auditDayHeading(group.date)}</th></tr>
@@ -219,13 +214,9 @@ export function AuditTrailPage() {
             </tr>)}
           </tbody>)}
         </table>}
+        <CompactTablePagination pagination={pagination} shown={loading || error ? 0 : logs.length} page={page} pageSize={limit}
+          loading={loading || Boolean(error)} onPage={setPage} onPageSize={value => { setLimit(value); setPage(1); }} label="Audit Trail pages" />
       </div>
-
-      <footer className="audit-pagination">
-        <label>Per page<select aria-label="Records per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); }}><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select></label>
-        <span>{!loading && !error && pagination ? pagination.total_pages > 0 ? `${pagination.total} records - Page ${pagination.page} of ${pagination.total_pages}` : `${pagination.total} records` : ""}</span>
-        <div><button className="audit-icon-button" type="button" title="Previous page" aria-label="Previous page" disabled={loading || Boolean(error) || page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={17} /></button><span className="audit-current-page" aria-current="page">{pagination?.page || page}</span><button className="audit-icon-button" type="button" title="Next page" aria-label="Next page" disabled={loading || Boolean(error) || !pagination || page >= pagination.total_pages} onClick={() => setPage(page + 1)}><ChevronRight size={17} /></button></div>
-      </footer>
     </section>
     {selected && <AuditDetails log={selected} onClose={() => setSelected(null)} />}
   </ProtectedLayout>;

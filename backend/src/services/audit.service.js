@@ -10,6 +10,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   PARCEL_COLLECTED: "Parcel Collected",
   PARCEL_REMINDER_SENT: "Parcel Reminder Sent",
   COLLECTION_VERIFICATION_STARTED: "Collection Verification Started",
+  COLLECTION_PARCEL_REQUESTED: "Collection Parcel Addition Requested",
+  COLLECTION_PARCEL_ACCEPTED: "Collection Parcel Addition Accepted",
+  COLLECTION_PARCEL_DECLINED: "Collection Parcel Addition Declined",
+  COLLECTION_PARCEL_REMOVED: "Collection Parcel Removed",
   BARCODE_VERIFICATION_SUCCEEDED: "Barcode Verification Succeeded",
   BARCODE_VERIFICATION_FAILED: "Barcode Verification Failed",
   COLLECTION_PHOTO_UPLOADED: "Collection Photo Uploaded",
@@ -43,7 +47,9 @@ export const AUDIT_ACTIONS = Object.freeze({
 });
 
 const ACTION_SET = new Set(Object.values(AUDIT_ACTIONS));
-const FILTER_ROLES = new Set(["ADMIN", "GUARD", "RESIDENT", "SYSTEM"]);
+const FILTER_ROLES = new Set(['SUPER_ADMIN', "ADMIN", "GUARD", "RESIDENT", "SYSTEM"]);
+const ACCOUNT_ACTIONS = [AUDIT_ACTIONS.ACCOUNT_CREATED, AUDIT_ACTIONS.ACCOUNT_UPDATED,
+  AUDIT_ACTIONS.ACCOUNT_ACTIVATED, AUDIT_ACTIONS.ACCOUNT_DEACTIVATED];
 const GUARD_OPERATIONAL_ACTIONS = Object.freeze([
   AUDIT_ACTIONS.INVESTIGATION_OPENED,
   AUDIT_ACTIONS.INVESTIGATION_NOTE_ADDED,
@@ -53,6 +59,10 @@ const GUARD_OPERATIONAL_ACTIONS = Object.freeze([
   AUDIT_ACTIONS.PARCEL_DELETED,
   AUDIT_ACTIONS.PARCEL_COLLECTED,
   AUDIT_ACTIONS.COLLECTION_VERIFICATION_STARTED,
+  AUDIT_ACTIONS.COLLECTION_PARCEL_REQUESTED,
+  AUDIT_ACTIONS.COLLECTION_PARCEL_ACCEPTED,
+  AUDIT_ACTIONS.COLLECTION_PARCEL_DECLINED,
+  AUDIT_ACTIONS.COLLECTION_PARCEL_REMOVED,
   AUDIT_ACTIONS.BARCODE_VERIFICATION_SUCCEEDED,
   AUDIT_ACTIONS.BARCODE_VERIFICATION_FAILED,
   AUDIT_ACTIONS.COLLECTION_PHOTO_UPLOADED,
@@ -111,7 +121,6 @@ function sanitizeMetadata(metadata) {
 function normalizeActor(actor) {
   if (!actor) return { userId: null, role: "SYSTEM" };
   const role = normalizeText(actor.role, 20).toUpperCase();
-  if (role === "SUPER_ADMIN") return null;
   if (!FILTER_ROLES.has(role) || !UUID_PATTERN.test(actor.user_id || "")) return null;
   return { userId: actor.user_id, role };
 }
@@ -189,11 +198,22 @@ function isValidIsoDate(value) {
 }
 
 function buildAuditQuery({ requester, filters = {}, forExport = false }) {
-  if (!requester || !["ADMIN", "GUARD"].includes(requester.role)) return { error: "FORBIDDEN" };
+  if (!requester || !['SUPER_ADMIN', "ADMIN", "GUARD"].includes(requester.role)) return { error: "FORBIDDEN" };
 
   const where = [];
   const params = [];
   const add = (value) => { params.push(value); return `$${params.length}`; };
+
+  if (requester.role === 'SUPER_ADMIN') {
+    const accountActions = add(ACCOUNT_ACTIONS), ownActions = add([...OWN_AUTH_ACTIONS, AUDIT_ACTIONS.ACCOUNT_UPDATED]);
+    const actor = add(requester.user_id);
+    where.push(`((al.entity_type='USER_ACCOUNT' AND al.action=ANY(${accountActions}::text[])
+      AND (al.metadata->>'account_role'='ADMIN' OR EXISTS (SELECT 1 FROM users managed
+        WHERE managed.user_id=al.entity_id AND managed.role='ADMIN')))
+      OR (al.actor_user_id=${actor}::uuid AND al.action=ANY(${ownActions}::text[])))`);
+  } else {
+    where.push("al.actor_role <> 'SUPER_ADMIN' AND COALESCE(al.metadata->>'account_role', '') <> 'SUPER_ADMIN'");
+  }
 
   if (requester.role === "GUARD") {
     const operationalParam = add(GUARD_OPERATIONAL_ACTIONS);
@@ -230,7 +250,7 @@ function buildAuditQuery({ requester, filters = {}, forExport = false }) {
 
   const role = normalizeText(filters.role, 20).toUpperCase().replaceAll(" ", "_");
   if (role && !["ALL", "ALL_ROLES"].includes(role)) {
-    if (!FILTER_ROLES.has(role)) return { error: "INVALID_ROLE" };
+    if (!FILTER_ROLES.has(role) || (role === 'SUPER_ADMIN' && requester.role !== 'SUPER_ADMIN')) return { error: "INVALID_ROLE" };
     where.push(`al.actor_role = ${add(role)}`);
   }
 
@@ -291,13 +311,13 @@ export async function listAuditLogs({ requester, filters = {} }) {
     [...query.params, query.limit, offset]
   );
   const total = Number(result.rows[0]?.total_count || 0);
-  const visibleActions = requester.role === "GUARD"
+  const visibleActions = requester.role === 'SUPER_ADMIN' ? [...new Set([...ACCOUNT_ACTIONS, ...OWN_AUTH_ACTIONS])] : requester.role === "GUARD"
     ? [...GUARD_OPERATIONAL_ACTIONS, ...OWN_AUTH_ACTIONS]
     : Object.values(AUDIT_ACTIONS);
   return {
     audit_logs: result.rows.map(toAuditLog),
     pagination: { page: query.page, limit: query.limit, total, total_pages: Math.ceil(total / query.limit) },
-    filter_options: { actions: visibleActions, roles: ["ADMIN", "GUARD", "RESIDENT", "SYSTEM"] }
+    filter_options: { actions: visibleActions, roles: requester.role === 'SUPER_ADMIN' ? ['SUPER_ADMIN', 'ADMIN', 'SYSTEM'] : ["ADMIN", "GUARD", "RESIDENT", "SYSTEM"] }
   };
 }
 
@@ -307,7 +327,7 @@ function csvCell(value) {
 }
 
 export async function exportAuditLogsCsv({ requester, filters = {} }) {
-  if (requester?.role !== "ADMIN") return { error: "EXPORT_FORBIDDEN" };
+  if (!['SUPER_ADMIN', 'ADMIN'].includes(requester?.role)) return { error: "EXPORT_FORBIDDEN" };
   const query = buildAuditQuery({ requester, filters: { ...filters, limit: 10000 }, forExport: true });
   if (query.error) return query;
   const result = await pool.query(
@@ -322,10 +342,11 @@ export async function exportAuditLogsCsv({ requester, filters = {} }) {
     query.params
   );
   const rows = result.rows.map(toAuditLog);
+  const issueWording = value => String(value || '').replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue').replace(/\bdisputes\b/g, 'issues').replace(/\bdispute\b/g, 'issue');
   const header = ["Timestamp", "Actor", "Role", "Action", "Entity Type", "Entity Reference", "Description"];
   const lines = rows.map((row) => [
-    new Date(row.created_at).toISOString(), row.actor.name, row.actor.role, row.action,
-    row.entity_type, row.entity_reference, row.description
+    new Date(row.created_at).toISOString(), row.actor.name, row.actor.role, issueWording(row.action),
+    row.entity_type === 'DISPUTE' ? 'ISSUE' : row.entity_type, row.entity_reference, issueWording(row.description)
   ].map(csvCell).join(","));
   return { csv: [header.map(csvCell).join(","), ...lines].join("\n"), count: rows.length };
 }

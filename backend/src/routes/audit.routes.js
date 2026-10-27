@@ -8,7 +8,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 const router = Router();
 
 router.use(requireAuth);
-router.get("/export", requireRole("ADMIN"), asyncHandler(exportAuditLogs));
-router.get("/", requireRole("ADMIN", "GUARD"), asyncHandler(getAuditLogs));
+router.get("/export", requireRole('SUPER_ADMIN', "ADMIN"), asyncHandler(exportAuditLogs));
+router.get("/", requireRole('SUPER_ADMIN', "ADMIN", "GUARD"), asyncHandler(getAuditLogs));
 
 export default router;

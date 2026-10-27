@@ -1,7 +1,9 @@
 export function auditLabel(value) {
   if (!value) return "Not available";
-  if (!String(value).includes("_") && value !== String(value).toUpperCase()) return String(value)[0].toUpperCase() + String(value).slice(1);
-  return String(value).toLowerCase().split("_").map((word) => word[0]?.toUpperCase() + word.slice(1)).join(" ");
+  const label = !String(value).includes('_') && value !== String(value).toUpperCase()
+    ? String(value)[0].toUpperCase() + String(value).slice(1)
+    : String(value).toLowerCase().split('_').map(word => word[0]?.toUpperCase() + word.slice(1)).join(' ');
+  return label.replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue');
 }
 
 export function auditQuery({ search = "", date = "", actions = [], role = "", page, limit } = {}) {
@@ -84,7 +86,7 @@ export function auditEntityReference(log) {
 }
 
 export function auditDescription(log) {
-  const description = log.description || "No description available.";
+  const description = (log.description || 'No description available.').replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue').replace(/\bdisputes\b/g, 'issues').replace(/\bdispute\b/g, 'issue');
   if (log.entity_type !== "PARCEL_ROOM" && log.action !== "Parcel Room Assignment Changed") return description;
   return description.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[room reference]");
 }
