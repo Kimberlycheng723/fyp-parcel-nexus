@@ -7,7 +7,8 @@ import {
   Clock3,
   MessageCircle,
   Package,
-  RefreshCw
+  RefreshCw,
+  ShieldCheck
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -22,6 +23,8 @@ import {
   markNotificationRead
 } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
+import { issueNotificationPath } from '../utils/disputes.js';
+import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 
 const PAGE_LIMIT = 10;
 const PARCEL_NOTIFICATION_TYPES = new Set([
@@ -33,21 +36,23 @@ const RESIDENT_TABS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
   { key: "parcels", label: "Parcels" },
-  { key: "disputes", label: "Disputes" }
+  { key: "disputes", label: "Issues" }
 ];
 const STAFF_TABS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
-  { key: "disputes", label: "Disputes" }
+  { key: "disputes", label: "Issues" }
 ];
 
 function notificationTone(type) {
+  if (type === 'NEW_DEVICE_SIGN_IN') return 'dispute';
   if (type === "PARCEL_OVERDUE") return "overdue";
   if (type === "DISPUTE_UPDATED") return "dispute";
   return "parcel";
 }
 
 function NotificationIcon({ type }) {
+  if (type === 'NEW_DEVICE_SIGN_IN') return <ShieldCheck size={18} />;
   if (type === "PARCEL_OVERDUE") return <Clock3 size={18} />;
   if (type === "DISPUTE_UPDATED") return <MessageCircle size={18} />;
   return <Package size={18} />;
@@ -55,6 +60,7 @@ function NotificationIcon({ type }) {
 
 function typeBadge(type) {
   return {
+    NEW_DEVICE_SIGN_IN: 'Security',
     PARCEL_ARRIVAL: "Parcel",
     PARCEL_OVERDUE: "Overdue",
     DISPUTE_UPDATED: "Update",
@@ -123,11 +129,12 @@ function emptyMessage(tab) {
     all: "No notifications yet.",
     unread: "You’re all caught up.",
     parcels: "No parcel notifications.",
-    disputes: "No dispute notifications."
+    disputes: "No issue notifications."
   }[tab];
 }
 
 function notificationDestination(notification, isResident) {
+  if (notification.type === 'NEW_DEVICE_SIGN_IN') return { path: ACTIVE_SESSIONS_PATH };
   if (PARCEL_NOTIFICATION_TYPES.has(notification.type)) {
     return {
       path: "/dashboard",
@@ -137,9 +144,7 @@ function notificationDestination(notification, isResident) {
 
   if (notification.type === "DISPUTE_UPDATED") {
     return {
-      path: isResident && notification.related_dispute_id
-        ? `/disputes/${notification.related_dispute_id}`
-        : "/disputes",
+      path: issueNotificationPath(notification, isResident),
       relatedDisputeId: notification.related_dispute_id || null
     };
   }
@@ -322,28 +327,24 @@ export function ResidentNotificationsPage() {
   };
 
   return (
-    <ProtectedLayout profile={layoutProfile} hideTopActions>
+    <ProtectedLayout profile={layoutProfile} pageActions={
+      <button
+        className="notifications-mark-all"
+        type="button"
+        disabled={unreadCount === 0 || isMarkingAll}
+        onClick={handleMarkAllRead}
+      >
+        {isMarkingAll ? (
+          <Spinner label="Marking..." />
+        ) : (
+          <>
+            <CheckCheck size={16} />
+            Mark all as read
+          </>
+        )}
+      </button>
+    }>
       <section className="notifications-page animate-rise">
-        <header className="workspace-page-actions">
-          <div className="notifications-header-actions">
-            <button
-              className="notifications-mark-all"
-              type="button"
-              disabled={unreadCount === 0 || isMarkingAll}
-              onClick={handleMarkAllRead}
-            >
-              {isMarkingAll ? (
-                <Spinner label="Marking..." />
-              ) : (
-                <>
-                  <CheckCheck size={16} />
-                  Mark all as read
-                </>
-              )}
-            </button>
-          </div>
-        </header>
-
         <div className="notification-tabs" role="tablist" aria-label="Notification filters">
           {tabs.map((tab) => (
             <button

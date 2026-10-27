@@ -40,7 +40,7 @@
 .resident-realtime-toast-content strong {
   overflow: hidden;
   color: var(--workspace-dark-ink, #132236);
-  font-size: 14px;
+  font-size: var(--font-size-control);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -50,7 +50,7 @@
   display: -webkit-box;
   overflow: hidden;
   color: var(--workspace-dark-muted, #5b6875);
-  font-size: 12px;
+  font-size: var(--font-size-label);
   line-height: 1.45;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -102,21 +102,20 @@
 
 .notifications-header > div > span {
   color: var(--workspace-dark-muted, #8993a0);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.13em;
 }
 
 .notifications-header h1 {
   margin: 8px 0 5px;
-  font-size: 30px;
-  line-height: 1.15;
+  font: var(--type-page);
 }
 
 .notifications-header p {
   margin: 0;
   color: var(--workspace-dark-muted, #66717e);
-  font-size: 14px;
+  font-size: var(--font-size-control);
 }
 
 .notifications-mark-all {
@@ -131,8 +130,8 @@
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-ink, #1d2732);
   padding: 0 15px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-bold);
 }
 
 .notifications-header-actions {
@@ -184,7 +183,7 @@
   background: transparent;
   color: var(--workspace-dark-muted, #7b8490);
   padding: 0 13px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .notification-tabs button::after {
@@ -199,7 +198,7 @@
 
 .notification-tabs button.active {
   color: var(--workspace-dark-ink, #18222d);
-  font-weight: 800;
+  font-weight: var(--weight-bold);
 }
 
 .notification-tabs button.active::after {
@@ -215,8 +214,8 @@
   border: 1px solid var(--workspace-dark-border, #d4dbe2);
   border-radius: 999px;
   padding: 0 5px;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
 }
 
 .notification-list {
@@ -238,7 +237,7 @@
   background: var(--workspace-dark-soft, #fbfcfd);
   color: var(--workspace-dark-muted, #939ca7);
   padding: 9px 14px;
-  font-size: 10px;
+  font-size: var(--font-size-badge);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -300,7 +299,7 @@
   flex-direction: column;
   gap: 4px;
   color: var(--workspace-dark-ink, #27313b);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
 }
 
@@ -317,11 +316,11 @@
 
 .notification-title-line strong {
   color: var(--workspace-dark-ink, #17212b);
-  font-size: 14px;
+  font-size: var(--font-size-control);
 }
 
 .notification-row.read .notification-title-line strong {
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
 }
 
 .notification-title-line > i {
@@ -341,9 +340,9 @@
   background: var(--workspace-dark-soft, #eef5ff);
   color: #35628d;
   padding: 1px 7px;
-  font-size: 9px;
+  font-size: var(--font-size-badge);
   font-style: normal;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -364,7 +363,7 @@
 .notification-row time {
   align-self: start;
   color: var(--workspace-dark-muted, #8d96a1);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   white-space: nowrap;
 }
 
@@ -399,7 +398,7 @@
   background: var(--workspace-dark-soft, #fff5f3);
   color: #9d2823;
   padding: 12px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .notifications-error span {
@@ -413,7 +412,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
 }
 
 .notification-pagination {
@@ -423,7 +422,7 @@
   gap: 16px;
   margin-top: 18px;
   color: var(--workspace-dark-muted, #66717e);
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .notification-pagination button {
@@ -464,7 +463,7 @@
   }
 
   .notifications-header h1 {
-    font-size: 27px;
+    font: var(--type-page);
   }
 
   .notification-row {

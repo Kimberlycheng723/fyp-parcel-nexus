@@ -19,6 +19,7 @@ const PROFILE_COLUMNS = `
   u.status,
   u.created_at,
   u.updated_at,
+  u.profile_photo_updated_at,
   units.block,
   units.floor,
   units.unit_number,
@@ -58,6 +59,7 @@ function toProfile(row) {
     status: row.status,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    profile_photo_updated_at: row.profile_photo_updated_at,
     unit: row.unit_id
       ? {
           unit_id: row.unit_id,
@@ -100,9 +102,22 @@ export async function updateProfile({ requester, userId, updates }) {
     };
   }
 
+  if (Object.hasOwn(updates, 'email')) {
+    const email = normalizeRequiredString(updates.email).toLowerCase();
+    if (!email) return { error: 'EMAIL_REQUIRED' };
+    if (!isValidEmail(email)) return { error: 'INVALID_EMAIL' };
+    if (email !== currentProfile.email.toLowerCase()) return { error: 'EMAIL_NOT_VERIFIED' };
+  }
+
   const phoneNumber = normalizeRequiredString(updates.phone_number ?? currentProfile.phone_number);
-  const firstName = normalizeOptionalName(updates.first_name ?? currentProfile.first_name);
-  const lastName = normalizeOptionalName(updates.last_name ?? currentProfile.last_name);
+  const hasFullName = currentProfile.role !== 'RESIDENT' && Object.hasOwn(updates, 'full_name');
+  const fullName = hasFullName && typeof updates.full_name === 'string' ? updates.full_name.trim().replace(/\s+/g, ' ') : '';
+  if (hasFullName && !fullName) return { error: 'NAME_REQUIRED' };
+  if (hasFullName && fullName.length > 160) return { error: 'INVALID_PROFILE_FIELDS', fieldErrors: { full_name: 'Full name must be 160 characters or fewer.' } };
+  const nameParts = fullName.split(' ');
+  const keepName = currentProfile.role === 'RESIDENT' || (hasFullName && fullName === [currentProfile.first_name, currentProfile.last_name].filter(Boolean).join(' ').replace(/\s+/g, ' '));
+  const firstName = keepName ? currentProfile.first_name : hasFullName ? nameParts[0] : normalizeOptionalName(updates.first_name ?? currentProfile.first_name);
+  const lastName = keepName ? currentProfile.last_name : hasFullName ? nameParts.slice(1).join(' ') || null : normalizeOptionalName(updates.last_name ?? currentProfile.last_name);
 
   if (!phoneNumber) {
     return {
@@ -110,11 +125,15 @@ export async function updateProfile({ requester, userId, updates }) {
     };
   }
 
-  if (currentProfile.role !== "RESIDENT" && (!firstName || !lastName)) {
+  if (currentProfile.role !== "RESIDENT" && !firstName) {
     return {
       error: "NAME_REQUIRED"
     };
   }
+  const fieldErrors = {};
+  if (phoneNumber.length > 25 || !/^\+?[0-9 ()-]{7,25}$/.test(phoneNumber)) fieldErrors.phone_number = 'Enter a valid phone number.';
+  if ((firstName?.length || 0) > 80 || (lastName?.length || 0) > 80) fieldErrors.full_name = 'Each name part must be 80 characters or fewer.';
+  if (Object.keys(fieldErrors).length) return { error: 'INVALID_PROFILE_FIELDS', fieldErrors };
 
   await pool.query(
     `

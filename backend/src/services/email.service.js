@@ -121,6 +121,28 @@ export async function sendPasswordResetEmail({ to, resetLink }) {
   });
 }
 
+export async function sendAccountStatusEmail({ to, status }) {
+  const reactivated = status === "ACTIVE";
+  const title = `Your Parcel Nexus account has been ${reactivated ? "reactivated" : "deactivated"}`;
+  const message = reactivated
+    ? "Your access to Parcel Nexus has been restored. You can sign in using your existing email address and password."
+    : "You can no longer sign in to Parcel Nexus. Your account records have been retained by the management office.";
+  const support = "If you have any questions or believe this change was made in error, please contact your condominium management office.";
+  const signInUrl = `${getFrontendUrl()}/login`;
+  const result = await sendMail({
+    to,
+    subject: title,
+    text: [title, "", message, ...(reactivated ? ["", `Sign in: ${signInUrl}`] : []), "", support, "", "Parcel Nexus"].join("\n"),
+    html: `<p><strong>${title}</strong></p><p>${message}</p>
+      ${reactivated ? `<p><a href="${escapeHtml(signInUrl)}">Sign in to Parcel Nexus</a></p>` : ""}
+      <p>${support}</p><p>Parcel Nexus</p>`
+  });
+  if (result.sent && Array.isArray(result.accepted) && result.accepted.length === 0) {
+    return { sent: false, failed: true, reason: "RECIPIENT_NOT_ACCEPTED" };
+  }
+  return result;
+}
+
 export async function sendEmailChangeVerificationEmail({ to, verificationLink }) {
   return sendMail({
     to,
@@ -149,7 +171,7 @@ export async function sendEmailChangeVerificationEmail({ to, verificationLink })
   });
 }
 
-export async function sendNotificationEmail({ to, title, message, subject }) {
+export async function sendNotificationEmail({ to, title, message, subject, actionUrl, actionLabel }) {
   const safeTitle = escapeHtml(title);
   const safeMessage = escapeHtml(message);
 
@@ -160,6 +182,7 @@ export async function sendNotificationEmail({ to, title, message, subject }) {
       title,
       "",
       message,
+      ...(actionUrl ? ['', `${actionLabel}: ${actionUrl}`] : []),
       "",
       "Sign in to Parcel Nexus to view your notification history.",
       "",
@@ -168,6 +191,7 @@ export async function sendNotificationEmail({ to, title, message, subject }) {
     html: `
       <p><strong>${safeTitle}</strong></p>
       <p>${safeMessage}</p>
+      ${actionUrl ? `<p><a href="${escapeHtml(actionUrl)}">${escapeHtml(actionLabel)}</a></p>` : ''}
       <p>Sign in to Parcel Nexus to view your notification history.</p>
       <p>Parcel Nexus</p>
     `

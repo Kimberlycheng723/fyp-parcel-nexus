@@ -1,6 +1,9 @@
 import { pool } from "../db/pool.js";
 import { comparePassword } from "../utils/password.js";
 import { signAccessToken } from "../utils/jwt.js";
+import { verifyAccessToken } from '../utils/jwt.js';
+import { authorizeSession } from './authSession.service.js';
+import { recognizeSignIn } from './securityAlert.service.js';
 
 const SAFE_USER_COLUMNS = `
   user_id,
@@ -10,7 +13,10 @@ const SAFE_USER_COLUMNS = `
   phone_number,
   role,
   unit_id,
-  status
+  status,
+  profile_photo_updated_at,
+  session_version,
+  (SELECT full_unit_code FROM units WHERE units.unit_id = users.unit_id) AS unit_full_code
 `;
 
 function toSafeUser(userRow) {
@@ -22,11 +28,13 @@ function toSafeUser(userRow) {
     last_name: userRow.last_name,
     phone_number: userRow.phone_number,
     unit_id: userRow.unit_id,
-    status: userRow.status
+    status: userRow.status,
+    profile_photo_updated_at: userRow.profile_photo_updated_at,
+    unit_full_code: userRow.unit_full_code
   };
 }
 
-export async function loginWithEmailAndPassword({ email, password }) {
+export async function loginWithEmailAndPassword({ email, password, userAgent = '', browserToken = null }) {
   const normalizedEmail = email.trim().toLowerCase();
   const result = await pool.query(
     `
@@ -69,9 +77,15 @@ export async function loginWithEmailAndPassword({ email, password }) {
   }
 
   const safeUser = toSafeUser(user);
+  const accessToken = signAccessToken(user);
+  const sessionId = await authorizeSession(accessToken, verifyAccessToken(accessToken), userAgent);
+  if (!sessionId) return { error: 'INVALID_CREDENTIALS' };
+  const recognizedToken = await recognizeSignIn({ userId: user.user_id, sessionId, browserToken, userAgent });
+  if (!recognizedToken) return { error: 'INVALID_CREDENTIALS' };
 
   return {
-    accessToken: signAccessToken(safeUser),
+    accessToken,
+    browserToken: recognizedToken,
     user: safeUser
   };
 }

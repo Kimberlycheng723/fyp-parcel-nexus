@@ -5,6 +5,8 @@ import { useAuth } from "./AuthContext.jsx";
 import { getUnreadNotificationCount } from "../services/api.js";
 import { acquireRealtimeSocket, releaseRealtimeSocket } from "../services/socket.js";
 import { navigate } from "../utils/navigation.js";
+import { issueNotificationPath } from '../utils/disputes.js';
+import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 
 const ResidentNotificationContext = createContext(null);
 const PARCEL_NOTIFICATION_TYPES = new Set([
@@ -91,15 +93,15 @@ export function ResidentNotificationProvider({ children }) {
     const notification = realtimeToast;
     setRealtimeToast(null);
 
+    if (notification?.type === 'NEW_DEVICE_SIGN_IN') { navigate(ACTIVE_SESSIONS_PATH); return; }
+
     if (notification && PARCEL_NOTIFICATION_TYPES.has(notification.type)) {
       navigate("/dashboard");
       return;
     }
 
     if (notification?.type === "DISPUTE_UPDATED") {
-      navigate(user?.role === "RESIDENT" && notification.related_dispute_id
-        ? `/disputes/${notification.related_dispute_id}`
-        : "/disputes");
+      navigate(issueNotificationPath(notification, user?.role === 'RESIDENT'));
     }
   }
 

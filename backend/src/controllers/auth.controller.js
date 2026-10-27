@@ -2,6 +2,9 @@ import { activateAccount } from "../services/activation.service.js";
 import { getSafeUserById, loginWithEmailAndPassword } from "../services/auth.service.js";
 import { createPasswordResetToken, resetPassword } from "../services/passwordReset.service.js";
 import { AUDIT_ACTIONS, recordAuditLogSafely } from "../services/audit.service.js";
+import { listActiveSessions, renameOwnSession, revokeAllSessions, revokeOwnSession, revokeOtherSessions } from '../services/authSession.service.js';
+import { disconnectAuthSessions } from '../realtime/socket.js';
+import { BROWSER_COOKIE, browserCookieOptions, readBrowserToken } from '../utils/securityAlerts.js';
 
 function isBlank(value) {
   return typeof value !== "string" || value.trim() === "";
@@ -144,12 +147,14 @@ export async function login(req, res) {
     });
   }
 
-  const result = await loginWithEmailAndPassword({ email, password });
+  const result = await loginWithEmailAndPassword({ email, password, userAgent: req.get('user-agent'), browserToken: readBrowserToken(req.get('cookie')) });
 
   if (result.error) {
     const response = loginErrorResponse(result.error);
     return res.status(response.status).json(response.body);
   }
+
+  res.cookie(BROWSER_COOKIE, result.browserToken, browserCookieOptions());
 
   await recordAuditLogSafely({
     actor: result.user,
@@ -238,6 +243,8 @@ export async function getCurrentUser(req, res) {
 }
 
 export async function logout(req, res) {
+  await revokeOwnSession(req.user.user_id, req.sessionId);
+  disconnectAuthSessions(req.user.user_id, req.sessionId);
   await recordAuditLogSafely({
     actor: req.user,
     action: AUDIT_ACTIONS.LOGOUT,
@@ -250,4 +257,44 @@ export async function logout(req, res) {
   return res.json({
     message: "Logout successful. Please remove the access token on the client."
   });
+}
+
+export async function activeDevices(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.json({ sessions: await listActiveSessions(req.user.user_id, req.sessionId) });
+}
+export async function renameDevice(req, res) {
+  const id = req.params.sessionId?.toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return res.status(400).json({ message: 'Choose a valid device session.' });
+  const rawName = req.body?.name;
+  const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ') : '';
+  if (!name || name.length > 60 || /[\u0000-\u001f\u007f]/.test(rawName)) return res.status(400).json({ message: 'Enter a device name between 1 and 60 characters.' });
+  const session = await renameOwnSession(req.user.user_id, id, name);
+  if (!session) return res.status(404).json({ message: 'This device session is no longer active.' });
+  return res.json({ session });
+}
+export async function logoutAll(req, res) {
+  await revokeAllSessions(req.user.user_id);
+  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
+    description: 'Signed out of all devices.', metadata: { all_devices: true } });
+  disconnectAuthSessions(req.user.user_id);
+  return res.json({ message: 'Signed out of all devices, including this one.' });
+}
+
+export async function logoutDevice(req, res) {
+  const id = req.params.sessionId?.toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return res.status(400).json({ message: 'Choose a valid device session.' });
+  if (id === req.sessionId) return res.status(400).json({ message: 'Use Log out to sign out of this device.' });
+  if (!await revokeOwnSession(req.user.user_id, id, { forgetBrowser: true })) return res.status(404).json({ message: 'This device session is no longer active.' });
+  disconnectAuthSessions(req.user.user_id, id);
+  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: id, description: 'Signed out another device.' });
+  return res.json({ message: 'Device signed out.' });
+}
+
+export async function logoutOthers(req, res) {
+  const ids = await revokeOtherSessions(req.user.user_id, req.sessionId);
+  if (!ids) return res.status(401).json({ message: 'Please sign in again.' });
+  ids.forEach(id => disconnectAuthSessions(req.user.user_id, id));
+  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id, description: 'Signed out all other devices.', metadata: { other_devices: true } });
+  return res.json({ message: 'All other devices signed out. This device remains signed in.' });
 }

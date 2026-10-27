@@ -1,0 +1,166 @@
+.account-profile-redesign { width: 100%; max-width: none; padding-top: 0; }
+.account-profile-editor { display: grid; grid-template-columns: minmax(192px, 24%) minmax(0, 1fr); align-items: start; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
+.account-profile-editor .is-profile-panel { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-self: stretch; margin: 0; padding: 32px 24px; border: 0; }
+.account-profile-editor .is-profile-panel::after { content: ''; position: absolute; top: 24px; bottom: 24px; right: 0; border-right: 1px solid var(--workspace-border); }
+.is-profile-panel > div:first-child { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.is-profile-panel .account-photo-controls { flex-direction: column; gap: 14px; margin: 0; }
+.profile-photo-preview { position: relative; }
+.is-profile-panel .account-avatar-large { width: 128px; height: 128px; font-size: 28px; font-weight: 500; }
+.profile-camera-button { position: absolute; right: 0; bottom: 4px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 2px solid var(--workspace-surface); border-radius: 50%; background: var(--workspace-ink); color: var(--workspace-surface); cursor: pointer; }
+.account-profile-redesign .profile-change-photo { min-width: 128px; min-height: 36px; color: var(--workspace-nav-accent); background: var(--workspace-surface); border-color: var(--workspace-border); }
+.profile-remove-photo { position: absolute; top: 0; right: 0; display: inline-grid; place-items: center; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid var(--workspace-border); border-radius: 50%; background: var(--workspace-surface); color: var(--workspace-muted); cursor: pointer; }
+.profile-remove-photo:hover:not(:disabled) { background: var(--workspace-search); color: var(--workspace-status-overdue); }
+.profile-remove-tooltip { position: absolute; z-index: 5; right: 0; top: calc(100% + 6px); visibility: hidden; padding: 5px 8px; border: 1px solid var(--workspace-border); border-radius: 4px; background: var(--workspace-surface); color: var(--workspace-ink); font: 400 12px/1.4 var(--font-body); white-space: nowrap; pointer-events: none; }
+.profile-remove-photo:not(:disabled):is(:hover,:focus-visible) .profile-remove-tooltip { visibility: visible; }
+.shared-staff-avatar { display: inline-grid; place-items: center; width: 100%; height: 100%; min-width: 0; overflow: hidden; border-radius: 50%; font: inherit; color: inherit; }
+.shared-staff-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-crop-dialog { box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 16px 20px 20px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); }
+.profile-crop-dialog::backdrop { background: #0009; }
+.profile-crop-dialog header, .profile-crop-dialog footer, .profile-crop-tools, .profile-crop-header-actions { display: flex; align-items: center; gap: 8px; }
+.profile-crop-dialog header { justify-content: space-between; margin-bottom: 12px; }
+.profile-crop-header-actions { flex-shrink: 0; gap: 0; }
+.profile-crop-dialog h2 { margin: 0; font: 600 18px/1.4 var(--font-body); }
+.profile-crop-icon { display: inline-grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--workspace-muted); cursor: pointer; }
+.profile-crop-icon:disabled { cursor: default; opacity: .45; }
+.profile-crop-icon:focus-visible, .profile-crop-stage:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
+.profile-crop-icon:hover:not(:disabled) { background: var(--workspace-search); color: var(--workspace-ink); }
+.profile-crop-stage { position: relative; width: min(100%, calc(100dvh - 232px)); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 6px; background: #181818; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.profile-crop-stage:active { cursor: grabbing; }
+.profile-crop-stage img { position: absolute; max-width: none; max-height: none; transform: translate(-50%, -50%); object-fit: fill; pointer-events: none; user-select: none; }
+.profile-crop-mask { position: absolute; inset: 0; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 300px #0009; pointer-events: none; }
+.profile-crop-help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.profile-crop-tools { max-width: 320px; margin: 12px auto 0; color: var(--workspace-muted); }
+.profile-crop-tools input { flex: 1; min-width: 0; height: 36px; accent-color: var(--workspace-accent); cursor: pointer; }
+.profile-crop-dialog footer { justify-content: flex-end; gap: 12px; margin-top: 16px; }
+.profile-crop-dialog footer button { min-height: 44px; }
+.profile-crop-error { margin: 12px 0 0; color: var(--workspace-status-overdue); font-size: 13px; }
+@media (max-width: 700px) {
+  .profile-crop-dialog { padding: 12px 16px 16px; }
+  .profile-crop-dialog h2 { font-size: 16px; }
+  .profile-crop-stage { width: min(100%, calc(100dvh - 188px)); }
+  .profile-crop-tools { display: none; }
+  .profile-crop-dialog footer button { flex: 1; justify-content: center; }
+}
+.is-profile-panel .account-error, .is-profile-panel .account-success { line-height: 1.6; margin-top: 18px; overflow-wrap: anywhere; text-align: center; }
+.parcel-workspace-shell .account-profile-redesign .settings-card { min-width: 0; padding: 24px; }
+.account-profile-redesign .card-heading { gap: 12px; padding: 0 0 16px; }
+.account-profile-redesign .card-heading h2 { font-size: 15px; }
+.account-profile-redesign .is-profile-summary .card-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+.is-profile-summary .card-heading > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.profile-detail-list { margin: 0; }
+.profile-detail-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 16px; min-height: 80px; padding: 16px 0; border-bottom: 1px solid var(--workspace-border); }
+.profile-detail-row:last-child { border-bottom: 0; }
+.profile-detail-row dt { display: flex; align-items: center; gap: 16px; margin: 0; color: var(--workspace-ink); font: 400 14px/1.5 var(--font-body); }
+.profile-detail-row dt > svg { flex-shrink: 0; color: var(--workspace-muted); }
+.profile-detail-row dt > label { margin: 0; font: inherit; color: inherit; }
+.profile-detail-row dd { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 44px; margin: 0; overflow-wrap: anywhere; color: var(--workspace-ink); font: 400 14px/1.6 var(--font-body); }
+.profile-unit-lock { display: inline-flex; flex-shrink: 0; color: var(--workspace-muted); }
+.profile-detail-row .profile-phone-field { width: 100%; }
+.account-profile-redesign .profile-detail-input { width: 100%; min-width: 0; height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--workspace-border); border-radius: 6px; color: var(--workspace-ink); background: var(--workspace-surface); font: 400 14px/1.5 var(--font-body); }
+.account-profile-redesign .profile-detail-input:focus { outline: 2px solid var(--workspace-border-hover); outline-offset: 1px; box-shadow: none; }
+.account-profile-redesign .profile-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 0; }
+.account-profile-redesign .profile-field { min-width: 0; }
+.account-profile-redesign .profile-field > span, .profile-phone-field > label { display: block; margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--workspace-ink); }
+.profile-input-shell, .profile-readonly-shell { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); }
+.profile-input-shell > svg, .profile-readonly-shell > svg { flex-shrink: 0; color: var(--workspace-muted); }
+.account-profile-redesign .profile-input-shell input, .account-profile-redesign .profile-readonly-shell input { flex: 1; min-width: 0; width: 100%; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: 0; color: var(--workspace-ink); }
+.profile-input-shell:has(input[readonly]), .account-profile-redesign .profile-readonly-shell { background: var(--workspace-search); }
+.profile-input-shell:focus-within, .profile-phone-shell:focus-within { outline: 2px solid var(--workspace-border-hover); outline-offset: 1px; }
+.account-profile-redesign .profile-input-shell input:not([readonly]):focus { border: 0; box-shadow: none; outline: 0; }
+.account-profile-redesign .readonly-field small { margin-top: 10px; font-size: 12px; }
+.account-profile-redesign .readonly-field small > svg { display: none; }
+.account-profile-redesign .profile-actions { margin-top: 24px; }
+.account-profile-redesign .profile-actions:empty { margin: 0; }
+.profile-external-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.account-profile-redesign :is(.form-success,.form-error) { margin: 20px 0 0; font-size: 13px; line-height: 1.6; }
+.profile-phone-field { position: relative; }
+.profile-phone-shell { display: flex; align-items: stretch; min-width: 0; min-height: 44px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); }
+.profile-phone-shell.is-readonly { background: var(--workspace-search); }
+.profile-phone-code { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 88px; width: 88px; padding: 0 10px; border: 0; border-right: 1px solid var(--workspace-border); border-radius: 6px 0 0 6px; color: var(--workspace-ink); background: var(--workspace-accent-soft); cursor: pointer; }
+.profile-phone-code:disabled { color: var(--workspace-muted); cursor: default; background: transparent; opacity: 1; }
+.account-profile-redesign .profile-phone-code span { margin: 0; color: inherit; font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.account-profile-redesign .profile-phone-shell input { min-width: 0; flex: 1; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: 0 6px 6px 0; background: transparent; box-shadow: none; outline: 0; color: var(--workspace-ink); }
+.account-profile-redesign .profile-phone-shell input:focus { outline: 0; box-shadow: none; border: 0; }
+.profile-country-menu { position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; width: min(360px, 100%); padding: 8px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); box-shadow: 0 8px 24px #0000001a; }
+.profile-country-search { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 0 10px; border: 1px solid var(--workspace-border); border-radius: 4px; color: var(--workspace-muted); }
+.account-profile-redesign .profile-country-search input { min-width: 0; min-height: 36px; padding: 0; border: 0; box-shadow: none; background: transparent; }
+.profile-country-menu ul { max-height: 220px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; }
+.profile-country-menu button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--workspace-ink); text-align: left; cursor: pointer; }
+.profile-country-menu .is-active button, .profile-country-menu button:hover { background: var(--workspace-search); }
+.account-profile-redesign .profile-country-menu span { color: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; }
+.profile-country-menu p { padding: 12px; color: var(--workspace-muted); font-size: 13px; }
+.account-settings-redesign { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 24px; width: 100%; align-items: start; padding-top: 12px; }
+.account-settings-tabs { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 96px; }
+.account-settings-tabs button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 10px 12px; border: 0; border-radius: 6px; color: var(--workspace-muted); background: transparent; text-align: left; line-height: 1.5; cursor: pointer; }
+.account-settings-tabs button > svg { flex-shrink: 0; }
+.account-settings-tabs button[aria-selected=true] { color: var(--workspace-nav-accent); background: var(--workspace-accent-soft); font-weight: 500; }
+.account-settings-tabs button:hover { background: var(--workspace-search); }
+.account-settings-panels { min-width: 0; container-type: inline-size; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
+.account-settings-panels:has(> #account-panel-profile:not([hidden])) { border: 0; border-radius: 0; background: transparent; }
+.account-settings-redesign [role=tabpanel][hidden] { display: none; }
+.account-settings-redesign .account-security-panel { display: block; padding: 0; border: 0; }
+.account-security-heading { padding: 22px 24px; border-bottom: 1px solid var(--workspace-border); }
+.account-settings-redesign .account-setting-command { padding: 24px; border-bottom: 1px solid var(--workspace-border); gap: 14px; }
+.account-settings-redesign .account-setting-command > div { flex-basis: 180px; }
+.account-security-symbol, .account-device-symbol { display: inline-grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 7px; color: var(--workspace-nav-accent); background: var(--workspace-accent-soft); }
+.account-device-symbol { width: 46px; height: 46px; background: var(--workspace-search); color: var(--workspace-muted); }
+.account-settings-redesign .account-setting-command p { font-size: 12px; }
+.account-devices-section { padding: 24px; }
+.account-settings-redesign .account-devices-heading { margin: 0 0 20px; align-items: flex-start; gap: 12px; }
+.account-settings-redesign .account-devices-heading h3 { font-size: 16px; font-weight: 600; }
+.account-settings-redesign .account-device-list { margin: 0; border-top: 1px solid var(--workspace-border); }
+.account-settings-redesign .account-device-list li { min-height: 90px; gap: 14px; padding: 18px 0; }
+.account-device-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.account-settings-redesign .account-device-list strong { font-size: 14px; font-weight: 600; }
+.account-settings-redesign .account-device-list small { font-size: 13px; }
+.account-settings-redesign .account-device-signout { min-width: 80px; min-height: 38px; }
+.account-device-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.account-settings-redesign .account-device-footer p { margin: 0; max-width: 36ch; font-size: 12px; }
+.account-signout-others { flex-shrink: 0; min-height: 40px; padding: 8px 14px; border: 1px solid var(--workspace-status-overdue); border-radius: 6px; color: var(--workspace-status-overdue); background: transparent; cursor: pointer; }
+.account-signout-others:hover:not(:disabled) { background: var(--workspace-search); }
+.account-signout-others:disabled { color: var(--workspace-muted); border-color: var(--workspace-border); opacity: .6; cursor: not-allowed; }
+.account-signout-everywhere { display: flex; align-items: center; gap: 7px; margin-top: 20px; min-height: 36px; border: 0; border-radius: 4px; padding: 6px 0; background: transparent; color: var(--workspace-muted); cursor: pointer; }
+.account-signout-everywhere:hover { color: var(--workspace-status-overdue); }
+.parcel-workspace-shell .account-settings-redesign .settings-card { display: block; padding: 24px; border-bottom: 0; }
+.account-settings-redesign .settings-card .card-heading { padding-bottom: 24px; }
+.account-settings-redesign .settings-card .typed-preference-list { gap: 28px; }
+.account-settings-redesign .preference-card-action { margin-top: 8px; }
+@container (max-width: 680px) {
+  .account-profile-editor { grid-template-columns: minmax(0, 1fr); }
+  .account-profile-editor .is-profile-panel { border-bottom: 1px solid var(--workspace-border); padding: 24px; }
+  .account-profile-editor .is-profile-panel::after { display: none; }
+  .profile-detail-row { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 16px 0; }
+  .profile-detail-row dt { gap: 12px; font-size: 13px; }
+  .profile-detail-row dd { padding-left: 32px; }
+  .is-profile-panel .account-avatar-large { width: 96px; height: 96px; }
+}
+@media (max-width: 1000px) {
+  .account-settings-redesign { grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
+  .account-device-footer { flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .account-profile-editor { grid-template-columns: minmax(0, 1fr); }
+  .account-profile-editor .is-profile-panel { border: 0; border-bottom: 1px solid var(--workspace-border); padding: 24px; }
+  .account-profile-editor .is-profile-panel::after { display: none; }
+  .profile-detail-row { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 16px 0; }
+  .profile-detail-row dt { gap: 12px; font-size: 13px; }
+  .profile-detail-row dd { padding-left: 32px; }
+  .is-profile-panel .account-avatar-large { width: 96px; height: 96px; }
+  .parcel-workspace-shell .account-profile-redesign .settings-card { padding: 24px 20px; }
+  .account-settings-redesign { display: block; }
+  .account-settings-tabs { position: static; flex-direction: row; gap: 8px; margin-bottom: 16px; }
+  .account-settings-tabs button { flex: 1; gap: 8px; padding: 10px; font-size: 12px; }
+  .account-security-heading { padding: 20px; }
+  .account-settings-redesign .account-setting-command { padding: 20px; }
+  .account-settings-redesign .account-setting-command > div { flex: 1 1 160px; }
+  .account-setting-command > button { margin-left: 56px; }
+  .account-devices-section { padding: 20px; }
+  .account-settings-redesign .account-device-list li { gap: 10px; flex-wrap: wrap; }
+  .account-device-symbol { width: 38px; height: 38px; }
+  .account-settings-redesign .account-device-list strong { font-size: 13px; }
+  .account-settings-redesign .account-device-list small { font-size: 12px; }
+  .account-settings-redesign .account-device-signout { min-width: 66px; padding: 6px 10px; font-size: 12px; }
+  .account-device-footer { align-items: stretch; gap: 14px; }
+  .account-signout-others { width: 100%; }
+  .parcel-workspace-shell .account-settings-redesign .settings-card { padding: 20px; }
+}

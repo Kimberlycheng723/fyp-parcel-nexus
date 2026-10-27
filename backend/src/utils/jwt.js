@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { randomUUID } from 'node:crypto';
 
 const ACCESS_TOKEN_EXPIRES_IN = "1h";
 const EMAIL_CHANGE_TOKEN_EXPIRES_IN = "30m";
@@ -16,7 +17,9 @@ export function signAccessToken(user) {
     {
       sub: user.user_id,
       email: user.email,
-      role: user.role
+      role: user.role,
+      ver: user.session_version || 0,
+      jti: randomUUID()
     },
     getAccessTokenSecret(),
     {

@@ -12,16 +12,20 @@ const ribbons = [
   { x: "32px", y: "-22px", turn: "160deg", color: "#3065ff", delay: "140ms" }
 ];
 
-export function AuthSuccessDialog({ open, title, message, onContinue, continueLabel = "Go to Sign in", onDismiss }) {
+export function AuthSuccessDialog({ open, title, message, onContinue, continueLabel = "Go to Sign in", onDismiss,
+  secondaryLabel = 'Stay on this page', artwork, reference, className = '', lockScroll = false }) {
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return;
     const dialog = ref.current;
     const previousFocus = document.activeElement;
+    const overflow = document.body.style.overflow;
+    if (lockScroll) document.body.style.overflow = 'hidden';
     const form = dialog.closest(".pr-auth-inner");
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
+      if (lockScroll) document.body.style.overflow = overflow;
       if (previousFocus?.isConnected && previousFocus !== document.body && !previousFocus.hasAttribute("disabled")) previousFocus.focus();
       else if (form?.isConnected) form.querySelector("input:not(:disabled), button:not(:disabled)")?.focus();
     };
@@ -29,22 +33,23 @@ export function AuthSuccessDialog({ open, title, message, onContinue, continueLa
 
   if (!open) return null;
   return (
-    <dialog ref={ref} className="auth-success-dialog" aria-labelledby="auth-success-title" aria-describedby="auth-success-description"
+    <dialog ref={ref} className={`auth-success-dialog ${className}`} aria-labelledby="auth-success-title" aria-describedby="auth-success-description"
       onCancel={(event) => {event.preventDefault();(onDismiss || onContinue)();}}>
       <div className="auth-success-art" aria-hidden="true">
-        <img src={celebration} alt="" width="88" height="88" />
+        {artwork || <><img src={celebration} alt="" width="88" height="88" />
         <span className="auth-success-burst">
           {ribbons.map((ribbon, index) => (
             <span key={index} className={index < 4 ? "auth-success-ribbon" : "auth-success-confetti"}
               style={{ "--burst-x": ribbon.x, "--burst-y": ribbon.y, "--burst-turn": ribbon.turn,
                 "--burst-color": ribbon.color, "--burst-delay": ribbon.delay }} />
           ))}
-        </span>
+        </span></>}
       </div>
       <h2 id="auth-success-title">{title}</h2>
       <p id="auth-success-description">{message}</p>
+      {reference && <dl className="auth-success-reference"><dt>{reference.label}</dt><dd>{reference.value}</dd></dl>}
       <button className="pr-primary" type="button" onClick={onContinue}>{continueLabel}</button>
-      {onDismiss && <button className="auth-success-secondary" type="button" onClick={onDismiss}>Stay on this page</button>}
+      {onDismiss && <button className="auth-success-secondary" type="button" onClick={onDismiss}>{secondaryLabel}</button>}
     </dialog>
   );
 }

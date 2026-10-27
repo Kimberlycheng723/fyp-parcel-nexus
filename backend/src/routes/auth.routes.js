@@ -6,6 +6,11 @@ import {
   getCurrentUser,
   login,
   logout,
+  activeDevices,
+  renameDevice,
+  logoutAll,
+  logoutDevice,
+  logoutOthers,
   resetPasswordWithToken
 } from "../controllers/auth.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
@@ -19,5 +24,10 @@ router.post("/forgot-password", asyncHandler(forgotPassword));
 router.post("/reset-password", asyncHandler(resetPasswordWithToken));
 router.get("/me", requireAuth, asyncHandler(getCurrentUser));
 router.post("/logout", requireAuth, asyncHandler(logout));
+router.get('/sessions', requireAuth, asyncHandler(activeDevices));
+router.patch('/sessions/:sessionId', requireAuth, asyncHandler(renameDevice));
+router.post('/logout-all', requireAuth, asyncHandler(logoutAll));
+router.post('/logout-others', requireAuth, asyncHandler(logoutOthers));
+router.delete('/sessions/:sessionId', requireAuth, asyncHandler(logoutDevice));
 
 export default router;

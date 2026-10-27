@@ -4,12 +4,14 @@ import { comparePassword, hashPassword } from "../utils/password.js";
 import { validatePasswordStrength } from "../utils/passwordValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { generateSecureToken, hashToken } from "../utils/token.js";
+import { revokeAllSessions } from './authSession.service.js';
+import { disconnectAuthSessions } from '../realtime/socket.js';
 
 const RESET_TOKEN_EXPIRY_MINUTES = 15;
 const FORGOT_PASSWORD_MESSAGE =
   "If the email is registered and active, password reset instructions will be sent.";
 
-export async function createPasswordResetToken({ email }) {
+export async function createPasswordResetToken({ email, requireDelivery = false }) {
   const normalizedEmail = email.trim().toLowerCase();
   const userResult = await pool.query(
     `
@@ -25,6 +27,7 @@ export async function createPasswordResetToken({ email }) {
 
   if (!user || user.status !== "ACTIVE") {
     return {
+      ...(requireDelivery ? { error: 'ACCOUNT_UNAVAILABLE' } : {}),
       message: FORGOT_PASSWORD_MESSAGE
     };
   }
@@ -78,6 +81,8 @@ export async function createPasswordResetToken({ email }) {
         resetLink
       });
 
+      if (requireDelivery && (!emailResult.sent || emailResult.rejected?.length)) return { error: 'EMAIL_SEND_FAILED' };
+
       if (process.env.NODE_ENV === "development") {
         response.email = {
           sent: emailResult.sent,
@@ -86,6 +91,7 @@ export async function createPasswordResetToken({ email }) {
       }
     } catch (error) {
       console.error("Password reset email failed to send.");
+      if (requireDelivery) return { error: 'EMAIL_SEND_FAILED' };
 
       if (process.env.NODE_ENV === "development") {
         response.email = {
@@ -202,6 +208,7 @@ export async function resetPassword({ token, newPassword }) {
       `,
       [passwordHash, user.user_id]
     );
+    await revokeAllSessions(user.user_id, client);
 
     await client.query(
       `
@@ -225,6 +232,7 @@ export async function resetPassword({ token, newPassword }) {
 
     await client.query("COMMIT");
 
+    disconnectAuthSessions(user.user_id);
     return {
       success: true
     };

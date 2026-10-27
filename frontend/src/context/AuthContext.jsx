@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../services/api.js";
 import { getAccessToken, removeAccessToken, setAccessToken } from "../services/tokenStorage.js";
 import { navigate, replaceNavigate } from "../utils/navigation.js";
+import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 
 const AuthContext = createContext(null);
 const SESSION_NOTICE_KEY = "parcel_nexus_session_notice";
@@ -39,12 +40,14 @@ function tokenExpiryTime(tokenValue) {
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getAccessToken());
   const [user, setUser] = useState(null);
+  const [staffPhotoVersions, setStaffPhotoVersions] = useState({});
   const [isCheckingSession, setIsCheckingSession] = useState(Boolean(getAccessToken()));
 
   function clearSession({ expired = false } = {}) {
     removeAccessToken();
     setToken(null);
     setUser(null);
+    setStaffPhotoVersions({});
 
     if (expired) {
       sessionStorage.setItem(SESSION_NOTICE_KEY, SESSION_EXPIRED_MESSAGE);
@@ -92,7 +95,7 @@ export function AuthProvider({ children }) {
         method: "POST"
       });
     } catch (error) {
-      // Removing the token locally is still the important logout action for JWT.
+      // Clear this browser even when the server cannot be reached.
     }
 
     clearSession();
@@ -111,6 +114,20 @@ export function AuthProvider({ children }) {
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    const socket = acquireRealtimeSocket();
+    const revoked = () => clearSession({ expired: true });
+    const photoChanged = event => {
+      if (!event?.user_id || !['ADMIN', 'GUARD', 'SUPER_ADMIN'].includes(user.role)) return;
+      setStaffPhotoVersions(current => ({ ...current, [event.user_id]: event.profile_photo_updated_at || null }));
+      if (event.user_id === user.user_id) void refreshUser();
+    };
+    socket.on('auth:revoked', revoked);
+    socket.on('profile:photo-changed', photoChanged);
+    return () => { socket.off('auth:revoked', revoked); socket.off('profile:photo-changed', photoChanged); releaseRealtimeSocket(); };
+  }, [token, user?.user_id]);
 
   useEffect(() => {
     if (!token) {
@@ -141,6 +158,7 @@ export function AuthProvider({ children }) {
     () => ({
       token,
       user,
+      staffPhotoVersions,
       isAuthenticated: Boolean(token && user),
       isCheckingSession,
       login,
@@ -148,7 +166,7 @@ export function AuthProvider({ children }) {
       clearSession,
       refreshUser
     }),
-    [token, user, isCheckingSession]
+    [token, user, isCheckingSession, staffPhotoVersions]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

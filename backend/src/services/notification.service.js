@@ -2,12 +2,14 @@ import { pool } from "../db/pool.js";
 import { emitToUser } from "../realtime/socket.js";
 import { sendNotificationEmail } from "./email.service.js";
 import { sendBrowserPush } from "./webPush.service.js";
+import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 
 export const NOTIFICATION_TYPES = Object.freeze([
   "PARCEL_ARRIVAL",
   "PARCEL_OVERDUE",
   "DISPUTE_UPDATED",
-  "PARCEL_COMMUNITY_ALERT"
+  "PARCEL_COMMUNITY_ALERT",
+  "NEW_DEVICE_SIGN_IN"
 ]);
 
 const NOTIFICATION_TYPE_SET = new Set(NOTIFICATION_TYPES);
@@ -20,15 +22,15 @@ const ROLE_NOTIFICATION_POLICY = Object.freeze({
     ])
   }),
   ADMIN: Object.freeze({
-    notificationTypes: Object.freeze(["DISPUTE_UPDATED"]),
+    notificationTypes: Object.freeze(["DISPUTE_UPDATED", "NEW_DEVICE_SIGN_IN"]),
     optionalChannels: Object.freeze(["email_enabled", "browser_push_enabled"])
   }),
   GUARD: Object.freeze({
-    notificationTypes: Object.freeze(["DISPUTE_UPDATED"]),
+    notificationTypes: Object.freeze(["DISPUTE_UPDATED", "NEW_DEVICE_SIGN_IN"]),
     optionalChannels: Object.freeze(["email_enabled", "browser_push_enabled"])
   }),
   SUPER_ADMIN: Object.freeze({
-    notificationTypes: Object.freeze(["DISPUTE_UPDATED"]),
+    notificationTypes: Object.freeze(["DISPUTE_UPDATED", "NEW_DEVICE_SIGN_IN"]),
     optionalChannels: Object.freeze(["email_enabled", "browser_push_enabled"])
   })
 });
@@ -66,16 +68,19 @@ function toPositiveInteger(value, fallback, maximum) {
 }
 
 function toSafeNotification(row) {
+  const issueText = value => row.type === 'DISPUTE_UPDATED' && typeof value === 'string'
+    ? value.replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue').replace(/\bdisputes\b/g, 'issues').replace(/\bdispute\b/g, 'issue') : value;
   return {
     notification_id: row.notification_id,
     type: row.type,
-    title: row.title,
-    message: row.message,
+    title: issueText(row.title),
+    message: issueText(row.message),
     related_parcel_id: row.related_parcel_id,
     related_dispute_id: row.related_dispute_id,
     is_read: Boolean(row.is_read),
     read_at: row.read_at,
-    created_at: row.created_at
+    created_at: row.created_at,
+    ...(row.type === 'NEW_DEVICE_SIGN_IN' ? { action_url: ACTIVE_SESSIONS_PATH } : {})
   };
 }
 
@@ -130,7 +135,7 @@ async function ensurePreferenceRows(recipient, client = pool) {
         TRUE,
         CASE WHEN notification_type = 'PARCEL_COMMUNITY_ALERT' THEN FALSE ELSE TRUE END,
         FALSE,
-        FALSE
+        notification_type = 'NEW_DEVICE_SIGN_IN'
       FROM UNNEST($2::text[]) AS notification_type
       ON CONFLICT (user_id, notification_type) DO NOTHING
     `,
@@ -156,6 +161,7 @@ async function getPreferenceRows(recipient, client = pool) {
         WHEN 'PARCEL_OVERDUE' THEN 2
         WHEN 'DISPUTE_UPDATED' THEN 3
         WHEN 'PARCEL_COMMUNITY_ALERT' THEN 4
+        WHEN 'NEW_DEVICE_SIGN_IN' THEN 5
         ELSE 5
       END
     `,
@@ -169,7 +175,8 @@ async function deliverInApp(envelope) {
   const delivered = emitToUser(
     envelope.recipient.user_id,
     "notification:created",
-    envelope.notification
+    envelope.notification,
+    envelope.deliveryContext?.excludedSessionId
   );
 
   return {
@@ -183,7 +190,8 @@ async function deliverEmail(envelope) {
     to: envelope.recipient.email,
     title: envelope.notification.title,
     message: envelope.notification.message,
-    subject: envelope.emailSubject || undefined
+    subject: envelope.emailSubject || undefined,
+    ...(envelope.notification.type === 'NEW_DEVICE_SIGN_IN' ? { actionUrl: new URL(ACTIVE_SESSIONS_PATH, process.env.FRONTEND_URL || 'http://localhost:5173').href, actionLabel: 'Review active sessions' } : {})
   });
 
   return {
@@ -196,7 +204,8 @@ async function deliverEmail(envelope) {
 async function deliverBrowserPush(envelope) {
   return sendBrowserPush({
     userId: envelope.recipient.user_id,
-    notification: envelope.notification
+    notification: envelope.notification,
+    ...(envelope.notification.type === 'NEW_DEVICE_SIGN_IN' ? { subscriptionIds: envelope.deliveryContext?.pushSubscriptionIds || [] } : {})
   });
 }
 
@@ -380,18 +389,19 @@ export async function persistParcelArrivalNotification({
   unitId,
   trackingNumber,
   courierName,
-  parcelRoomName = null
+  parcelRoomName = null,
+  deduplicationKey = `parcel-arrival:${parcelId}`
 }) {
   const residentResult = await client.query(
     `
-      SELECT user_id
-      FROM users
-      WHERE unit_id = $1
-        AND role = 'RESIDENT'
-        AND status <> 'DEACTIVATED'
+      SELECT resident.user_id
+      FROM parcels p JOIN users resident ON resident.user_id = p.resident_user_id
+      WHERE p.parcel_id = $2 AND p.unit_id = $1 AND p.deleted_at IS NULL
+        AND resident.role = 'RESIDENT'
+        AND resident.status <> 'DEACTIVATED'
       LIMIT 1
     `,
-    [unitId]
+    [unitId, parcelId]
   );
   const resident = residentResult.rows[0];
 
@@ -407,7 +417,7 @@ export async function persistParcelArrivalNotification({
     title: "Parcel arrived",
     message: `Your ${courierName} parcel (${trackingNumber}) is ready for collection${roomName ? ` at ${roomName}` : ""}.`,
     relatedParcelId: parcelId,
-    deduplicationKey: `parcel-arrival:${parcelId}`,
+    deduplicationKey,
     emailSubject: `Parcel Arrived — ${courierName} ${trackingNumber}`
   });
 }
@@ -743,7 +753,7 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
       FROM parcels p
       INNER JOIN courier_companies c ON c.courier_id = p.courier_id
       INNER JOIN users resident
-        ON resident.unit_id = p.unit_id
+        ON resident.user_id = p.resident_user_id
         AND resident.role = 'RESIDENT'
         AND resident.status <> 'DEACTIVATED'
       WHERE p.status = 'PENDING_COLLECTION'

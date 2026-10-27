@@ -1,6 +1,7 @@
 import webPush from "web-push";
 
 import { pool } from "../db/pool.js";
+import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 
 let configuredSignature = "";
 
@@ -45,7 +46,7 @@ function safePushBody(type) {
   const messages = {
     PARCEL_ARRIVAL: "Your parcel has arrived and is ready for collection.",
     PARCEL_OVERDUE: "Your parcel has passed its collection deadline.",
-    DISPUTE_UPDATED: "Your dispute has been updated."
+    DISPUTE_UPDATED: "Your issue has been updated."
   };
 
   return messages[type] || "You have a new Parcel Nexus notification.";
@@ -71,7 +72,8 @@ export function getWebPushPublicConfiguration() {
   };
 }
 
-export async function sendBrowserPush({ userId, notification }) {
+export async function sendBrowserPush({ userId, notification, subscriptionIds }) {
+  const targetIds = notification.type === 'NEW_DEVICE_SIGN_IN' ? subscriptionIds || [] : subscriptionIds;
   const configuration = configureWebPush();
 
   if (!configuration) {
@@ -93,8 +95,9 @@ export async function sendBrowserPush({ userId, notification }) {
       FROM push_subscriptions
       WHERE user_id = $1
         AND is_active = TRUE
+        ${targetIds ? 'AND push_subscription_id = ANY($2::uuid[])' : ''}
     `,
-    [userId]
+    targetIds ? [userId, targetIds] : [userId]
   );
 
   if (subscriptionsResult.rows.length === 0) {
@@ -108,10 +111,10 @@ export async function sendBrowserPush({ userId, notification }) {
 
   const payload = JSON.stringify({
     title: "Parcel Nexus",
-    body: notification.type === "PARCEL_ARRIVAL" && typeof notification.message === "string" && notification.message.trim()
+    body: ['PARCEL_ARRIVAL', 'NEW_DEVICE_SIGN_IN'].includes(notification.type) && typeof notification.message === "string" && notification.message.trim()
       ? notification.message : safePushBody(notification.type),
     data: {
-      url: "/dashboard",
+      url: notification.type === 'NEW_DEVICE_SIGN_IN' ? ACTIVE_SESSIONS_PATH : "/dashboard",
       notification_id: notification.notification_id,
       type: notification.type,
       related_parcel_id: notification.related_parcel_id || null

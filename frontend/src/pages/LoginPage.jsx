@@ -5,7 +5,7 @@ import { AuthFieldError } from "../components/AuthFieldError.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import { SESSION_EXPIRED_MESSAGE, useAuth } from "../context/AuthContext.jsx";
 import { navigate } from "../utils/navigation.js";
-import { landingPathForRole } from "../utils/roleLanding.js";
+import { signInDestination } from '../utils/securityAlerts.js';
 import { ForgotPasswordPage } from "./ForgotPasswordPage.jsx";
 import { getEmailFieldError } from "../utils/authValidation.js";
 
@@ -46,7 +46,7 @@ export function LoginPage({ resetPassword = false }) {
     setIsLoading(true);
     try {
       const loggedInUser = await login({ email, password, remember });
-      navigate(landingPathForRole(loggedInUser.role));
+      navigate(signInDestination(loggedInUser.role, window.location.search));
     } catch (requestError) {
       setError(requestError.message);
     } finally {

@@ -5,37 +5,49 @@ import {
   requestEmailChange,
   updateProfile
 } from "../services/profile.service.js";
+import { createPasswordResetToken } from '../services/passwordReset.service.js';
+
+export async function requestOwnPasswordReset(req, res) {
+  const result = await createPasswordResetToken({ email: req.user.email, requireDelivery: true });
+  if (result.error === 'ACCOUNT_UNAVAILABLE') return res.status(403).json({ message: 'Your account is not available. Please sign in again.' });
+  if (result.error) return res.status(502).json({ message: 'Reset link could not be sent. Please try again.' });
+  return res.json({ message: `Reset link sent to ${req.user.email}`, email: req.user.email });
+}
 
 function isBlank(value) {
   return typeof value !== "string" || value.trim() === "";
 }
 
 function updateProfileErrorResponse(result) {
+  if (result.error === 'EMAIL_NOT_VERIFIED') {
+    return { status: 400, body: { message: 'Please verify your email.', fieldErrors: { email: 'Please verify your email.' } } };
+  }
+  if (result.error === 'INVALID_PROFILE_FIELDS') return { status: 400, body: { message: 'Enter a valid phone number and names up to 80 characters.', fieldErrors: result.fieldErrors } };
   if (result.error === "EMAIL_REQUIRED") {
     return {
       status: 400,
-      body: { message: "Email is required." }
+      body: { message: "Email is required.", fieldErrors: { email: "Email is required." } }
     };
   }
 
   if (result.error === "INVALID_EMAIL") {
     return {
       status: 400,
-      body: { message: "Email format is invalid." }
+      body: { message: "Email format is invalid.", fieldErrors: { email: "Enter a valid email address." } }
     };
   }
 
   if (result.error === "PHONE_REQUIRED") {
     return {
       status: 400,
-      body: { message: "Phone number is required." }
+      body: { message: "Phone number is required.", fieldErrors: { phone_number: "Phone number is required." } }
     };
   }
 
   if (result.error === "NAME_REQUIRED") {
     return {
       status: 400,
-      body: { message: "First name and last name are required for this role." }
+      body: { message: "Full name is required.", fieldErrors: { full_name: "Full name is required." } }
     };
   }
 
