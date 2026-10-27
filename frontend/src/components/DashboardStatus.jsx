@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardGreeting } from '../utils/adminDashboard.js';
 
-const GREETING_EMOJI = {
-  'Good morning': '\u2600\ufe0f',
-  'Good afternoon': '\ud83c\udf24\ufe0f',
-  'Good evening': '\ud83c\udf19'
+const GREETING_ARTWORK = {
+  'Good morning': 'morning',
+  'Good afternoon': 'afternoon',
+  'Good evening': 'evening'
 };
 
 export function DashboardGreeting() {
@@ -18,7 +18,7 @@ export function DashboardGreeting() {
   }, []);
   const name = user?.first_name?.trim();
   const greeting = dashboardGreeting(now);
-  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span aria-hidden="true">{GREETING_EMOJI[greeting]}</span>{' '}{greeting}{name ? ', ' + name : ''}.</h2><MalaysiaClock /></div>;
+  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span className={'dashboard-greeting-artwork ' + GREETING_ARTWORK[greeting]} aria-hidden="true" /><span className="dashboard-greeting-copy">{greeting}{name ? ', ' + name : ''}.</span></h2><MalaysiaClock /></div>;
 }
 
 export function MalaysiaClock() {

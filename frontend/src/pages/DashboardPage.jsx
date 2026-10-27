@@ -1,6 +1,12 @@
+import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Clock3,
   Download,
   FileText,
@@ -12,6 +18,7 @@ import {
   Users,
   UserCheck,
   Home,
+  ListFilter,
   X
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -19,34 +26,32 @@ import { createPortal } from "react-dom";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
-import { ParcelRoomDistribution } from "../components/ParcelRoomDistribution.jsx";
-import { AdminDashboardView } from "../components/AdminDashboardView.jsx";
+import { AdminDashboardView, DisputeActions, ParcelSummary } from "../components/AdminDashboardView.jsx";
 import { useSearchQuery } from '../hooks/useSearchQuery.js';
-import { DashboardGreeting, OverdueCaution } from "../components/DashboardStatus.jsx";
+import { DashboardGreeting } from "../components/DashboardStatus.jsx";
+import { ParcelQuickActionArt } from '../components/ParcelQuickActionArt.jsx';
+import { CollectionQrAnimation } from '../components/CollectionQrAnimation.jsx';
+import { ResidentAttention, ResidentNotice, ResidentParcelList } from '../components/ResidentParcelOverview.jsx';
+import { ResidentCollectionResume } from '../components/ResidentCollectionResume.jsx';
 import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   apiDownload,
   apiRequest,
   createResidentCollection,
+  getActiveCollectionVerifications,
   getResidentParcels,
   getResidentParcelDetails,
   getResidentParcelSummary,
   getParcelRooms
 } from "../services/api.js";
-import { saveResidentCollectionSession } from "../utils/collectionSession.js";
+import { clearResidentCollectionSession, saveResidentCollectionSession, saveVerificationReference } from "../utils/collectionSession.js";
+import { ACTIVE_VERIFICATION, remainingSeconds } from '../utils/collectionVerification.js';
 import { navigate } from "../utils/navigation.js";
-import { parcelRoomLabel } from "../utils/parcelRooms.js";
 import { adminRangeLabel, malaysiaToday } from "../utils/adminDashboard.js";
 
 const PERIODS = [
   { label: "Day", value: "day" },
-  { label: "Week", value: "week" },
-  { label: "Month", value: "month" }
-];
-
-const GUARD_PERIODS = [
-  { label: "Day", value: "today" },
   { label: "Week", value: "week" },
   { label: "Month", value: "month" }
 ];
@@ -160,24 +165,6 @@ function formatCompactDate(value) {
     day: "2-digit",
     month: "short",
     year: "numeric"
-  }).format(date);
-}
-
-function formatCompactTime(value) {
-  if (!value) {
-    return "";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
   }).format(date);
 }
 
@@ -572,303 +559,82 @@ function ActivityFeed({ activities = [], emptyMessage = "No recent activity yet.
   );
 }
 
-function courierCode(code, name) {
-  if (code) {
-    return String(code).slice(0, 4).toUpperCase();
-  }
-
-  if (!name) {
-    return "COU";
-  }
-
-  return String(name)
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 4)
-    .toUpperCase();
-}
-
-function courierBadgeStyleFromParcel(parcel) {
-  return {
-    backgroundColor: parcel?.courier_badge_color || "#EF4444",
-    color: parcel?.courier_badge_color === "#F4B400" ? "#111820" : "#fff"
-  };
-}
-
-function GuardStatusBadge({ status }) {
-  return <em className={`dashboard-status guard-status-badge ${statusClassName(status)}`}>{statusLabel(status)}</em>;
-}
-
-function GuardCourier({ parcel }) {
-  return <span className="guard-courier-name">{parcel?.courier_name || "Unknown courier"}</span>;
-}
-
-function GuardUnit({ value }) {
-  return <span className="guard-unit-pill">{value || "Not assigned"}</span>;
-}
-
-function GuardParcelTable({ type, parcels = [] }) {
-  const isLatest = type === "latest";
-
-  if (parcels.length === 0) {
-    return (
-      <div className="guard-table-empty">
-        {isLatest ? "No parcels logged yet." : "No pending collection parcels."}
-      </div>
-    );
-  }
-
-  return (
-    <div className="guard-table-responsive">
-      <div className="guard-table-wrap">
-        <table className={`guard-table ${isLatest ? "latest" : "pending"}`}>
-          <thead>
-            <tr>
-              {isLatest && <th>Tracking Number</th>}
-              <th>Unit</th>
-              <th>Courier</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {parcels.map((parcel) => (
-              <tr key={parcel.parcel_id || `${parcel.tracking_number}-${parcel.created_at}`}>
-                {isLatest && <td className="guard-tracking-cell" title={parcel.tracking_number || ""}>{parcel.tracking_number || "No tracking number"}</td>}
-                <td>
-                  <GuardUnit value={parcel.unit_full_code} />
-                </td>
-                <td>
-                  <GuardCourier parcel={parcel} />
-                </td>
-                <td>
-                  <GuardStatusBadge status={parcel.display_status} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="guard-mobile-list">
-        {parcels.map((parcel) => (
-          <article className="guard-mobile-card" key={parcel.parcel_id || `${parcel.tracking_number}-${parcel.created_at}-mobile`}>
-            <div className="guard-mobile-card-top">
-              <strong title={isLatest ? parcel.tracking_number || "" : parcel.unit_full_code || ""}>
-                {isLatest ? parcel.tracking_number || "No tracking number" : parcel.unit_full_code || "Not assigned"}
-              </strong>
-              <GuardStatusBadge status={parcel.display_status} />
-            </div>
-            <dl>
-              {isLatest && (
-                <div>
-                  <dt>Unit</dt>
-                  <dd>{parcel.unit_full_code || "Not assigned"}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Courier</dt>
-                <dd>{parcel.courier_name || "Unknown courier"}</dd>
-              </div>
-            </dl>
-          </article>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function GuardSummaryCard({ tone, label, value, helper }) {
-  return (
-    <article className={`guard-summary-card ${tone}`}>
-      <div className="guard-summary-value-row">
-        <strong>{numberValue(value)}</strong>
-      </div>
-      <div className="guard-summary-label"><p>{label}</p></div>
-      <small>{helper}</small>
-    </article>
-  );
-}
-
 function GuardDashboard() {
-  const [period, setPeriod] = useState("today");
-  const [startDate, setStartDate] = useState(getLocalDateInputValue());
+  const [filters, setFilters] = useState({ summary_room_id: '', priority_filter: 'MY_REVIEW' });
+  const [applied, setApplied] = useState(null);
+  const [revision, setRevision] = useState(0);
   const [dashboard, setDashboard] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [toastMessage, setToastMessage] = useState("");
-
-  async function loadGuardDashboard() {
-    setIsLoading(true);
-    setError("");
-
-    try {
-      const params = new URLSearchParams({
-        period,
-        start_date: startDate
-      });
-      const data = await apiRequest(`/dashboard/guard?${params.toString()}`);
-      setDashboard(data);
-    } catch (requestError) {
-      setError(requestError.message || "Unable to load guard dashboard data.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
 
   useEffect(() => {
-    loadGuardDashboard();
-  }, [period, startDate]);
-
-  useEffect(() => {
-    if (!toastMessage) {
-      return undefined;
+    const controller = new AbortController();
+    async function load() {
+      setIsLoading(true);
+      setError('');
+      try {
+        const params = new URLSearchParams({ ...filters, period: 'today', priority_page: '1' });
+        const data = await apiRequest('/dashboard/guard?' + params, { signal: controller.signal });
+        if (!controller.signal.aborted) { setDashboard(data); setApplied(filters); }
+      } catch (requestError) {
+        if (!controller.signal.aborted) setError(requestError.message || 'Unable to load guard dashboard data.');
+      } finally { if (!controller.signal.aborted) setIsLoading(false); }
     }
-
-    const timer = window.setTimeout(() => setToastMessage(""), 3000);
-    return () => window.clearTimeout(timer);
-  }, [toastMessage]);
-
-  const operationalRangeLabel = useMemo(
-    () => formatOperationalRangeLabel(period, startDate),
-    [period, startDate]
-  );
+    load();
+    return () => controller.abort();
+  }, [filters, revision]);
+  const pending = isLoading || !!error;
 
   return (
     <ProtectedLayout hideTopActions>
-      <section className="dashboard-page guard-dashboard-page animate-rise">
+      <section className="dashboard-page guard-dashboard-page adm-operations animate-rise">
         <DashboardGreeting />
-
-        {toastMessage && (
-          <div className="dashboard-toast success" role="status">
-            {toastMessage}
-          </div>
-        )}
 
         {error && (
           <div className="dashboard-error" role="alert">
             {error}
+            <button type="button" className="adm-secondary" onClick={() => setRevision(value => value + 1)}>Retry</button>
           </div>
         )}
+
+        <section className="guard-quick-actions" aria-label="Parcel actions">
+          <div className="guard-quick-action-grid" role="group" aria-label="Quick actions">
+            <button className="guard-quick-card is-register" type="button" aria-labelledby="guard-register-title" aria-describedby="guard-register-description" onClick={() => navigate('/parcels/new')}>
+              <span className="guard-quick-card-icon" aria-hidden="true">
+                <ParcelQuickActionArt kind="register" />
+              </span>
+              <span className="guard-quick-card-copy">
+                <span className="guard-quick-card-title" id="guard-register-title">Register New Parcel</span>
+                <span className="guard-quick-card-description" id="guard-register-description">Register incoming parcels and assign them to residents.</span>
+              </span>
+              <span className="guard-quick-card-arrow" aria-hidden="true"><ArrowRight size={21} /></span>
+            </button>
+            <button className="guard-quick-card is-verify" type="button" aria-labelledby="guard-verify-title" aria-describedby="guard-verify-description" onClick={() => navigate('/verify-collection')}>
+              <span className="guard-quick-card-icon" aria-hidden="true"><CollectionQrAnimation /></span>
+              <span className="guard-quick-card-copy">
+                <span className="guard-quick-card-title" id="guard-verify-title">Verify Collection</span>
+                <span className="guard-quick-card-description" id="guard-verify-description">Scan a resident's QR code to start collection verification.</span>
+              </span>
+              <span className="guard-quick-card-arrow" aria-hidden="true"><ArrowRight size={21} /></span>
+            </button>
+          </div>
+        </section>
 
         {isLoading && !dashboard ? (
           <div className="dashboard-loading">
             <Spinner />
             <span>Loading guard dashboard...</span>
           </div>
-        ) : (
+        ) : dashboard && (
           <>
-            <section className="guard-action-banner">
-              <div>
-                <h2>Scan, log, done.</h2>
-                <p>Log parcels on arrival and scan collection QR codes to start Resident verification.</p>
-              </div>
-              <div className="guard-action-buttons">
-                <button
-                  className="guard-action-button"
-                  type="button"
-                  onClick={() => navigate("/verify-collection")}
-                >
-                  / Verify Collection
-                </button>
-                <button className="guard-action-button" type="button" onClick={() => navigate("/parcels/new")}>
-                  <Plus size={15} />
-                  Log new parcel
-                </button>
-              </div>
-            </section>
+            <ParcelSummary summary={dashboard.parcel_summary} rooms={dashboard.rooms} roomId={applied?.summary_room_id ?? filters.summary_room_id} day={dashboard.today}
+              busy={isLoading} onRoomChange={value => setFilters(current => ({ ...current, summary_room_id: value }))} />
 
-            <section className="guard-period-panel" aria-label="Guard summary period">
-              <div>
-                <strong>Summary Period</strong>
-                <p>{operationalRangeLabel}</p>
-              </div>
-              <div className="dashboard-trend-filter">
-                <div className="dashboard-period-toggle">
-                  {GUARD_PERIODS.map((option) => (
-                    <button
-                      className={period === option.value ? "active" : ""}
-                      type="button"
-                      key={option.value}
-                      onClick={() => setPeriod(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  aria-label="Guard dashboard start date"
-                  className="dashboard-date-picker"
-                  type="date"
-                  value={startDate}
-                  onChange={(event) => setStartDate(event.target.value || getLocalDateInputValue())}
-                />
-              </div>
-            </section>
+            <DisputeActions disputes={dashboard.disputes} filter={applied?.priority_filter || 'MY_REVIEW'}
+              role="GUARD" busy={isLoading} disabled={pending}
+              onChanged={() => setRevision(value => value + 1)}
+              onFilter={value => setFilters(current => ({ ...current, priority_filter: value }))} />
 
-            <div className="guard-summary-grid">
-              <GuardSummaryCard
-                tone="blue"
-                label="Parcels Logged"
-                value={dashboard?.summary?.parcels_logged}
-                helper="selected period"
-              />
-              <GuardSummaryCard
-                tone="amber"
-                label="Pending Collection"
-                value={dashboard?.summary?.pending_collection}
-                helper="current"
-              />
-              <GuardSummaryCard
-                tone="green"
-                label="Collected Parcels"
-                value={dashboard?.summary?.collected_parcels}
-                helper="selected period"
-              />
-              <GuardSummaryCard
-                tone="red"
-                label="Overdue Parcels"
-                value={dashboard?.summary?.overdue_parcels}
-                helper="current"
-              />
-            </div>
-
-            <OverdueCaution count={dashboard?.summary?.overdue_over_60_days} />
-
-            <ParcelRoomDistribution data={dashboard?.parcel_room_distribution} loading={isLoading}
-              error={error} onRetry={loadGuardDashboard} />
-
-            <div className="guard-dashboard-grid guard-dashboard-single">
-              <section className="guard-table-card">
-                <div className="guard-table-heading">
-                  <div>
-                    <h2>Latest parcels logged</h2>
-                  </div>
-                </div>
-                <GuardParcelTable type="latest" parcels={dashboard?.latest_logged_parcels || []} />
-              </section>
-
-            </div>
-
-            <section className="guard-dispute-card">
-              <div className="guard-dispute-heading">
-                <div>
-                  <h2>Dispute Summary</h2>
-                  <p>Current dispute module status</p>
-                </div>
-                <button
-                  className="guard-dispute-button"
-                  type="button"
-                  onClick={() => setToastMessage("Dispute Management module will be available in a later step.")}
-                >
-                  View disputes
-                </button>
-              </div>
-              <div className="guard-dispute-empty">
-                {dashboard?.dispute_summary?.message || "Dispute module is not implemented yet."}
-              </div>
-            </section>
           </>
         )}
       </section>
@@ -876,199 +642,15 @@ function GuardDashboard() {
   );
 }
 
-function ResidentSummaryCard({ tone, label, value, helper }) {
-  return (
-    <article className={`resident-summary-card ${tone}`}>
-      <strong>{numberValue(value)}</strong>
-      <div><p>{label}</p></div>
-      <small>{helper}</small>
-    </article>
-  );
-}
-
-function ResidentCourier({ parcel }) {
-  return (
-    <span className="resident-courier">
-      {parcel?.courier_code && (
-        <i style={courierBadgeStyleFromParcel(parcel)}>{courierCode(parcel.courier_code, parcel.courier_name)}</i>
-      )}
-      <span>{parcel?.courier_name || "Unknown courier"}</span>
-    </span>
-  );
-}
-
-function ResidentStatusBadge({ status }) {
-  return <em className={`dashboard-status resident-status ${statusClassName(status)}`}>{statusLabel(status)}</em>;
-}
-
-function ResidentParcelList({
-  tab,
-  parcels,
-  selectedParcelIds,
-  onToggleParcel,
-  onToggleAllVisible,
-  isLoading,
-  search,
-  onView,
-  detailsLoading
-}) {
-  const isPending = tab === "pending";
-  const selectableParcelIds = isPending ? parcels.map((parcel) => parcel.parcel_id).filter(Boolean) : [];
-  const selectedVisibleCount = selectableParcelIds.filter((parcelId) => selectedParcelIds.includes(parcelId)).length;
-  const hasSelectableParcels = selectableParcelIds.length > 0;
-  const allVisibleSelected = hasSelectableParcels && selectedVisibleCount === selectableParcelIds.length;
-  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
-  const selectAllRef = useRef(null);
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someVisibleSelected;
-    }
-  }, [someVisibleSelected]);
-
-  if (isLoading) {
-    return (
-      <div className="resident-parcel-empty">
-        <Spinner />
-        <span>Loading parcels...</span>
-      </div>
-    );
-  }
-
-  if (parcels.length === 0) {
-    return (
-      <div className="resident-parcel-empty">
-        {search ? "No parcels match your search." : isPending ? "No pending parcels." : "No collected parcel history."}
-      </div>
-    );
-  }
-
-  return (
-    <div className="resident-table-wrap">
-      <table className={`resident-parcel-table ${isPending ? "pending" : "history"}`}>
-        <thead>
-          <tr>
-            {isPending && (
-              <th aria-label="Select parcels">
-                <input
-                  ref={selectAllRef}
-                  className="resident-select-all-check"
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  disabled={!hasSelectableParcels}
-                  aria-label={allVisibleSelected ? "Deselect all visible parcels" : "Select all visible parcels"}
-                  onChange={onToggleAllVisible}
-                />
-              </th>
-            )}
-            <th>Date Registered</th>
-            <th>Tracking Number</th>
-            <th>Courier</th>
-            <th>Status</th>
-            {!isPending && <th>Collected At</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {parcels.map((parcel) => {
-            const checked = selectedParcelIds.includes(parcel.parcel_id);
-            const isOverdue = statusLabel(parcel.display_status) === "Overdue";
-
-            return (
-              <tr
-                className={`${checked ? "selected" : ""} ${isOverdue ? "overdue" : ""}`}
-                key={parcel.parcel_id}
-              >
-                {isPending && (
-                  <td>
-                    <button
-                      className={`resident-row-check ${checked ? "checked" : ""}`}
-                      type="button"
-                      aria-label={checked ? "Deselect parcel" : "Select parcel"}
-                      onClick={() => onToggleParcel(parcel.parcel_id)}
-                    >
-                      {checked && <Check size={14} />}
-                    </button>
-                  </td>
-                )}
-                <td>
-                  <strong>{formatCompactDate(parcel.created_at)}</strong>
-                  <span>
-                    {formatRelativeTime(parcel.created_at)}
-                    {formatCompactTime(parcel.created_at) ? ` · ${formatCompactTime(parcel.created_at)}` : ""}
-                  </span>
-                </td>
-                <td className="resident-tracking-cell" title={parcel.tracking_number || ""}>
-                  <button className="resident-parcel-detail-link" type="button" onClick={() => onView(parcel)} disabled={detailsLoading}
-                    title="View parcel details" aria-label={`View parcel ${parcel.tracking_number || "details"}`}>
-                    {parcel.tracking_number || "No tracking number"}
-                  </button>
-                </td>
-                <td>
-                  <ResidentCourier parcel={parcel} />
-                  <span className="resident-parcel-room">Parcel Room: {parcelRoomLabel(parcel)}</span>
-                </td>
-                <td>
-                  <ResidentStatusBadge status={parcel.display_status} />
-                </td>
-                {!isPending && (
-                  <td>
-                    <span>{parcel.collected_at ? formatCompactDate(parcel.collected_at) : "Not recorded"}</span>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      <div className="resident-mobile-list">
-        {parcels.map((parcel) => {
-          const checked = selectedParcelIds.includes(parcel.parcel_id);
-          const isOverdue = statusLabel(parcel.display_status) === "Overdue";
-
-          return (
-            <article
-              className={`${checked ? "selected" : ""} ${isOverdue ? "overdue" : ""}`}
-              key={`mobile-${parcel.parcel_id}`}
-            >
-              {isPending && (
-                <button
-                  className={`resident-row-check ${checked ? "checked" : ""}`}
-                  type="button"
-                  aria-label={checked ? "Deselect parcel" : "Select parcel"}
-                  onClick={() => onToggleParcel(parcel.parcel_id)}
-                >
-                  {checked && <Check size={14} />}
-                </button>
-              )}
-              <div className="resident-mobile-card-main">
-                <div className="resident-mobile-card-topline">
-                  <ResidentCourier parcel={parcel} />
-                  <ResidentStatusBadge status={parcel.display_status} />
-                </div>
-                <button className="resident-parcel-detail-link resident-mobile-tracking" type="button" onClick={() => onView(parcel)} disabled={detailsLoading}
-                  title="View parcel details" aria-label={`View parcel ${parcel.tracking_number || "details"}`}>
-                  {parcel.tracking_number || "No tracking number"}
-                </button>
-                <span className="resident-parcel-room">Parcel Room: {parcelRoomLabel(parcel)}</span>
-                {!isPending && (
-                  <span>Collected: {parcel.collected_at ? formatCompactDate(parcel.collected_at) : "Not recorded"}</span>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function ResidentDashboard() {
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
   const [activeTab, setActiveTab] = useState("pending");
+  const [roomId, setRoomId] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [sort, setSort] = useState('');
   const [search, setSearch] = useSearchQuery({ setPage });
   const [parcelData, setParcelData] = useState({ items: [], pagination: { page: 1, limit: 10, total: 0, total_pages: 0 } });
   const [selectedParcelIds, setSelectedParcelIds] = useState([]);
@@ -1076,11 +658,17 @@ function ResidentDashboard() {
   const [isParcelsLoading, setIsParcelsLoading] = useState(true);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
   const [error, setError] = useState("");
+  const [summaryError, setSummaryError] = useState("");
+  const [parcelsError, setParcelsError] = useState("");
   const [toastMessage, setToastMessage] = useState("");
   const [detailsParcel, setDetailsParcel] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
   const detailsPendingRef = useRef(false);
+  const generatingQrRef = useRef(false);
+  const parcelRequestRef = useRef(0);
+  const tabRefs = useRef([]);
+  const parcelsHeadingRef = useRef(null);
 
   async function viewParcel(parcel) {
     if (detailsPendingRef.current) return;
@@ -1100,34 +688,37 @@ function ResidentDashboard() {
 
   async function loadSummary() {
     setIsSummaryLoading(true);
-    setError("");
+    setSummaryError("");
 
     try {
       const data = await getResidentParcelSummary();
       setSummary(data);
     } catch (requestError) {
-      setError(requestError.message || "Unable to load your parcel summary.");
+      setSummaryError(requestError.message || "Unable to load your parcel summary.");
     } finally {
       setIsSummaryLoading(false);
     }
   }
 
-  async function loadParcels() {
+  async function loadParcels({ signal } = {}) {
+    const request = ++parcelRequestRef.current;
     setIsParcelsLoading(true);
-    setError("");
+    setParcelsError("");
 
     try {
       const data = await getResidentParcels({
         tab: activeTab,
         search: debouncedSearch,
         page,
-        limit: 10
-      });
-      setParcelData(data);
+        limit: pageSize,
+        parcelRoomId: roomId,
+        sort
+      }, { signal });
+      if (request === parcelRequestRef.current && !signal?.aborted) setParcelData(data);
     } catch (requestError) {
-      setError(requestError.message || "Unable to load your parcels.");
+      if (request === parcelRequestRef.current && !signal?.aborted) setParcelsError(requestError.message || "Unable to load your parcels.");
     } finally {
-      setIsParcelsLoading(false);
+      if (request === parcelRequestRef.current && !signal?.aborted) setIsParcelsLoading(false);
     }
   }
 
@@ -1145,12 +736,13 @@ function ResidentDashboard() {
   }, [search]);
 
   useEffect(() => {
-    loadParcels();
-  }, [activeTab, debouncedSearch, page]);
+    const controller = new AbortController();
+    loadParcels({ signal: controller.signal });
+    return () => controller.abort();
+  }, [activeTab, debouncedSearch, page, roomId, pageSize, sort]);
 
   useEffect(() => {
-    setSelectedParcelIds([]);
-  }, [activeTab, debouncedSearch]);
+  }, [activeTab, debouncedSearch, roomId, pageSize, sort]);
 
   useEffect(() => {
     if (!toastMessage) {
@@ -1166,56 +758,42 @@ function ResidentDashboard() {
     setPage(1);
   }
 
-  function toggleParcel(parcelId) {
-    setSelectedParcelIds((current) =>
-      current.includes(parcelId)
-        ? current.filter((id) => id !== parcelId)
-        : [...current, parcelId]
-    );
-  }
-
-  const visiblePendingParcelIds = useMemo(() => {
-    if (activeTab !== "pending") {
-      return [];
-    }
-
-    return (parcelData.items || []).map((parcel) => parcel.parcel_id).filter(Boolean);
-  }, [activeTab, parcelData.items]);
-
-  useEffect(() => {
-    setSelectedParcelIds((current) => current.filter((parcelId) => visiblePendingParcelIds.includes(parcelId)));
-  }, [visiblePendingParcelIds]);
-
-  function toggleAllVisibleParcels() {
-    if (visiblePendingParcelIds.length === 0) {
-      return;
-    }
-
-    setSelectedParcelIds((current) => {
-      const allVisibleSelected = visiblePendingParcelIds.every((parcelId) => current.includes(parcelId));
-
-      if (allVisibleSelected) {
-        return current.filter((parcelId) => !visiblePendingParcelIds.includes(parcelId));
-      }
-
-      return Array.from(new Set([...current, ...visiblePendingParcelIds]));
+  function reviewWaitingParcels() {
+    setActiveTab('pending'); setRoomId(''); setSearch(''); setDebouncedSearch(''); setSort(''); setPage(1);
+    window.requestAnimationFrame(() => {
+      parcelsHeadingRef.current?.focus({ preventScroll: true });
+      parcelsHeadingRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     });
   }
 
+  function handleTabKey(event, index) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+    handleTabChange(next === 0 ? 'pending' : 'history');
+    tabRefs.current[next]?.focus();
+  }
+
   async function handleGenerateQr() {
-    if (selectedParcelIds.length === 0 || isGeneratingQr) {
+    if (generatingQrRef.current || !selectedParcelIds.length) {
       return;
     }
 
-    setIsGeneratingQr(true);
+    generatingQrRef.current = true; setIsGeneratingQr(true);
     setError("");
 
     try {
+      const { verification_sessions: activeSessions = [] } = await getActiveCollectionVerifications();
+      const active = activeSessions.find(item => item.status === ACTIVE_VERIFICATION && remainingSeconds(item.expires_at) > 0);
+      if (active) {
+        clearResidentCollectionSession(); saveVerificationReference(active, user.user_id);
+        navigate('/parcel-collection'); return;
+      }
       const response = await createResidentCollection(selectedParcelIds);
       saveResidentCollectionSession({
         resident_id: user.user_id,
         collection: response.collection,
-        parcel_ids: selectedParcelIds,
+        parcel_ids: response.collection.parcels.map(parcel => parcel.parcel_id),
         unit: summary?.unit || null
       });
       navigate("/parcel-collection");
@@ -1224,10 +802,9 @@ function ResidentDashboard() {
 
       if (requestError.status === 404 || requestError.status === 409) {
         await Promise.all([loadSummary(), loadParcels()]);
-        setSelectedParcelIds([]);
       }
     } finally {
-      setIsGeneratingQr(false);
+      generatingQrRef.current = false; setIsGeneratingQr(false);
     }
   }
 
@@ -1243,7 +820,9 @@ function ResidentDashboard() {
   const historyCount = numberValue(summary?.summary?.collected_parcels);
   const pagination = parcelData.pagination || {};
   const total = numberValue(pagination.total);
-  const limit = numberValue(pagination.limit || 10);
+  const limit = numberValue(pagination.limit || pageSize);
+  const currentPage = numberValue(pagination.page || page);
+  const totalPages = Math.max(1, numberValue(pagination.total_pages));
   const start = total === 0 ? 0 : (numberValue(pagination.page || page) - 1) * limit + 1;
   const end = total === 0 ? 0 : Math.min(start + limit - 1, total);
 
@@ -1251,6 +830,7 @@ function ResidentDashboard() {
     <ProtectedLayout profile={residentProfile} hideTopActions>
       <section className="dashboard-page resident-dashboard-page animate-rise">
         <DashboardGreeting />
+        <ResidentCollectionResume key={user.user_id} residentId={user.user_id} />
 
         {toastMessage && (
           <div className="dashboard-toast success" role="status">
@@ -1258,11 +838,8 @@ function ResidentDashboard() {
           </div>
         )}
 
-        {error && (
-          <div className="dashboard-error" role="alert">
-            {error}
-          </div>
-        )}
+        {error && <ResidentNotice title="Collection couldn't be started" message={error} />}
+        {summaryError && <ResidentNotice title="Parcel overview unavailable" message={summaryError} onRetry={loadSummary} busy={isSummaryLoading} />}
 
         {isSummaryLoading && !summary ? (
           <div className="dashboard-loading">
@@ -1271,121 +848,105 @@ function ResidentDashboard() {
           </div>
         ) : (
           <>
-            <div className="resident-summary-grid">
-              <ResidentSummaryCard
-                tone="amber"
-                label="Pending Collection"
-                value={summary?.summary?.pending_collection}
-                helper="awaiting pickup at parcel room"
-              />
-              <ResidentSummaryCard
-                tone="red"
-                label="Overdue Parcels"
-                value={summary?.summary?.overdue_parcels}
-                helper="action needed"
-              />
-              <ResidentSummaryCard
-                tone="green"
-                label="Collected Parcels"
-                value={summary?.summary?.collected_parcels}
-                helper="all-time collected parcels"
-              />
-            </div>
+            {summary && <ResidentAttention summary={summary} onReview={reviewWaitingParcels} />}
 
             <section className="resident-parcels-section">
               <div className="resident-parcels-heading">
-                <h2>My Parcels</h2>
-                <p>Tick parcels, then generate a QR code for the guard.</p>
+                <h2 ref={parcelsHeadingRef} tabIndex={-1}>My Parcels</h2>
+                <p>{summary?.unit?.unit_full_code || ''}</p>
               </div>
 
               <div className="resident-tabs" role="tablist" aria-label="Resident parcel tabs">
                 <button
                   className={activeTab === "pending" ? "active" : ""}
                   type="button"
+                  ref={node => { tabRefs.current[0] = node; }} role="tab" id="resident-tab-pending"
+                  aria-selected={activeTab === 'pending'} aria-controls="resident-parcel-results" tabIndex={activeTab === 'pending' ? 0 : -1}
+                  onKeyDown={event => handleTabKey(event, 0)}
                   onClick={() => handleTabChange("pending")}
                 >
-                  <Clock3 size={15} />
                   Pending
                   <span>{pendingCount}</span>
                 </button>
                 <button
                   className={activeTab === "history" ? "active" : ""}
                   type="button"
+                  ref={node => { tabRefs.current[1] = node; }} role="tab" id="resident-tab-history"
+                  aria-selected={activeTab === 'history'} aria-controls="resident-parcel-results" tabIndex={activeTab === 'history' ? 0 : -1}
+                  onKeyDown={event => handleTabKey(event, 1)}
                   onClick={() => handleTabChange("history")}
                 >
-                  <Check size={15} />
                   History
                   <span>{historyCount}</span>
                 </button>
               </div>
 
-              <label className="resident-search">
-                <Search size={16} />
+              <div className="resident-parcel-toolbar"><label className="resident-search">
+                <ListFilter size={19} aria-hidden="true" />
                 <input
                   type="search"
+                  aria-label="Search my parcels"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by tracking number or courier..."
+                  placeholder="Filter by tracking number or courier"
                 />
               </label>
+              <label className="resident-room-filter"><span className="sr-only">Parcel room</span>
+                <select aria-label="Filter by parcel room" value={roomId} onChange={event => { setRoomId(event.target.value); setPage(1); }}>
+                  <option value="">All parcel rooms</option>
+                  {(summary?.parcel_rooms || []).map(room => <option key={room.id || 'unassigned'} value={room.id || 'unassigned'}>{room.name}</option>)}
+                </select>
+              </label>
+              <label className="resident-sort-filter"><span className="sr-only">Sort parcels</span>
+                <select aria-label="Sort parcels" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}>
+                  <option value="">{activeTab === 'pending' ? 'Collection priority' : 'Recently collected'}</option>
+                  <option value="registered_desc">Newest registered</option><option value="registered_asc">Oldest registered</option>
+                </select>
+              </label></div>
 
-              <ResidentParcelList
+              <div id="resident-parcel-results" role="tabpanel" aria-labelledby={`resident-tab-${activeTab}`} aria-busy={isParcelsLoading} tabIndex={0}>
+              {parcelsError ? <ResidentNotice title="Parcels couldn't be loaded" message={parcelsError} onRetry={() => loadParcels()} busy={isParcelsLoading} /> : <ResidentParcelList
                 tab={activeTab}
                 parcels={parcelData.items || []}
                 selectedParcelIds={selectedParcelIds}
-                onToggleParcel={toggleParcel}
-                onToggleAllVisible={toggleAllVisibleParcels}
+                onToggleParcel={id => setSelectedParcelIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])}
+                onToggleAllVisible={() => {
+                  const ids = (parcelData.items || []).map(parcel => parcel.parcel_id);
+                  setSelectedParcelIds(current => ids.every(id => current.includes(id)) ? current.filter(id => !ids.includes(id)) : [...new Set([...current, ...ids])]);
+                }}
                 isLoading={isParcelsLoading}
                 search={debouncedSearch}
+                roomId={roomId}
                 onView={viewParcel}
                 detailsLoading={detailsLoading}
-              />
-              {detailsLoading && <p role="status" className="resident-detail-status">Loading parcel details...</p>}
-              {detailsError && <p role="alert" className="resident-detail-error">{detailsError}</p>}
-
-              <div className="resident-pagination">
-                <span>
-                  Showing {start}-{end} of {total}
-                </span>
-                <div>
-                  <button
-                    type="button"
-                    disabled={numberValue(pagination.page || page) <= 1}
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
-                  >
-                    ‹
-                  </button>
-                  <strong>{numberValue(pagination.page || page)}</strong>
-                  <button
-                    type="button"
-                    disabled={numberValue(pagination.page || page) >= numberValue(pagination.total_pages)}
-                    onClick={() => setPage((current) => current + 1)}
-                  >
-                    ›
-                  </button>
+                sort={sort}
+                onSort={() => { setSort(current => current === 'registered_desc' ? 'registered_asc' : 'registered_desc'); setPage(1); }}
+              />}
+              {!parcelsError && !isParcelsLoading && <div className="resident-list-pagination compact-table-footer compact-table-detached-footer">
+                <label className="resident-page-size">Rows per page:
+                  <select aria-label="Rows per page" value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>
+                    {[10, 20, 30, 50].map(size => <option value={size} key={size}>{size}</option>)}
+                  </select>
+                </label>
+                <span aria-live="polite">{start}-{end} of {total}</span>
+                <div className="resident-page-buttons">
+                  <button type="button" aria-label="First parcel page" title="First page" disabled={currentPage <= 1} onClick={() => setPage(1)}><ChevronsLeft size={18} /></button>
+                  <button type="button" aria-label="Previous parcel page" title="Previous page" disabled={currentPage <= 1} onClick={() => setPage(current => Math.max(1, current - 1))}><ChevronLeft size={18} /></button>
+                  <button type="button" aria-label="Next parcel page" title="Next page" disabled={currentPage >= totalPages} onClick={() => setPage(current => Math.min(totalPages, current + 1))}><ChevronRight size={18} /></button>
+                  <button type="button" aria-label="Last parcel page" title="Last page" disabled={currentPage >= totalPages} onClick={() => setPage(totalPages)}><ChevronsRight size={18} /></button>
                 </div>
+              </div>}
+              {detailsLoading && <p role="status" className="resident-detail-status">Loading parcel details...</p>}
+              {detailsError && <ResidentNotice title="Parcel details unavailable" message={detailsError} />}
               </div>
             </section>
 
-            {selectedParcelIds.length > 0 && (
-              <div className="resident-selected-bar" role="status">
-                <div>
-                  <strong>{selectedParcelIds.length}</strong>
-                  <span>
-                    {selectedParcelIds.length === 1 ? "parcel selected" : "parcels selected"} — ready to collect
-                  </span>
-                </div>
-                <div>
-                  <button type="button" onClick={() => setSelectedParcelIds([])}>
-                    Clear
-                  </button>
-                  <button className="primary" type="button" onClick={handleGenerateQr} disabled={isGeneratingQr}>
-                    <QrCode size={15} />
-                    {isGeneratingQr ? "Generating..." : "Generate QR Code"}
-                  </button>
-                </div>
-              </div>
-            )}
+            {!!selectedParcelIds.length && <div className="resident-collection-bar">
+              <div><strong>{selectedParcelIds.length}</strong><span>{selectedParcelIds.length === 1 ? 'parcel selected' : 'parcels selected'}</span></div>
+              <div><button type="button" onClick={() => setSelectedParcelIds([])}>Clear</button>
+                <button type="button" className="primary" disabled={isGeneratingQr} onClick={handleGenerateQr}><QrCode size={16} />{isGeneratingQr ? 'Generating...' : 'Generate QR Code'}</button></div>
+            </div>}
+
           </>
         )}
       </section>
@@ -1517,11 +1078,11 @@ export function DashboardPage({ analytics = false }) {
     <ProtectedLayout hideTopActions dashboardVariant>
       <AdminDashboardView onReport={openReportModal} toast={toastMessage} analytics={analytics} />
         {isReportModalOpen && typeof document !== "undefined" && createPortal((
-          <div className="dashboard-modal-overlay workspace-theme-surface" role="presentation">
-            <form className="dashboard-report-modal" onSubmit={handleGenerateReport}>
+          <ModalBackdrop className="dashboard-modal-overlay workspace-theme-surface" onClose={closeReportModal} disabled={isGeneratingReport}>
+            <form className="dashboard-report-modal" role="dialog" aria-modal="true" aria-labelledby="dashboard-report-title" onSubmit={handleGenerateReport}>
               <div className="dashboard-report-modal-header">
                 <div>
-                  <h2>Generate System Report</h2>
+                  <h2 id="dashboard-report-title">Generate System Report</h2>
                   <p>Download a report for the selected period.</p>
                 </div>
                 <button
@@ -1641,7 +1202,7 @@ export function DashboardPage({ analytics = false }) {
                 </button>
               </div>
             </form>
-          </div>
+          </ModalBackdrop>
         ), document.body)}
     </ProtectedLayout>
   );

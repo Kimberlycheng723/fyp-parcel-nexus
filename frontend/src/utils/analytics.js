@@ -1,7 +1,7 @@
 import { malaysiaToday, shiftDashboardDate } from './adminDashboard.js';
 
 export const ANALYTICS_PRESETS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['month', 'This month'], ['custom', 'Custom']];
-export const ANALYTICS_REPORTS = [['full', 'Full analytics report'], ['parcels', 'Parcel report'], ['disputes', 'Dispute report'], ['system', 'System summary']];
+export const ANALYTICS_REPORTS = [['full', 'Full analytics report'], ['parcels', 'Parcel report'], ['disputes', 'Issue report'], ['system', 'System summary']];
 export function analyticsRange(preset, today = malaysiaToday()) {
   return { from: preset === 'month' ? today.slice(0, 8) + '01' : shiftDashboardDate(today, preset === '7' ? -6 : -29), to: today };
 }

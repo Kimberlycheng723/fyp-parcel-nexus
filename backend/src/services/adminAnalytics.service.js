@@ -59,11 +59,11 @@ export async function getAdminAnalytics({ requester, filters = {} }) {
       COUNT(*) FILTER (WHERE ${resolved})::int AS resolved,
       COUNT(*) FILTER (WHERE d.created_at < LEAST($2::timestamptz,$4::timestamptz) AND (d.resolved_at IS NULL OR d.resolved_at >= LEAST($2::timestamptz,$4::timestamptz)))::int AS unresolved,
       AVG(EXTRACT(EPOCH FROM (d.resolved_at-d.created_at))/3600) FILTER (WHERE ${resolved})::float8 AS average_resolution_hours
-      FROM disputes d JOIN parcels p ON p.parcel_id=d.parcel_id WHERE ${disputeScope}`, params)).rows[0];
-    const issues = (await client.query(`SELECT d.issue_type, COUNT(*)::int AS count FROM disputes d JOIN parcels p ON p.parcel_id=d.parcel_id
+      FROM disputes d LEFT JOIN parcels p ON p.parcel_id=d.parcel_id WHERE ${disputeScope}`, params)).rows[0];
+    const issues = (await client.query(`SELECT d.issue_type, COUNT(*)::int AS count FROM disputes d LEFT JOIN parcels p ON p.parcel_id=d.parcel_id
       WHERE ${disputeScope} AND ${reported} GROUP BY d.issue_type ORDER BY count DESC, d.issue_type`, params)).rows;
     const resolutions = (await client.query(`WITH samples AS (
-      SELECT EXTRACT(EPOCH FROM (d.resolved_at-d.created_at))/86400 AS days FROM disputes d JOIN parcels p ON p.parcel_id=d.parcel_id
+      SELECT EXTRACT(EPOCH FROM (d.resolved_at-d.created_at))/86400 AS days FROM disputes d LEFT JOIN parcels p ON p.parcel_id=d.parcel_id
       WHERE ${disputeScope} AND ${resolved}
     ) SELECT CASE WHEN days < 1 THEN 0 WHEN days < 3 THEN 1 WHEN days < 7 THEN 2 WHEN days < 14 THEN 3 ELSE 4 END AS bucket,
       COUNT(*)::int AS count FROM samples GROUP BY bucket ORDER BY bucket`, params)).rows;

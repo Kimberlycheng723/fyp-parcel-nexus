@@ -7,7 +7,7 @@ const errors = {
   INVALID_GROUP: [400, 'Choose daily, weekly or monthly totals.'],
   INVALID_ROOM: [400, 'Choose a valid parcel room.'],
   ROOM_NOT_FOUND: [404, 'The selected parcel room no longer exists.'],
-  INVALID_REPORT_TYPE: [400, 'Choose a full, parcel, dispute or system report.']
+  INVALID_REPORT_TYPE: [400, 'Choose a full, parcel, issue or system report.']
 };
 function error(res, result) {
   const [status, message] = errors[result.error] || [500, 'Unable to load analytics.'];

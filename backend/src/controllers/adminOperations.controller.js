@@ -4,6 +4,7 @@ const errors = {
   FORBIDDEN: [403, 'Only Admin can use this dashboard.'], INVALID_ROOM: [400, 'Choose a valid parcel room.'], ROOM_NOT_FOUND: [404, 'The selected parcel room no longer exists.'],
   INVALID_DATE_RANGE: [400, 'Choose valid start and end dates, no more than 366 days apart.'], INVALID_PAGE: [400, 'Choose a valid page number.'],
   INVALID_SEARCH: [400, 'Search text must be no more than 120 characters.'], INVALID_TREND_GROUP: [400, 'Choose hour of day or day of week.'],
+  INVALID_PRIORITY_FILTER: [400, 'Choose My Issues or escalated cases.'],
   INVALID_PARCEL_ID: [400, 'Choose a valid parcel.'], PARCEL_NOT_FOUND: [404, 'This parcel is no longer available.'],
   PARCEL_NOT_OVERDUE: [409, 'This parcel is no longer overdue. Refresh the dashboard.'], RESIDENT_UNAVAILABLE: [409, 'There is no available resident account for this unit.'],
   REMINDER_RECENTLY_SENT: [409, 'A reminder was sent within the last 24 hours.']

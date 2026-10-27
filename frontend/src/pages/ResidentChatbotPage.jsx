@@ -11,16 +11,12 @@ const SUGGESTIONS = [
   { icon: Package, question: "How many parcels are waiting for me?" },
   { icon: QrCode, question: "How do I generate a QR code?" },
   { icon: Clock3, question: "What is the status of my latest parcel?" },
-  { icon: AlertCircle, question: "How do I raise a dispute?" }
+  { icon: AlertCircle, question: 'How do I report an issue?' }
 ];
 
 export function ResidentChatbotPage() {
   const { user } = useAuth();
-  return (
-    <ProtectedLayout>
-      <ChatbotConversation key={user?.user_id} />
-    </ProtectedLayout>
-  );
+  return <ChatbotConversation key={user?.user_id} />;
 }
 
 function ChatbotConversation() {
@@ -134,14 +130,13 @@ function ChatbotConversation() {
   const cannotSend = isSending || isDenied || isCoolingDown || !draft.trim() || draft.length > CHATBOT_LIMITS.message;
 
   return (
+    <ProtectedLayout pageActions={
+      <button className="secondary-button chatbot-new-button" type="button" onClick={startNewConversation}
+        disabled={!messages.length && !draft && !error && !isSending}>
+        <Plus size={17} /> New Conversation
+      </button>
+    }>
     <section className="chatbot-page" aria-label="AI Chatbot conversation">
-      <header className="workspace-page-actions">
-        <button className="secondary-button chatbot-new-button" type="button" onClick={startNewConversation}
-          disabled={!messages.length && !draft && !error && !isSending}>
-          <Plus size={17} /> New Conversation
-        </button>
-      </header>
-
       <div className="chatbot-surface">
         <div className="chatbot-transcript" ref={transcriptRef} role="log" aria-label="Conversation" aria-live="polite"
           aria-relevant="additions text" tabIndex={0}>
@@ -206,5 +201,6 @@ function ChatbotConversation() {
         </form>
       </div>
     </section>
+    </ProtectedLayout>
   );
 }

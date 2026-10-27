@@ -13,6 +13,9 @@ function dashboardErrorResponse(error) {
     INVALID_REPORT_TYPE: [400, "Report type must be dashboard_summary, parcel_records, or user_account_summary."],
     INVALID_FORMAT: [400, "Format must be csv or pdf."],
     INVALID_PARCEL_ROOM_ID: [400, "Parcel room ID must be a valid UUID or unassigned."],
+    ROOM_NOT_FOUND: [404, "Parcel room was not found."],
+    INVALID_PRIORITY_FILTER: [400, "Priority filter must be MY_REVIEW or OPEN."],
+    INVALID_PAGE: [400, "Priority page must be an integer between 1 and 100000."],
     ROOM_FILTER_NOT_APPLICABLE: [400, "Parcel Room filtering is available for parcel records reports only."],
     GUARD_FORBIDDEN: [403, "Only Guard can access the guard dashboard."]
   };
@@ -40,7 +43,8 @@ export async function getGuardDashboardData(req, res) {
   const result = await getGuardDashboard({
     requester: req.user,
     period: req.query.period || "today",
-    startDate: req.query.start_date
+    startDate: req.query.start_date,
+    filters: req.query
   });
 
   if (result.error) {

@@ -4,6 +4,7 @@ import { validateParcelRoomId } from '../utils/parcelRoomValidation.js';
 import { validateAdminOperationsFilters } from '../utils/adminOperations.js';
 import { persistNotification, deliverPersistedNotification } from './notification.service.js';
 import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
+import { issueCollaboratorsSelect, issueMessagesSelect, issueHandledBy, issueLatestActivityTime } from '../utils/issueCardSql.js';
 
 const LIMIT = 5;
 const pending = "p.status IN ('PENDING', 'PENDING_COLLECTION')";
@@ -45,7 +46,7 @@ export async function getAdminOperations({ requester, filters = {} }) {
           (reminder.last_resident_reminded_at IS NULL OR reminder.last_resident_reminded_at <= NOW() - INTERVAL '24 hours')) AS reminder_available
       FROM parcels p JOIN units u ON u.unit_id = p.unit_id JOIN courier_companies c ON c.courier_id = p.courier_id
       LEFT JOIN parcel_rooms r ON r.id = p.parcel_room_id
-      LEFT JOIN users resident ON resident.unit_id = p.unit_id AND resident.role = 'RESIDENT'
+      LEFT JOIN users resident ON resident.user_id = p.resident_user_id AND resident.role = 'RESIDENT'
       LEFT JOIN LATERAL (SELECT MAX(n.created_at) AS last_reminded_at,
         MAX(n.created_at) FILTER (WHERE n.recipient_user_id = resident.user_id) AS last_resident_reminded_at FROM notifications n
         WHERE n.related_parcel_id = p.parcel_id AND n.type = 'PARCEL_OVERDUE') reminder ON TRUE
@@ -67,33 +68,54 @@ export async function getAdminOperations({ requester, filters = {} }) {
     const disputeSummary = (await client.query(`SELECT
       COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN')::int AS in_review_admin,
       COUNT(*) FILTER (WHERE status = 'ESCALATED')::int AS escalated,
-      COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN' AND assigned_staff_user_id = $1)::int AS my_review,
+      COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND ${issueHandledBy('$1')})::int AS my_review,
       COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at < NOW() - INTERVAL '7 days')::int AS unresolved_over_7_days,
+      jsonb_build_object(
+        'OPEN', COUNT(*) FILTER (WHERE status = 'OPEN' AND created_at < NOW() - INTERVAL '7 days')::int,
+        'IN_REVIEW_GUARD', COUNT(*) FILTER (WHERE status = 'IN_REVIEW_GUARD' AND created_at < NOW() - INTERVAL '7 days')::int,
+        'ESCALATED', COUNT(*) FILTER (WHERE status = 'ESCALATED' AND created_at < NOW() - INTERVAL '7 days')::int,
+        'IN_REVIEW_ADMIN', COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN' AND created_at < NOW() - INTERVAL '7 days')::int
+      ) AS unresolved_over_7_days_by_status,
       COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at <= NOW() - INTERVAL '7 days')::int AS older_than_week_total
-      FROM disputes WHERE deleted_at IS NULL`, [requester.user_id])).rows[0];
-    const actionItems = (await client.query(`WITH actionable AS (
-      SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.status, d.created_at,
-        GREATEST(d.updated_at, COALESCE((SELECT MAX(dm.created_at) FROM dispute_messages dm WHERE dm.dispute_id = d.dispute_id), d.updated_at)) AS latest_activity_at,
-        u.full_unit_code AS unit_reference,
-        jsonb_build_object('tracking_number', p.tracking_number, 'courier_name', c.courier_name, 'unit_full_code', u.full_unit_code) AS parcel,
+      FROM disputes d WHERE deleted_at IS NULL`, [requester.user_id])).rows[0];
+    const actionQueue = (await client.query(`WITH actionable AS (
+      SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.summary, d.status, d.created_at,
+        ${issueCollaboratorsSelect},
+        ${issueMessagesSelect('$1::uuid')},
+        COALESCE((SELECT MAX(h.created_at) FROM dispute_status_history h
+          WHERE h.dispute_id = d.dispute_id AND h.new_status = d.status), d.created_at) AS queue_entered_at,
+        ${issueLatestActivityTime} AS latest_activity_at,
+        COALESCE(d.reporter_unit_reference, u.full_unit_code) AS unit_reference,
+        jsonb_build_object('tracking_number', COALESCE(p.tracking_number,d.reported_tracking_number), 'courier_name', COALESCE(c.courier_name,d.reported_courier_name), 'unit_full_code', COALESCE(d.reporter_unit_reference,u.full_unit_code), 'parcel_room_name', room.name) AS parcel,
         CASE WHEN d.status = 'IN_REVIEW_ADMIN' AND assigned.user_id IS NOT NULL THEN
           jsonb_build_object('user_id', assigned.user_id, 'name', NULLIF(BTRIM(CONCAT_WS(' ', assigned.first_name, assigned.last_name)), ''), 'role', assigned.role)
           ELSE NULL END AS assigned_handler,
         (SELECT COUNT(*)::int FROM dispute_evidence de WHERE de.dispute_id = d.dispute_id) AS evidence_count
-      FROM disputes d JOIN parcels p ON p.parcel_id = d.parcel_id JOIN units u ON u.unit_id = p.unit_id
-      JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN users assigned ON assigned.user_id = d.assigned_staff_user_id
-      WHERE d.deleted_at IS NULL AND (d.status = 'ESCALATED' OR (d.status = 'IN_REVIEW_ADMIN' AND d.assigned_staff_user_id = $1))
-    ) SELECT * FROM actionable ORDER BY latest_activity_at, created_at, dispute_id LIMIT 5`, [requester.user_id])).rows;
+      FROM disputes d LEFT JOIN parcels p ON p.parcel_id = d.parcel_id LEFT JOIN units u ON u.unit_id = p.unit_id
+      LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
+      LEFT JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN users assigned ON assigned.user_id = d.assigned_staff_user_id
+      WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED'
+        AND (($2::text = 'ALL' AND (d.status = 'ESCALATED' OR ${issueHandledBy('$1')}))
+          OR ($2 = 'MY_REVIEW' AND ${issueHandledBy('$1')}) OR ($2 = 'ESCALATED' AND d.status = 'ESCALATED'))
+    ), totals AS (
+      SELECT COUNT(*)::int AS total, LEAST($4::int, GREATEST(1, CEIL(COUNT(*)::numeric / $3)::int)) AS current_page FROM actionable
+    ), page AS (
+      SELECT * FROM actionable ORDER BY latest_activity_at, created_at, dispute_id
+      LIMIT $3 OFFSET ((SELECT current_page FROM totals) - 1) * $3
+    ) SELECT total, current_page,
+      COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY latest_activity_at, created_at, dispute_id) FROM page), '[]'::jsonb) AS items
+      FROM totals`, [requester.user_id, config.priority_filter, LIMIT, config.priority_page])).rows[0];
     const oldest = (await client.query(`SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.status, d.created_at,
-        FLOOR(EXTRACT(EPOCH FROM (NOW() - d.created_at)) / 86400)::int AS age_days, u.full_unit_code AS unit_reference
-      FROM disputes d JOIN parcels p ON p.parcel_id = d.parcel_id JOIN units u ON u.unit_id = p.unit_id
+        FLOOR(EXTRACT(EPOCH FROM (NOW() - d.created_at)) / 86400)::int AS age_days, COALESCE(d.reporter_unit_reference,u.full_unit_code) AS unit_reference
+      FROM disputes d LEFT JOIN parcels p ON p.parcel_id = d.parcel_id LEFT JOIN units u ON u.unit_id = p.unit_id
       WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED' AND d.created_at <= NOW() - INTERVAL '7 days'
       ORDER BY d.created_at, d.dispute_id LIMIT 5`)).rows;
     const issueTypes = (await client.query(`SELECT issue_type, COUNT(*)::int AS count FROM disputes
       WHERE deleted_at IS NULL AND created_at >= $1 AND created_at < $2 GROUP BY issue_type ORDER BY COUNT(*) DESC, issue_type`, [config.dispute.start, config.dispute.end])).rows;
-    const accounts = (await client.query(`SELECT COUNT(*) FILTER (WHERE role = 'RESIDENT')::int AS resident_pending_activation,
+    const accounts = (await client.query(`SELECT COUNT(*) FILTER (WHERE role = 'ADMIN')::int AS admin_pending_activation,
+      COUNT(*) FILTER (WHERE role = 'RESIDENT')::int AS resident_pending_activation,
       COUNT(*) FILTER (WHERE role = 'GUARD')::int AS guard_pending_activation
-      FROM users WHERE status = 'PENDING_ACTIVATION' AND role IN ('RESIDENT', 'GUARD')`)).rows[0];
+      FROM users WHERE status = 'PENDING_ACTIVATION' AND role IN ('ADMIN', 'RESIDENT', 'GUARD')`)).rows[0];
     const globalOver60 = (await client.query(`SELECT COUNT(*)::int AS count FROM parcels p
       WHERE p.deleted_at IS NULL AND ${pending} AND p.collection_deadline < NOW() - INTERVAL '60 days'`)).rows[0].count;
     const part = config.trend_group === 'hour' ? 'hour' : 'isodow';
@@ -115,8 +137,10 @@ export async function getAdminOperations({ requester, filters = {} }) {
     return { as_of: asOf, today: today.from, rooms, parcel_summary: summary,
       attention: { items: attention.items, flag_after_days: 30, pagination: { page: config.attention_page, limit: LIMIT, total: attention.total, total_pages: Math.ceil(attention.total / LIMIT) } },
       uncollected_by_room: roomCounts,
-      disputes: { ...disputeSummary, action_total: disputeSummary.escalated + disputeSummary.my_review, action_items: actionItems, oldest_unresolved: oldest, issue_types: issueTypes, issue_range: { from: config.dispute.from, to: config.dispute.to } }, accounts,
-      important_alerts: { parcels_overdue_over_60_days: globalOver60, disputes_unresolved_over_7_days: disputeSummary.unresolved_over_7_days, ...accounts },
+      disputes: { ...disputeSummary, action_total: disputeSummary.escalated + disputeSummary.my_review, action_filter: config.priority_filter,
+        action_pagination: { page: actionQueue.current_page, limit: LIMIT, total: actionQueue.total, total_pages: Math.ceil(actionQueue.total / LIMIT) },
+        action_items: actionQueue.items.map(item => ({ ...item, handlers: item.collaborators.filter(person => person.joined_at) })), oldest_unresolved: oldest, issue_types: issueTypes, issue_range: { from: config.dispute.from, to: config.dispute.to } }, accounts,
+      important_alerts: { parcels_overdue_over_60_days: globalOver60, disputes_unresolved_over_7_days: disputeSummary.unresolved_over_7_days, disputes_unresolved_over_7_days_by_status: disputeSummary.unresolved_over_7_days_by_status, ...accounts },
       peak_activity: { group: config.trend_group, from: config.trend.from, to: config.trend.to, buckets, collection_time_unknown: unknownTimes } };
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
 }
@@ -129,13 +153,13 @@ export async function sendAdminParcelReminder({ requester, parcelId }) {
   try {
     await client.query('BEGIN');
     // Serializing on the parcel prevents concurrent reminders and collection races.
-    const parcel = (await client.query(`SELECT p.parcel_id, p.unit_id, p.tracking_number, p.status,
+    const parcel = (await client.query(`SELECT p.parcel_id, p.unit_id, p.resident_user_id, p.tracking_number, p.status,
       (${overdue}) AS is_overdue, c.courier_name, r.name AS parcel_room_name FROM parcels p
       JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN parcel_rooms r ON r.id = p.parcel_room_id
       WHERE p.parcel_id = $1 AND p.deleted_at IS NULL FOR UPDATE OF p`, [validation.parcelRoomId])).rows[0];
     if (!parcel) { await client.query('ROLLBACK'); return { error: 'PARCEL_NOT_FOUND' }; }
     if (!parcel.is_overdue) { await client.query('ROLLBACK'); return { error: 'PARCEL_NOT_OVERDUE' }; }
-    const resident = (await client.query("SELECT user_id FROM users WHERE unit_id = $1 AND role = 'RESIDENT' AND status <> 'DEACTIVATED' FOR SHARE", [parcel.unit_id])).rows[0];
+    const resident = (await client.query("SELECT user_id FROM users WHERE user_id = $1 AND role = 'RESIDENT' AND status <> 'DEACTIVATED' FOR SHARE", [parcel.resident_user_id])).rows[0];
     if (!resident) { await client.query('ROLLBACK'); return { error: 'RESIDENT_UNAVAILABLE' }; }
     const recent = (await client.query(`SELECT created_at + INTERVAL '24 hours' AS next_reminder_at FROM notifications
       WHERE related_parcel_id = $1 AND recipient_user_id = $2 AND type = 'PARCEL_OVERDUE' AND created_at > NOW() - INTERVAL '24 hours'

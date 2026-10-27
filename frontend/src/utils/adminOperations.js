@@ -1,7 +1,7 @@
-export const ISSUE_LABELS = { MISSING_ITEM: 'Missing parcel', STOLEN: 'Suspected theft', DAMAGED: 'Damaged parcel', WRONG_RECIPIENT: 'Wrong unit / recipient' };
-export const ISSUE_COLORS = { MISSING_ITEM: '#3260d7', STOLEN: '#9a82c4', DAMAGED: '#db6478', WRONG_RECIPIENT: '#d49a39' };
+export const ISSUE_LABELS = { MISSING_PARCEL: 'Missing Parcel', INCORRECT_COLLECTION_STATUS: 'Unrecognized Collection', INCORRECT_PARCEL_DETAILS: 'Wrong Parcel', PARCEL_NOT_IN_SYSTEM: 'Parcel Not In System', OTHER: 'Other' };
+export const ISSUE_COLORS = { MISSING_PARCEL: '#3260d7', INCORRECT_COLLECTION_STATUS: '#9a82c4', INCORRECT_PARCEL_DETAILS: '#db6478', PARCEL_NOT_IN_SYSTEM: '#d49a39', OTHER: '#527b74' };
 export function dashboardPendingSections(filters, applied, full = false) {
-  const groups = { summary: ['summary_room_id'], disputes: ['dispute_from', 'dispute_to'], peak: ['trend_from', 'trend_to', 'trend_group'] };
+  const groups = { summary: ['summary_room_id'], disputes: ['dispute_from', 'dispute_to'], priority: ['priority_filter', 'priority_page'], peak: ['trend_from', 'trend_to', 'trend_group'] };
   return Object.fromEntries(Object.entries(groups).map(([section, keys]) => [section, full || !applied || keys.some((key) => filters[key] !== applied[key])]));
 }
 export function validDashboardDates(from, to) {

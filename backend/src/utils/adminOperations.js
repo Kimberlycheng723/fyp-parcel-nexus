@@ -36,6 +36,11 @@ export function validateAdminOperationsFilters(filters = {}, now = new Date()) {
   const page = filters.attention_page ?? 1;
   if (!['string', 'number'].includes(typeof page) || !Number.isInteger(Number(page)) || Number(page) < 1 || Number(page) > 100000) return { error: 'INVALID_PAGE' };
   value.attention_page = Number(page);
+  const priorityPage = filters.priority_page ?? 1;
+  if (!['string', 'number'].includes(typeof priorityPage) || !Number.isInteger(Number(priorityPage)) || Number(priorityPage) < 1 || Number(priorityPage) > 100000) return { error: 'INVALID_PAGE' };
+  value.priority_page = Number(priorityPage);
+  value.priority_filter = filters.priority_filter ?? 'ALL';
+  if (!['ALL', 'MY_REVIEW', 'ESCALATED'].includes(value.priority_filter)) return { error: 'INVALID_PRIORITY_FILTER' };
   const search = filters.attention_search ?? '';
   if (typeof search !== 'string' || search.length > 120 || /[\x00-\x1f\x7f]/.test(search)) return { error: 'INVALID_SEARCH' };
   value.attention_search = search.trim();

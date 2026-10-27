@@ -17,7 +17,7 @@ export async function generateAnalyticsReport({ requester, filters = {} }) {
   const data = await getAdminAnalytics({ requester, filters });
   if (data.error) return data;
   const content = await renderAnalyticsPdf(data, type);
-  return { content, filename: `gems-${type}-report-${data.range.from}-to-${data.range.to}.pdf` };
+  return { content, filename: `gems-${type === 'disputes' ? 'issues' : type}-report-${data.range.from}-to-${data.range.to}.pdf` };
 }
 
 export function renderAnalyticsPdf(data, type = 'full') {
@@ -95,11 +95,11 @@ export function renderAnalyticsPdf(data, type = 'full') {
       facts([['Collection rate', data.parcel_summary.collection_rate === null ? 'No registrations' : number(data.parcel_summary.collection_rate) + '%'], ['Registered in period', number(data.parcel_summary.registered)], ['Collected within period (same registrations)', number(data.parcel_summary.cohort_collected)], ['Not collected within period (same registrations)', number(data.parcel_summary.cohort_uncollected)]], 530);
     }
     if (type === 'full' || type === 'disputes') {
-      page('Dispute analysis', first); first = false;
-      chart('Disputes by Issue Type', 'Disputes reported in the selected period.', data.dispute_issues, 'count', 175, { horizontal: true, color: blue });
-      chart('Dispute Resolution Time', 'Time from report to resolution; cases resolved in the selected period.', data.dispute_resolution, 'count', 465, { horizontal: true, color: green });
-      page('Dispute summary');
-      facts([['Disputes reported in period', number(data.dispute_summary.reported)], ['Disputes resolved in period', number(data.dispute_summary.resolved)], ['Unresolved at period end', number(data.dispute_summary.unresolved)], ['Average resolution time', duration(data.dispute_summary.average_resolution_hours)]], 180);
+      page('Issue analysis', first); first = false;
+      chart('Issues by Issue Type', 'Issues reported in the selected period.', data.dispute_issues, 'count', 175, { horizontal: true, color: blue });
+      chart('Issue Resolution Time', 'Time from report to closure; cases closed in the selected period.', data.dispute_resolution, 'count', 465, { horizontal: true, color: green });
+      page('Issue summary');
+      facts([['Issues reported in period', number(data.dispute_summary.reported)], ['Issues closed in period', number(data.dispute_summary.resolved)], ['Not closed at period end', number(data.dispute_summary.unresolved)], ['Average resolution time', duration(data.dispute_summary.average_resolution_hours)]], 180);
     }
     if (type === 'full' || type === 'system') {
       page('System summary and data coverage', first);

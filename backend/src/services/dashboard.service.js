@@ -2,6 +2,7 @@ import PDFDocument from "pdfkit";
 
 import { pool } from "../db/pool.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
+import { getGuardOperations } from './guardOperations.service.js';
 
 const VALID_PERIODS = ["day", "week", "month"];
 const VALID_GUARD_PERIODS = ["today", "day", "week", "month"];
@@ -445,16 +446,16 @@ async function getDisputeKpi({ start, end, previousStart, previousEnd, compariso
   if (!disputesAvailable) {
     return {
       kpi: {
-        label: "Open Disputes",
+        label: "Active Issues",
         available: false,
         value: 0,
         new_count: 0,
-        message: "Dispute module is not implemented yet."
+        message: "Issue module is not implemented yet."
       },
       summary: {
         available: false,
         items: [],
-        message: "Dispute module is not implemented yet."
+        message: "Issue module is not implemented yet."
       }
     };
   }
@@ -471,6 +472,8 @@ async function getDisputeKpi({ start, end, previousStart, previousEnd, compariso
         COUNT(*) FILTER (
           WHERE status IN ('IN_REVIEW_GUARD', 'IN_REVIEW_ADMIN')
         )::int AS in_review_count,
+        COUNT(*) FILTER (WHERE status = 'IN_REVIEW_GUARD')::int AS guard_review_count,
+        COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN')::int AS admin_review_count,
         COUNT(*) FILTER (WHERE status = 'ESCALATED')::int AS escalated_count,
         COUNT(*) FILTER (WHERE status = 'RESOLVED')::int AS resolved_count
       FROM disputes
@@ -483,7 +486,7 @@ async function getDisputeKpi({ start, end, previousStart, previousEnd, compariso
 
   return {
     kpi: {
-      label: "Open Disputes",
+      label: "Active Issues",
       available: true,
       value: numberValue(row.open_disputes),
       new_count: newCount,
@@ -494,10 +497,11 @@ async function getDisputeKpi({ start, end, previousStart, previousEnd, compariso
     summary: {
       available: true,
       items: [
-        { status: "Open", count: numberValue(row.open_count) },
-        { status: "In Review", count: numberValue(row.in_review_count) },
+        { status: "New", count: numberValue(row.open_count) },
+        { status: "In review", count: numberValue(row.guard_review_count) },
         { status: "Escalated", count: numberValue(row.escalated_count) },
-        { status: "Resolved", count: numberValue(row.resolved_count) }
+        { status: "Investigation (admin)", count: numberValue(row.admin_review_count) },
+        { status: "Closed", count: numberValue(row.resolved_count) }
       ],
       message: ""
     }
@@ -873,12 +877,12 @@ function buildDashboardSummaryCsv({ metadata, dashboard }) {
     csvSection("Report Metadata", metadataRows(metadata)),
     csvSection("Dashboard Summary", [
       ["Metric", "Value"],
-      ["Parcels Logged", numberValue(kpis.total_parcels?.value)],
+      ["Parcels Registered", numberValue(kpis.total_parcels?.value)],
       ["Pending Collection", numberValue(kpis.pending_collection?.value)],
       ["Collected Parcels", numberValue(kpis.collected?.value)],
       ["Overdue Parcels", numberValue(kpis.pending_collection?.overdue_count)],
-      ["Open Disputes", numberValue(kpis.open_disputes?.value)],
-      ["Dispute Data Available", kpis.open_disputes?.available === false ? "No" : "Yes"]
+      ["Active Issues", numberValue(kpis.open_disputes?.value)],
+      ["Issue Data Available", kpis.open_disputes?.available === false ? "No" : "Yes"]
     ]),
     csvSection("Parcels Received Trend", [
       ["Label", "Parcels Received", "Collected Same Day"],
@@ -908,14 +912,14 @@ function buildDashboardSummaryCsv({ metadata, dashboard }) {
       ["Units", numberValue(dashboard.system_summary?.units)],
       ["Towers", numberValue(dashboard.system_summary?.towers)]
     ]),
-    csvSection("Dispute Summary", dashboard.dispute_summary?.available
+    csvSection("Issue Summary", dashboard.dispute_summary?.available
       ? [
           ["Status", "Count"],
           ...dashboard.dispute_summary.items.map((item) => [item.status, numberValue(item.count)])
         ]
       : [
           ["Message"],
-          [dashboard.dispute_summary?.message || "Dispute module is not implemented yet."]
+          [dashboard.dispute_summary?.message || "Issue module is not implemented yet."]
         ]),
     csvSection("Recent Activity", [
       ["Message"],
@@ -1421,10 +1425,10 @@ function buildDashboardSummaryPdf({ metadata, dashboard }) {
 
     addPdfSectionTitle(doc, "Dashboard Summary");
     addPdfMetricCards(doc, [
-      ["Parcels Logged", numberValue(kpis.total_parcels?.value)],
+      ["Parcels Registered", numberValue(kpis.total_parcels?.value)],
       ["Pending Collection", numberValue(kpis.pending_collection?.value)],
       ["Collected Parcels", numberValue(kpis.collected?.value)],
-      ["Open Disputes", numberValue(kpis.open_disputes?.value)]
+      ["Active Issues", numberValue(kpis.open_disputes?.value)]
     ]);
 
     addPdfSectionTitle(doc, "Parcels Received Trend");
@@ -1456,14 +1460,14 @@ function buildDashboardSummaryPdf({ metadata, dashboard }) {
       ["Towers", numberValue(dashboard.system_summary?.towers)]
     ]);
 
-    addPdfSectionTitle(doc, "Dispute Summary");
+    addPdfSectionTitle(doc, "Issue Summary");
     if (dashboard.dispute_summary?.available) {
       addPdfTable(doc, ["Status", "Count"], dashboard.dispute_summary.items.map((item) => [
         item.status,
         numberValue(item.count)
       ]), { widths: [260, 100] });
     } else {
-      doc.fontSize(9).fillColor("#4f5b67").text(dashboard.dispute_summary?.message || "Dispute module is not implemented yet.");
+      doc.fontSize(9).fillColor("#4f5b67").text(dashboard.dispute_summary?.message || "Issue module is not implemented yet.");
     }
 
     ensurePdfSpace(doc, 70);
@@ -1611,7 +1615,7 @@ export async function getAdminDashboard({ requester, period = "day", startDate }
     },
     kpis: {
       total_parcels: {
-        label: "Parcels Logged",
+        label: "Parcels Registered",
         value: totalParcels,
         comparison_label: config.comparisonLabel,
         comparison_value: previousTotalParcels,
@@ -1660,7 +1664,7 @@ export async function getAdminDashboard({ requester, period = "day", startDate }
   };
 }
 
-export async function getGuardDashboard({ requester, period = "today", startDate }) {
+export async function getGuardDashboard({ requester, period = "today", startDate, filters = {} }) {
   if (requester.role !== "GUARD") {
     return { error: "GUARD_FORBIDDEN" };
   }
@@ -1671,6 +1675,9 @@ export async function getGuardDashboard({ requester, period = "today", startDate
   if (config.error) {
     return { error: config.error };
   }
+
+  const operations = await getGuardOperations({ requester, filters });
+  if (operations.error) return operations;
 
   const [summary, latestLoggedParcels, pendingCollectionParcels, pendingData] = await Promise.all([
     getGuardSummary(config),
@@ -1684,6 +1691,7 @@ export async function getGuardDashboard({ requester, period = "today", startDate
   const overdueCount = numberValue(summary.overdue_parcels);
 
   return {
+    ...operations,
     guard: {
       name: displayUserName(requester),
       email: requester.email
@@ -1711,8 +1719,9 @@ export async function getGuardDashboard({ requester, period = "today", startDate
     latest_logged_parcels: latestLoggedParcels,
     pending_collection_parcels: pendingCollectionParcels,
     dispute_summary: {
-      available: false,
-      message: "Dispute module is not implemented yet."
+      available: true,
+      open: operations.disputes.open,
+      my_review: operations.disputes.my_review
     }
   };
 }
