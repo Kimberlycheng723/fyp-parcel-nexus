@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   getParcel,
+  getCollectionPhoto,
   getSummary,
   listParcels
 } from "../controllers/residentParcel.controller.js";
@@ -16,6 +17,7 @@ router.use(requireRole("RESIDENT"));
 
 router.get("/parcels/summary", asyncHandler(getSummary));
 router.get("/parcels", asyncHandler(listParcels));
+router.get('/parcels/:parcelId/collection-photo', asyncHandler(getCollectionPhoto));
 router.get("/parcels/:parcelId", asyncHandler(getParcel));
 
 export default router;

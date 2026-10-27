@@ -215,3 +215,26 @@ registration, room display/reassignment in existing parcel views, and room
 filters. Historical inactive assignments and NULL legacy rooms need explicit
 display states; never offer inactive rooms as new destinations. Existing parcel
 views/collection remain readable during this backend-only step.
+
+## Registration Drafts
+
+Migration `029_parcel_registration_drafts.sql` adds a single versioned draft per
+Guard account. Authenticated, active Guards use GET/PUT/DELETE
+`/api/parcel-registration/draft`; the server derives ownership from the session,
+not from request data. PUT and DELETE require the current `version`.
+
+Drafts allow incomplete fields, bounded batches, and local uploaded-photo paths,
+but reject arbitrary keys, unsafe paths, and oversized values. Unit and room
+labels are read from canonical records when restoring. Saving creates no parcel,
+audit registration, or resident notification. There is no automatic expiry.
+
+Registration requests may include `draft_version`. The service checks that
+version under a transaction lock before registering parcels, then clears the
+draft in the same transaction as successful parcel creation. Failure preserves
+the draft. Versioned tombstones prevent stale tabs from resurrecting completed
+or discarded progress. Existing callers omitting `draft_version` are unchanged.
+
+`tests/parcel-registration-drafts.test.js` includes pure validation and optional
+HTTP/database integration (`REGISTRATION_DRAFT_INTEGRATION=true`). The latter
+requires a fresh, migrated disposable database whose name begins with
+`parcel_nexus_registration_codex_`; never run it against the application database.

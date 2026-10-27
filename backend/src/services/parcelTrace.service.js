@@ -5,6 +5,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
 import { INVESTIGATION_TRANSITIONS, traceDates, traceError, traceId, traceNote, tracePagination, traceTracking } from '../utils/parcelTrace.js';
 
 const PARCEL_SELECT = `p.parcel_id, p.tracking_number, p.status, p.created_at, p.collected_at,
+  p.resident_user_id, (SELECT email FROM users WHERE user_id = p.resident_user_id) AS resident_email,
   p.deleted_at, p.parcel_room_id, r.name AS parcel_room_name, c.courier_name, u.full_unit_code AS unit_reference,
   (p.parcel_photo_url IS NOT NULL) AS registration_photo_present`;
 const PARCEL_FROM = `FROM parcels p JOIN units u ON u.unit_id=p.unit_id
@@ -23,7 +24,7 @@ async function target(client, parcelId, disputeId) {
     traceId(disputeId);
     dispute = (await client.query(`SELECT dispute_id, dispute_reference, status, issue_type FROM disputes
       WHERE dispute_id=$1 AND parcel_id=$2 AND deleted_at IS NULL`, [disputeId, parcelId])).rows[0];
-    if (!dispute) traceError(404, 'The dispute is unavailable or is not linked to this parcel.');
+    if (!dispute) traceError(404, 'The issue is unavailable or is not linked to this parcel.');
   }
   return { parcel, dispute };
 }
@@ -207,7 +208,7 @@ async function audit(client, requester, action, record, extra = {}) {
 }
 export async function startInvestigation(requester, input) {
   authorizeTrace(requester);
-  if (!input || Object.keys(input).some((key) => !['parcel_id', 'dispute_id'].includes(key))) traceError(400, 'Provide a parcel ID and optional dispute ID.');
+  if (!input || Object.keys(input).some((key) => !['parcel_id', 'dispute_id'].includes(key))) traceError(400, 'Provide a parcel ID and optional issue ID.');
   return transaction(async (client) => {
     await target(client, input.parcel_id, input.dispute_id);
     await client.query('SELECT parcel_id FROM parcels WHERE parcel_id=$1 FOR UPDATE', [input.parcel_id]);

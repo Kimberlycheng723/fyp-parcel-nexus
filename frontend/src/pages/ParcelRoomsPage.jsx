@@ -1,6 +1,5 @@
 import { Building2, Filter, Pencil, Plus, Power, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { ParcelRoomDialog } from "../components/ParcelRoomDialog.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -8,7 +7,7 @@ import { getParcelRooms, setParcelRoomStatus } from "../services/api.js";
 import { filterParcelRooms } from "../utils/parcelRooms.js";
 import "../styles/parcel-rooms.css";
 
-export function ParcelRoomsPage() {
+export function ParcelRoomSettings() {
   const { user } = useAuth();
   const [rooms, setRooms] = useState([]);
   const [search, setSearch] = useState("");
@@ -82,10 +81,10 @@ export function ParcelRoomsPage() {
   const addButton = <button className="dark-action-button" type="button" onClick={() => setDialog({ mode: "create" })} disabled={Boolean(pendingRoomId)}><Plus size={17} /> Add Parcel Room</button>;
 
   return (
-    <ProtectedLayout>
-      <section className="parcel-rooms-page">
-        {canManage && !forbidden && <header className="workspace-page-actions">
-          {canManage && !forbidden && addButton}
+    <section className="parcel-rooms-page compact-data-page">
+        {canManage && !forbidden && <header className="parcel-rooms-heading">
+          <div><h2>Parcel rooms</h2><p>Manage the storage locations available when parcels are registered and collected.</p></div>
+          {addButton}
         </header>}
         {notice && <div className={`parcel-toast ${notice.type}`} role={notice.type === "error" ? "alert" : "status"}>
           <span>{notice.message}</span><button type="button" aria-label="Close message" onClick={() => setNotice(null)}><X size={14} /></button>
@@ -111,8 +110,8 @@ export function ParcelRoomsPage() {
             ) : visibleRooms.length === 0 ? (
               <div className="parcel-rooms-state"><Search size={26} /><h2>No matching rooms</h2><p>No parcel rooms match the current search and status.</p><button className="secondary-button" type="button" onClick={() => { setSearch(""); setStatus("ALL"); }}>Clear filters</button></div>
             ) : (
-              <div className="parcel-rooms-table-wrap">
-                <table className="parcel-rooms-table"><caption className="sr-only">Parcel room storage locations</caption>
+              <div className="parcel-rooms-table-wrap compact-table-frame">
+                <table className="parcel-rooms-table system-compact-table"><caption className="sr-only">Parcel room storage locations</caption>
                   <thead><tr><th scope="col">Room Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                   <tbody>{visibleRooms.map((room) => <tr key={room.id}>
                     <td data-label="Room Name"><strong>{room.name}</strong></td>
@@ -120,20 +119,19 @@ export function ParcelRoomsPage() {
                     <td data-label="Status"><span className={`account-status-badge ${room.is_active ? "active" : "inactive"}`}>{room.is_active ? "Active" : "Inactive"}</span></td>
                     <td data-label="Actions"><div className="parcel-room-actions">
                       <button className="icon-only-button" type="button" title="Edit room" aria-label={`Edit ${room.name}`} onClick={() => setDialog({ mode: "edit", room })} disabled={Boolean(pendingRoomId)}><Pencil size={16} /></button>
-                      <button className="secondary-button" type="button" aria-label={`${room.is_active ? "Deactivate" : "Activate"} ${room.name}`}
+                      <button className="icon-only-button" type="button" title={`${room.is_active ? "Deactivate" : "Activate"} room`} aria-label={`${room.is_active ? "Deactivate" : "Activate"} ${room.name}`}
                         onClick={() => room.is_active ? setDialog({ mode: "deactivate", room }) : activateRoom(room)} disabled={Boolean(pendingRoomId)}>
-                        {pendingRoomId === room.id ? <Spinner label="Saving" /> : <><Power size={15} />{room.is_active ? "Deactivate" : "Activate"}</>}
+                        {pendingRoomId === room.id ? <Spinner label="Saving" /> : <Power size={16} />}
                       </button>
                     </div></td>
                   </tr>)}</tbody>
                 </table>
-                <footer>{visibleRooms.length} of {rooms.length} {rooms.length === 1 ? "room" : "rooms"}</footer>
+                <footer className="compact-table-footer">{visibleRooms.length} of {rooms.length} {rooms.length === 1 ? "room" : "rooms"}</footer>
               </div>
             )}
           </>
         )}
         {dialog && <ParcelRoomDialog key={`${dialog.mode}-${dialog.room?.id || "new"}`} {...dialog} onClose={() => setDialog(null)} onSaved={handleSaved} onForbidden={handleForbidden} />}
-      </section>
-    </ProtectedLayout>
+    </section>
   );
 }

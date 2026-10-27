@@ -15,7 +15,7 @@ export function traceSearchTarget(data) {
     throw new Error('Unable to read the search result. Please try again.');
   }
   if (total > 1) {
-    throw new Error('More than one parcel uses this tracking number. Open Parcel Trace from the correct linked dispute to avoid investigating the wrong parcel.');
+    throw new Error('More than one parcel uses this tracking number. Open Parcel Trace from the correct linked issue to avoid investigating the wrong parcel.');
   }
   if (total === 0) return null;
   const id = parcels[0]?.parcel_id;

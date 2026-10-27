@@ -30,10 +30,10 @@ function BarcodeResult({ value }) {
   return <span className={'trace-status trace-barcode-result ' + result[1]}><Icon size={14} aria-hidden="true" />{result[0]}</span>;
 }
 function DisputeLink({ dispute }) {
-  const path = '/disputes?dispute_id=' + encodeURIComponent(dispute.dispute_id);
+  const path = '/issues?dispute_id=' + encodeURIComponent(dispute.dispute_id);
   return <a className="trace-link" href={path} onClick={(event) => {
     if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigate(path); }
-  }}>View Dispute{dispute.dispute_reference ? ' · ' + dispute.dispute_reference : ''}<ArrowRight size={14} /></a>;
+  }}>View Issue{dispute.dispute_reference ? ' · ' + dispute.dispute_reference : ''}<ArrowRight size={14} /></a>;
 }
 function TraceMethods({ method, onChange }) {
   const choices = [{ key: 'barcode', icon: ScanLine, title: 'Tracking number match', description: 'Check the tracking number scanned during collection.', action: 'Start check' },
@@ -63,7 +63,7 @@ function BarcodeTrace({ parcel, disputeId }) {
           <div><small>COLLECTION UNIT</small><strong>{item.unit_reference || 'Not recorded'}</strong><span>{item.scanned_tracking_number || 'No readable tracking number'}</span><time>{traceTime(item.created_at)}</time></div></div>
         <div className="trace-scan-outcome"><BarcodeResult value={item.result} /><span>{item.registered_tracking_number || 'Not recorded'} → {item.scanned_tracking_number || 'Not recorded'}</span></div>
         <p className="trace-evidence-caution">A barcode scan alone does not prove this parcel was handed over, even if the collection was marked complete.</p>
-        <details className="trace-disclosure"><summary>View scan records</summary><div className="trace-table-wrap"><table className="trace-table trace-barcode-table"><thead><tr><th scope="col">Registered Tracking Number</th><th scope="col">Scanned Tracking Number</th><th scope="col">Collection Unit</th><th scope="col">Scan Time</th><th scope="col">Result</th></tr></thead><tbody>
+        <details className="trace-disclosure"><summary>View scan records</summary><div className="trace-table-wrap compact-table-frame"><table className="trace-table trace-barcode-table system-compact-table"><thead><tr><th scope="col">Registered Tracking Number</th><th scope="col">Scanned Tracking Number</th><th scope="col">Collection Unit</th><th scope="col">Scan Time</th><th scope="col">Result</th></tr></thead><tbody>
           {data.attempts.map((attempt) => <tr key={attempt.attempt_id}>
             <td data-label="Registered Tracking Number"><strong>{attempt.registered_tracking_number || 'Not recorded'}</strong></td><td data-label="Scanned Tracking Number"><strong>{attempt.scanned_tracking_number || 'Not recorded'}</strong></td>
             <td data-label="Collection Unit">{attempt.unit_reference || 'Not recorded'}</td><td data-label="Scan Time"><time>{traceTime(attempt.created_at)}</time></td>

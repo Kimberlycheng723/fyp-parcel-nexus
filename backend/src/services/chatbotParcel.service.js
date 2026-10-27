@@ -24,7 +24,7 @@ const allowedArguments = new Map(definitions.map(([name, , properties]) => [name
 // Identity comes only from verified middleware, never from model arguments or message text.
 const OWN_PARCELS = `
   FROM parcels p
-  INNER JOIN users resident ON resident.unit_id = p.unit_id
+  INNER JOIN users resident ON resident.unit_id = p.unit_id AND resident.user_id = p.resident_user_id
   INNER JOIN courier_companies c ON c.courier_id = p.courier_id
   LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
   WHERE resident.user_id = $1 AND resident.role = 'RESIDENT' AND resident.status = 'ACTIVE'

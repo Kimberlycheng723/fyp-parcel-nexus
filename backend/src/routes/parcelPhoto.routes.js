@@ -17,7 +17,7 @@ router.get('/:filename', asyncHandler(async (req, res) => {
   if (!/^\d+-[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/i.test(filename)) return res.status(404).json({ message: 'Parcel photo unavailable.' });
   if (req.user.role === 'RESIDENT') {
     const allowed = await pool.query(`SELECT 1 FROM parcels WHERE unit_id=$1 AND deleted_at IS NULL
-      AND parcel_photo_url=$2 LIMIT 1`, [req.user.unit_id, `/uploads/parcels/${filename}`]);
+      AND parcel_photo_url=$2 AND resident_user_id=$3 LIMIT 1`, [req.user.unit_id, `/uploads/parcels/${filename}`, req.user.user_id]);
     if (!allowed.rowCount) return res.status(404).json({ message: 'Parcel photo unavailable.' });
   }
   // Staff also need authenticated access to their uploaded, not-yet-registered previews.

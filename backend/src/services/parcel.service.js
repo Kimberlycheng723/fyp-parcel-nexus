@@ -1,15 +1,16 @@
 import { pool } from "../db/pool.js";
 import { normalizeOptionalString, normalizeRequiredString } from "../utils/userValidation.js";
-import { AUDIT_ACTIONS, recordAuditLog, recordAuditLogSafely } from "./audit.service.js";
+import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { validateCollectionDateFilter } from "../utils/parcelCollectionDateFilter.js";
+import { parcelSorting } from '../utils/parcelSorting.js';
 
 const MANAGEMENT_ROLES = ["ADMIN", "GUARD"];
 const EXPORT_ROLES = ["ADMIN"];
 const DELETE_ROLES = ["ADMIN"];
 const STORED_STATUSES = ["PENDING_COLLECTION", "COLLECTED"];
-const DISPLAY_STATUSES = ["PENDING_COLLECTION", "OVERDUE", "COLLECTED"];
+const DISPLAY_STATUSES = ["PENDING_COLLECTION", "OVERDUE", "COLLECTED", "UNCOLLECTED"];
 
 const PARCEL_DETAIL_COLUMNS = `
   p.parcel_id,
@@ -190,6 +191,11 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
   const dateRange = normalizeRequiredString(filters.date_range).toLowerCase();
   const collectionDates = validateCollectionDateFilter(filters);
   if (collectionDates.error) return collectionDates;
+  const registrationDates = validateCollectionDateFilter({
+    ...(filters.date_from !== undefined ? { collected_from: filters.date_from } : {}),
+    ...(filters.date_to !== undefined ? { collected_to: filters.date_to } : {})
+  });
+  if (registrationDates.error) return { error: 'INVALID_REGISTRATION_DATE_FILTER' };
   let parcelRoomId = null;
   if (filters.parcel_room_id !== undefined) {
     if (filters.parcel_room_id === "unassigned") {
@@ -238,7 +244,9 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
       return { error: "INVALID_STATUS" };
     }
 
-    if (status === "OVERDUE") {
+    if (status === 'UNCOLLECTED') {
+      whereClauses.push("p.status IN ('PENDING', 'PENDING_COLLECTION')");
+    } else if (status === "OVERDUE") {
       whereClauses.push(`
         p.status IN ('PENDING', 'PENDING_COLLECTION')
         AND p.collection_deadline IS NOT NULL
@@ -274,12 +282,12 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
 
   if (dateFrom) {
     params.push(dateFrom);
-    whereClauses.push(`p.created_at >= $${params.length}::date`);
+    whereClauses.push(`p.created_at >= ($${params.length}::date::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')`);
   }
 
   if (dateTo) {
     params.push(dateTo);
-    whereClauses.push(`p.created_at < ($${params.length}::date + INTERVAL '1 day')`);
+    whereClauses.push(`p.created_at < (($${params.length}::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Kuala_Lumpur')`);
   }
 
   if (collectionDates.collected_from || collectionDates.collected_to) {
@@ -314,6 +322,12 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
 }
 
 async function getParcelRowById(parcelId, { includeDeleted = false, lock = false } = {}, client = pool) {
+  if (lock) {
+    const locked = await client.query(`SELECT parcel_id FROM parcels WHERE parcel_id = $1
+      AND ($2::boolean = TRUE OR deleted_at IS NULL) FOR UPDATE`, [parcelId, includeDeleted]);
+    if (!locked.rowCount) return null;
+    // Read the latest parcel details after acquiring the lock.
+  }
   const result = await client.query(
     `
       SELECT ${PARCEL_DETAIL_COLUMNS}
@@ -322,7 +336,6 @@ async function getParcelRowById(parcelId, { includeDeleted = false, lock = false
       WHERE p.parcel_id = $1
         AND ($2::boolean = TRUE OR p.deleted_at IS NULL)
       LIMIT 1
-      ${lock ? "FOR UPDATE OF p" : ""}
     `,
     [parcelId, includeDeleted]
   );
@@ -420,17 +433,8 @@ export async function listParcels({ requester, filters = {} }) {
     return filterResult;
   }
 
-  const sortColumns = {
-    created_at: "p.created_at",
-    updated_at: "p.updated_at",
-    tracking_number: "p.tracking_number",
-    status: "p.status",
-    collection_deadline: "p.collection_deadline",
-    unit: "u.full_unit_code",
-    courier: "c.courier_name"
-  };
-  const sortBy = sortColumns[normalizeRequiredString(filters.sort_by)] || "p.created_at";
-  const sortOrder = normalizeRequiredString(filters.sort_order).toLowerCase() === "asc" ? "ASC" : "DESC";
+  const sorting = parcelSorting({ ...filters, status: filterResult.appliedFilters.status });
+  if (sorting.error) return sorting;
   const page = toPositiveInteger(filters.page, 1, 100000);
   const limit = toPositiveInteger(filters.limit, 10, 100);
   const offset = (page - 1) * limit;
@@ -444,7 +448,7 @@ export async function listParcels({ requester, filters = {} }) {
       FROM parcels p
       ${PARCEL_JOINS}
       ${filterResult.whereSql}
-      ORDER BY ${sortBy} ${sortOrder}, p.parcel_id DESC
+      ORDER BY ${sorting.sql}
       LIMIT $${limitIndex}
       OFFSET $${offsetIndex}
     `,
@@ -468,7 +472,7 @@ export async function listParcels({ requester, filters = {} }) {
       has_next: page < totalPages,
       has_prev: page > 1
     },
-    filters: filterResult.appliedFilters
+    filters: { ...filterResult.appliedFilters, sort_by: sorting.sort_by, sort_order: sorting.sort_order }
   };
 }
 
@@ -512,6 +516,9 @@ export async function updateParcel({ requester, parcelId, updates }) {
     const trackingNumber = normalizeRequiredString(updates.tracking_number ?? currentParcel.tracking_number);
     const courierId = normalizeRequiredString(updates.courier_id ?? currentParcel.courier_id);
     const unitId = normalizeRequiredString(updates.unit_id ?? currentParcel.unit_id);
+    if (unitId !== currentParcel.unit_id && currentParcel.status === 'COLLECTED') {
+      return await reject('COLLECTED_PARCEL_UNIT_LOCKED');
+    }
     const deliveryPersonContact = normalizeRequiredString(
       updates.delivery_person_contact ?? currentParcel.delivery_person_contact
     );
@@ -574,7 +581,12 @@ export async function updateParcel({ requester, parcelId, updates }) {
     addChange("courier", currentParcel.courier_name, updatedRow.courier_name);
     addChange("unit", currentParcel.full_unit_code, updatedRow.full_unit_code);
     addChange("delivery_person_contact", currentParcel.delivery_person_contact, updatedRow.delivery_person_contact);
-    addChange("parcel_photo", Boolean(currentParcel.parcel_photo_url), Boolean(updatedRow.parcel_photo_url));
+    if (currentParcel.parcel_photo_url !== updatedRow.parcel_photo_url) {
+      changes.parcel_photo = {
+        before: currentParcel.parcel_photo_url ? 'Photo uploaded' : 'No photo',
+        after: updatedRow.parcel_photo_url ? (currentParcel.parcel_photo_url ? 'Photo replaced' : 'Photo uploaded') : 'Photo removed'
+      };
+    }
     addChange("collection_deadline", currentParcel.collection_deadline, updatedRow.collection_deadline);
     addChange("parcel_room", currentParcel.parcel_room_name, updatedRow.parcel_room_name);
     if (currentParcel.parcel_room_id !== updatedRow.parcel_room_id) {
@@ -643,37 +655,10 @@ export async function updateParcelStatus({ requester, parcelId, status }) {
     return { error: "PARCEL_NOT_FOUND" };
   }
 
-  await pool.query(
-    `
-      UPDATE parcels
-      SET
-        status = $1,
-        collected_at = NULL,
-        updated_at = NOW()
-      WHERE parcel_id = $2
-        AND deleted_at IS NULL
-    `,
-    [normalizedStatus, parcelId]
-  );
-
-  await recordAuditLogSafely({
-    actor: requester,
-    action: AUDIT_ACTIONS.PARCEL_EDITED,
-    entityType: "PARCEL",
-    entityId: parcelId,
-    entityReference: currentParcel.tracking_number,
-    description: `Parcel ${currentParcel.tracking_number} status was updated.`,
-    metadata: {
-      tracking_number: currentParcel.tracking_number,
-      courier: currentParcel.courier_name,
-      unit: currentParcel.full_unit_code,
-      changes: { status: { before: currentParcel.status, after: normalizedStatus } }
-    }
-  });
-
-  return {
-    parcel: toSafeParcel(await getParcelRowById(parcelId))
-  };
+  if (currentParcel.status === 'COLLECTED') return { error: 'COLLECTION_STATUS_RESTRICTED' };
+  if (currentParcel.status !== 'PENDING_COLLECTION') return { error: 'INVALID_STORED_STATUS' };
+  // Only verified collection changes lifecycle state; same-status requests are a no-op.
+  return { parcel: toSafeParcel(currentParcel) };
 }
 
 export async function softDeleteParcel({ requester, parcelId }) {
@@ -681,49 +666,57 @@ export async function softDeleteParcel({ requester, parcelId }) {
     return { error: "FORBIDDEN_DELETE" };
   }
 
-  const currentParcel = await getParcelRowById(parcelId);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const currentParcel = await getParcelRowById(parcelId, { lock: true }, client);
 
-  if (!currentParcel) {
-    return { error: "PARCEL_NOT_FOUND" };
-  }
-
-  await pool.query(
-    `
-      UPDATE parcels
-      SET
-        deleted_at = NOW(),
-        deleted_by = $1,
-        updated_at = NOW()
-      WHERE parcel_id = $2
-        AND deleted_at IS NULL
-    `,
-    [requester.user_id, parcelId]
-  );
-
-  await recordAuditLogSafely({
-    actor: requester,
-    action: AUDIT_ACTIONS.PARCEL_DELETED,
-    entityType: "PARCEL",
-    entityId: parcelId,
-    entityReference: currentParcel.tracking_number,
-    description: `Parcel ${currentParcel.tracking_number} was deleted.`,
-    metadata: {
-      tracking_number: currentParcel.tracking_number,
-      courier: currentParcel.courier_name,
-      unit: currentParcel.full_unit_code
+    if (!currentParcel) {
+      await client.query('ROLLBACK');
+      return { error: "PARCEL_NOT_FOUND" };
     }
-  });
 
-  const deletedRow = await getParcelRowById(parcelId, {
-    includeDeleted: true
-  });
+    await client.query(
+      `
+        UPDATE parcels
+        SET
+          deleted_at = NOW(),
+          deleted_by = $1,
+          updated_at = NOW()
+        WHERE parcel_id = $2
+          AND deleted_at IS NULL
+      `,
+      [requester.user_id, parcelId]
+    );
 
-  return {
-    message: "Parcel record deleted successfully.",
-    parcel: toSafeParcel(deletedRow, {
+    await recordAuditLog({
+      client,
+      actor: requester,
+      action: AUDIT_ACTIONS.PARCEL_DELETED,
+      entityType: "PARCEL",
+      entityId: parcelId,
+      entityReference: currentParcel.tracking_number,
+      description: `Parcel ${currentParcel.tracking_number} was deleted.`,
+      metadata: {
+        tracking_number: currentParcel.tracking_number,
+        courier: currentParcel.courier_name,
+        unit: currentParcel.full_unit_code
+      }
+    });
+
+    const deletedRow = await getParcelRowById(parcelId, {
       includeDeleted: true
-    })
-  };
+    }, client);
+    await client.query('COMMIT');
+
+    return {
+      message: "Parcel record deleted successfully.",
+      parcel: toSafeParcel(deletedRow, { includeDeleted: true })
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
 export async function exportParcels({ requester, filters = {} }) {
@@ -741,13 +734,16 @@ export async function exportParcels({ requester, filters = {} }) {
     return filterResult;
   }
 
+  const sorting = parcelSorting({ ...filters, status: filterResult.appliedFilters.status });
+  if (sorting.error) return sorting;
+
   const result = await pool.query(
     `
       SELECT ${PARCEL_DETAIL_COLUMNS}
       FROM parcels p
       ${PARCEL_JOINS}
       ${filterResult.whereSql}
-      ORDER BY p.created_at DESC, p.parcel_id DESC
+      ORDER BY ${sorting.sql}
     `,
     filterResult.params
   );

@@ -9,20 +9,25 @@ import {
   updateParcelStatus
 } from "../services/parcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
+import { getParcelHistory, getStaffParcelCollectionPhoto } from '../services/parcelHistory.service.js';
 
 function parcelErrorResponse(error) {
   const responses = {
     ...PARCEL_ROOM_ERROR_RESPONSES,
     INVALID_PARCEL_UPDATES: [400, "Parcel updates must be an object."],
+    COLLECTED_PARCEL_UNIT_LOCKED: [403, 'The unit of a collected parcel cannot be changed.'],
     FORBIDDEN: [403, "You do not have permission to access parcel management."],
     FORBIDDEN_DELETE: [403, "Only Admin can delete parcel records."],
     FORBIDDEN_EXPORT: [403, "Only Admin can export parcel records."],
     PARCEL_NOT_FOUND: [404, "Parcel record was not found."],
-    INVALID_STATUS: [400, "Status filter must be PENDING_COLLECTION, OVERDUE, COLLECTED, or ALL."],
+    COLLECTION_PHOTO_NOT_FOUND: [404, 'No collection photo is available for this parcel.'],
+    INVALID_STATUS: [400, "Choose a valid parcel status."],
+    INVALID_SORT: [400, "Choose a valid parcel sort order."],
+    INVALID_REGISTRATION_DATE_FILTER: [400, "Registration dates must be valid YYYY-MM-DD dates, with the start on or before the end."],
     INVALID_STORED_STATUS: [400, "Parcel status must be PENDING_COLLECTION or COLLECTED."],
     COLLECTION_STATUS_RESTRICTED: [
       400,
-      "Collected status will be handled through the Parcel Collection Module."
+      "Parcel collection status is managed through collection verification."
     ],
     INVALID_DATE_RANGE: [400, "Date range must be last_7_days, last_30_days, last_90_days, or all."],
     INVALID_COLLECTION_DATE_FILTER: [400, "Collection dates must be valid YYYY-MM-DD dates, with the start on or before the end."],
@@ -102,6 +107,29 @@ export async function getParcelRecord(req, res) {
   }
 
   return res.json(result);
+}
+
+export async function getParcelHistoryRecord(req, res) {
+  if (!ensureValidParcelId(req, res)) return;
+  const result = await getParcelHistory(req.user, req.params.parcelId, req.query);
+  if (result.error) {
+    const response = parcelErrorResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  return res.json(result);
+}
+
+export async function getParcelCollectionPhotoRecord(req, res) {
+  if (!ensureValidParcelId(req, res)) return;
+  const result = await getStaffParcelCollectionPhoto(req.user, req.params.parcelId);
+  if (result.error) {
+    const response = parcelErrorResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  res.set({ 'Content-Type': result.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  return res.sendFile(result.filename, { root: result.root }, error => {
+    if (error && !res.headersSent) res.status(error.status === 404 ? 404 : 500).json({ message: 'Collection photo unavailable.' });
+  });
 }
 
 export async function updateParcelRecord(req, res) {

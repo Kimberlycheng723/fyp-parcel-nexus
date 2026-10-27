@@ -5,15 +5,23 @@ import { traceQuery, traceTime } from '../utils/parcelTrace.js';
 import { SimilarityBadge } from './VisualSimilarity.jsx';
 import { photoMatchSummary } from '../utils/photoMatchSummary.js';
 
-function EnlargedPhoto({ photo, onClose }) {
+export function EnlargedPhoto({ photo, onClose, className = '', imageOnly = false }) {
   const ref = useRef(null);
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
     const focus = document.activeElement;
-    ref.current.showModal();
-    return () => { if (focus?.isConnected) focus.focus(); };
+    const dialog = ref.current;
+    const overflow = document.body.style.overflow;
+    if (imageOnly) document.body.style.overflow = 'hidden';
+    dialog.showModal();
+    return () => { dialog.close(); if (imageOnly) document.body.style.overflow = overflow; if (focus?.isConnected) focus.focus(); };
   }, []);
-  return <dialog className="trace-photo-dialog" ref={ref} onCancel={onClose} aria-labelledby="trace-photo-title">
+  if (imageOnly) return <dialog className="issue-photo-lightbox" ref={ref} aria-label={photo.label}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <button type="button" title="Close preview" aria-label="Close preview" onClick={onClose}><X size={22} aria-hidden="true" /></button>
+    <img src={photo.url} alt={photo.label} />
+  </dialog>;
+  return <dialog className={`trace-photo-dialog ${className}`} ref={ref} onCancel={onClose} aria-labelledby="trace-photo-title">
     <header><h2 id="trace-photo-title">{photo.label}</h2><button type="button" title="Close preview" aria-label="Close preview" onClick={onClose}><X size={20} /></button></header>
     <label className="trace-zoom"><ZoomIn size={16} /> Zoom <input type="range" min="1" max="3" step="0.25" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} /><span>{zoom}x</span></label>
     <div className="trace-photo-zoom"><img src={photo.url} alt={photo.label} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} /></div>

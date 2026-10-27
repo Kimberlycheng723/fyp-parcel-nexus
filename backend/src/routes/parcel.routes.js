@@ -4,6 +4,8 @@ import {
   deleteParcelRecord,
   exportParcelRecords,
   getParcelRecord,
+  getParcelHistoryRecord,
+  getParcelCollectionPhotoRecord,
   getStatusOptions,
   getSummary,
   listParcelRecords,
@@ -23,6 +25,8 @@ router.get("/export", requireRole("ADMIN"), asyncHandler(exportParcelRecords));
 router.get("/status-options", requireRole("ADMIN", "GUARD"), getStatusOptions);
 router.get("/", requireRole("ADMIN", "GUARD"), asyncHandler(listParcelRecords));
 router.get("/:parcelId", requireRole("ADMIN", "GUARD"), asyncHandler(getParcelRecord));
+router.get('/:parcelId/history', requireRole('ADMIN', 'GUARD'), asyncHandler(getParcelHistoryRecord));
+router.get('/:parcelId/collection-photo', requireRole('ADMIN', 'GUARD'), asyncHandler(getParcelCollectionPhotoRecord));
 router.patch("/:parcelId/status", requireRole("ADMIN", "GUARD"), asyncHandler(updateParcelRecordStatus));
 router.patch("/:parcelId", requireRole("ADMIN", "GUARD"), asyncHandler(updateParcelRecord));
 router.delete("/:parcelId", requireRole("ADMIN"), asyncHandler(deleteParcelRecord));

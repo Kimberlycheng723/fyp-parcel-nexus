@@ -13,13 +13,24 @@ loading, empty/no-match/error states, and backend permission failures. Native
 dialogs provide modal focus behavior, Escape, disabled controls while saving,
 inline validation, and duplicate-submit prevention. There is no Delete action.
 
-The existing Guard registration page now loads active rooms and requires an
-explicit room per parcel. Each staged parcel retains its own room ID/name, even
-when the next parcel uses another room. Staged room selectors allow correction
-without discarding parcel photos or tracking/unit data. Room loading/failure/no
-active rooms disable addition and final submission; refreshing active rooms
-invalidates unavailable assignments. Backend rejection preserves the batch and
-refreshes room choices so the Guard can correct and retry it.
+Log New Parcel is a dedicated, full-viewport three-step flow without the sidebar,
+workspace header, global search, notifications or profile navigation:
+
+1. Guard selects an active parcel room, taps Continue and hands over the device.
+2. Courier enters the existing company/contact details and taps Continue.
+3. Courier enters parcel details, scans barcodes, optionally adds photos and
+   finishes the registration batch using the existing confirmation.
+
+The selected room applies to every parcel in that session and stays selected
+between additions. The room is shown in the session summary instead of another
+editable per-parcel selector. Going back to Guard setup and continuing with a
+different room updates the staged batch without discarding photos or tracking/unit
+data. Room loading/failure/no active rooms prevent handoff. Backend rejection
+preserves the batch, refreshes room choices and returns to Guard setup if the room
+is no longer active. Successful completion clears the session and returns to Guard
+setup with no selected room. The normal app navigation returns when leaving this
+flow. This is an interface handoff, not a separate courier login or locked kiosk;
+the existing authenticated Guard session and server permissions remain unchanged.
 
 ## APIs
 
@@ -92,7 +103,7 @@ fake permanent database records. The Step 17A backend contract is unchanged.
 
 Coverage includes Admin CRUD/status/duplicate errors, deactivation cancellation,
 authentication headers, denied-role redirects, 401/403/500 states, empty/no-match
-states, filtering, per-parcel active-room IDs, mixed-room batches, photo upload,
+states, filtering, the full-screen three-step handoff, session-wide active-room IDs, photo upload,
 room loading/retry, stale-room correction, native dialog keyboard behavior, and
 maximum-length room names. Desktop/tablet retain the table; mobile uses stacked
 labelled table rows. Captures cover 1440px, 834px, and 390px with overflow checks.
@@ -119,9 +130,10 @@ both were corrected and the full suite reran successfully.
    status filter. Activate the room again and test search/no-match/reset states.
 4. Sign in as Guard. Confirm Parcel Rooms is absent and direct `/parcel-rooms`
    redirects to the normal landing page. Open Log New Parcel.
-5. Pick courier/contact, unit, tracking and an active room. Add two parcels with
-   different rooms and optionally a photo. Check both staged assignments, then
-   finish once. Verify the real parcel records show the submitted room IDs.
+5. As Guard, select an active room and Continue. As Courier, enter company/contact,
+   then Continue to parcel details. Add two parcels and optionally a photo. Check
+   both use the Guard-selected room, then finish once. Verify registration returns
+   to Guard setup and the real parcel records show the submitted room ID.
 6. Deactivate a selected room in another Admin session before submitting a Guard
    batch. Confirm the backend rejection preserves the batch, refreshes active
    choices, and allows selecting another active room before retry.
@@ -139,3 +151,54 @@ Remaining room integration can cover room display, active-room reassignment, and
 room filters in the existing staff/resident parcel views. Those unrelated parcel
 management/view changes are intentionally not included in Step 17B. No Step 17C
 feature has been started.
+
+## Registration Exit And Resume
+
+- The full-screen header contains Back, Log New Parcel, and Exit Registration.
+  It inherits the account's theme without displaying residence branding, theme
+  controls, Help, breadcrumbs, or a staff profile. Progress appears directly below.
+  Back moves to the previous step; on step one it uses the exit confirmation.
+- Exit Registration returns to the page from which registration was opened
+  (or Parcels when opened directly). Unfinished work opens a confirmation with
+  Cancel, Exit Without Saving, and Save & Exit. Browser Back uses the same check;
+  browser refresh/close uses the browser's native unsaved-work warning.
+- Save & Exit explicitly saves one draft per Guard account on the server. It
+  preserves the current step, room, courier/contact, partial parcel fields,
+  staged parcels, and uploaded photo paths. Reopening registration restores it.
+  Saving does not register parcels or send resident notifications.
+- Discard clears the saved draft. Finish clears it atomically with successful
+  registration. Failed saves keep the form and confirmation open for retry;
+  stale tabs cannot overwrite a newer draft or repeat a completed registration.
+- Progress-step buttons allow returning to each step without clearing entries.
+  Required room and courier details still gate forward navigation. Inactive
+  rooms must be replaced before completing a restored registration.
+- One to five active rooms use selectable radio cards in two columns, stacking
+  below 600px. Exactly two rooms always stack vertically. More than five use a searchable, keyboard-accessible combobox
+  with a themed listbox (white in light mode), rather than the native OS menu.
+  Room icons use the supplied reference bitmap rather than a redrawn illustration.
+  Step titles are centred; the session summary orders Parcel room, Courier,
+  Contact with separators between the fields (stacked separators on mobile).
+- Each step places Continue directly below its form; courier actions remain
+  inside the form panel. Courier
+  validation uses the login form's inline field errors and invalid borders,
+  focuses the first missing field, and clears each error when that field changes.
+- Drafts contain at most 200 staged parcels. Inputs and batch size are bounded
+  consistently with draft validation. Save waits for in-flight photo uploads.
+
+Run `frontend/tests/registration-exit.browser.mjs` with the same Playwright module
+configuration as above for fixture-only save/resume/discard, navigation, error,
+theme, and responsive checks. No live parcel data is used by these browser tests.
+
+### Courier Badge Preview
+
+The add/edit courier form previews its company name, uppercase short code, and
+selected badge colour while typing. Twelve colours appear in three rows of four:
+Red, Orange, Yellow, Green; Blue, Teal, Purple, Pink; Brown, Charcoal, Grey, Indigo.
+Courier codes use white text, except on yellow where dark text is retained.
+The shared courier-badge helper applies this consistently, including
+registration, parcel management, dashboards, and issue parcel pickers.
+
+Apply migration `030_courier_badge_palette.sql` before using the new colours.
+It expands the existing constraint without changing saved couriers or their
+colours. The service allowlist matches the database palette. Browser tests use
+sample names and never create a real courier.
