@@ -48,11 +48,7 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
         </div>
       </div>
       <dialog ref={helpRef} className="login-help-dialog" aria-labelledby="login-help-title"
-        onClose={() => helpTriggerRef.current?.focus()} onClick={(event) => {
-          if (event.target !== helpRef.current) return;
-          const bounds = helpRef.current.getBoundingClientRect();
-          if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) helpRef.current.close();
-        }}>
+        onClose={() => helpTriggerRef.current?.focus()}>
         <button className="pr-dialog-close" type="button" aria-label="Close help" onClick={() => helpRef.current?.close()}><X aria-hidden="true" /></button>
         <h2 id="login-help-title">Having trouble signing in?</h2>
         <p>

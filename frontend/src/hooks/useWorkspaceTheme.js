@@ -19,7 +19,9 @@ export function useWorkspaceTheme(userId) {
       }
     }
     window.addEventListener('storage', syncTheme);
-    return () => window.removeEventListener('storage', syncTheme);
+    const local = () => setChoice({ key, theme: readWorkspaceTheme(userId) });
+    window.addEventListener('parcel-nexus-theme-changed', local);
+    return () => { window.removeEventListener('storage', syncTheme); window.removeEventListener('parcel-nexus-theme-changed', local); };
   }, [key, userId]);
 
   function setTheme(nextTheme) {

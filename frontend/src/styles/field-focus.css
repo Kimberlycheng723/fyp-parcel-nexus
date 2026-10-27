@@ -1,0 +1,61 @@
+/* Mouse clicks stay quiet; keyboard navigation has one neutral focus indicator. */
+:root { --field-focus: #808080; }
+:root[data-workspace-theme="dark"] :is(.parcel-workspace-shell, .workspace-theme-surface) { --field-focus: #c6c6c6; }
+
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(button, a[href], summary, [tabindex], [role="button"], [role="tab"], [role="menuitem"]):focus:not(:focus-visible) {
+  outline: 0;
+}
+
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(button, a[href], summary, [tabindex], [role="button"], [role="tab"], [role="menuitem"]):where(:not([role="combobox"], .courier-select-button)):focus-visible {
+  outline: 2px solid var(--field-focus);
+  outline-offset: 2px;
+}
+
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page) :focus-visible {
+  outline-color: var(--field-focus);
+}
+
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"])), textarea, select, [role="combobox"], .courier-select-button):is(:focus, [aria-expanded="true"]) {
+  border-color: var(--field-focus);
+  outline: 0;
+  box-shadow: none;
+}
+
+/* Search icons, prefixes and inputs share one complete field border. */
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(.workspace-search, .adm-search, .admin-disputes-search, .resident-issue-list-search,
+    .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
+    .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
+    .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
+    .input-shell, .pr-community-select, .audit-control, .analytics-period, .adm-date, .adm-chart-date,
+    .profile-input-shell, .profile-phone-shell, .profile-email-input-row):focus-within {
+  border-color: var(--field-focus);
+  outline: 0;
+  box-shadow: none;
+}
+
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(.workspace-search, .adm-search, .admin-disputes-search, .resident-issue-list-search,
+    .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
+    .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
+    .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
+    .input-shell, .pr-community-select, .audit-control, .analytics-period, .adm-date, .adm-chart-date,
+    .profile-input-shell, .profile-phone-shell, .profile-email-input-row)
+  :is(input, select):is(:focus, :focus-visible) {
+  outline: 0;
+  box-shadow: none;
+}
+
+/* Invalid fields retain the red validation border, including while focused. */
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(input, textarea, select, [role="combobox"], .courier-select-button, .parcel-phone-row,
+    .profile-phone-shell, .profile-email-input-row, .issue-parcel-search-input):is([aria-invalid="true"], [data-invalid="true"], .is-invalid),
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(.profile-email-input-row, .profile-phone-shell, .issue-parcel-search-input):has([aria-invalid="true"]) {
+  border-color: var(--registration-error-border, var(--issue-field-error, #ef344c));
+  outline: 0;
+  box-shadow: none;
+}

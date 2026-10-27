@@ -15,5 +15,6 @@ export function saveWorkspaceTheme(userId, theme, storage) {
   if (theme !== 'light' && theme !== 'dark') return;
   try {
     (storage || globalThis.localStorage)?.setItem(workspaceThemeKey(userId), theme);
+    if (!storage && typeof window !== 'undefined') window.dispatchEvent(new Event('parcel-nexus-theme-changed'));
   } catch { /* Theme switching remains available when browser storage is blocked. */ }
 }

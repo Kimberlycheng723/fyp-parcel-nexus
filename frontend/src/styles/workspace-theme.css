@@ -1,11 +1,10 @@
 .workspace-topbar .workspace-theme-toggle {
-  grid-area: theme;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -58,9 +57,19 @@
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :focus-visible { outline-color: #b4adff; }
 :root[data-workspace-theme=dark] .workspace-search:focus-within { outline-color: #b4adff; }
 :root[data-workspace-theme=dark] .parcel-workspace-shell .nav-item.danger { color: #ff9b9b; }
+:root[data-workspace-theme=dark] .workspace-profile-menu > button.danger { color: #ff9b9b; }
 :root[data-workspace-theme=dark] .workspace-theme-toggle[aria-checked=true] > svg { color: #c2bcff; }
 :root[data-workspace-theme=dark] dialog.workspace-theme-surface { background: var(--workspace-surface); }
-:root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric-icon { background: #ffffff0d; }
+:root[data-workspace-theme=dark] .ops-attention-strip { --attention-accent: #c2bcff; --attention-icon-background: #b6a6ed; --attention-icon-ink: #211a38; background: color-mix(in srgb, var(--workspace-accent-soft) 55%, var(--workspace-surface)); }
+:root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric { --summary-glow: var(--workspace-accent-soft); --workspace-summary-border: var(--workspace-border); }
+:root[data-workspace-theme=dark] .ops-parcel-metrics .blue { --summary-circle-dark: #33353f; }
+:root[data-workspace-theme=dark] .ops-parcel-metrics .green { --summary-circle-dark: #303a37; }
+:root[data-workspace-theme=dark] .ops-parcel-metrics .amber { --summary-circle-dark: #3c372e; }
+:root[data-workspace-theme=dark] .ops-parcel-metrics .rose { --summary-circle-dark: #3c3335; }
+:root[data-workspace-theme=dark] .adm-operations .ops-metric-illustration { background: var(--summary-circle-dark); }
+:root[data-workspace-theme=dark] .adm-operations .ops-metric-artwork { background-image: url('../assets/dashboard/parcel-summary-reference-dark-v2.png'); background-size: 1115.625% 382.291667%; transform: scale(1.05); clip-path: circle(44% at 50% 50%); }
+:root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric::before { background: radial-gradient(ellipse 250px 175px at var(--spotlight-x, 18%) var(--spotlight-y, 20%), color-mix(in srgb, var(--workspace-accent-soft) 58%, transparent) 0%, color-mix(in srgb, var(--workspace-accent-soft) 26%, transparent) 42%, transparent 74%); }
+:root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric:hover { border-color: color-mix(in srgb, var(--workspace-accent) 14%, var(--workspace-border)); }
 :root[data-workspace-theme=dark] .adm-chart-tooltip { background: var(--workspace-surface); border: 1px solid var(--workspace-border); }
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: #b4adff; }
 :root[data-workspace-theme=dark] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active, .chatbot-suggestions button svg) { color: #b4adff; }
@@ -79,6 +88,9 @@
 :root[data-workspace-theme=dark] .ops-attention-icon.blue { background: #25334d; }
 :root[data-workspace-theme=dark] .ops-attention-icon.teal { color: #80d5bf; background: #203d36; }
 :root[data-workspace-theme=dark] .ops-attention-item.teal .ops-attention-keyword { color: #80d5bf; }
+:root[data-workspace-theme=dark] .ops-recent-meta em.pending { background: #463a21; color: #f0c36c; }
+:root[data-workspace-theme=dark] .ops-recent-meta em.overdue { background: #462a34; color: #ff9baa; }
+:root[data-workspace-theme=dark] .ops-recent-meta em.collected { background: #203d36; color: #80d5bf; }
 
 /* Keep scannable codes and original evidence images unaltered. */
 :root[data-workspace-theme=dark] .collection-qr-image { background: #fff; }

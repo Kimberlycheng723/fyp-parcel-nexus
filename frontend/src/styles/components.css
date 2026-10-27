@@ -50,7 +50,7 @@
 .logout-confirm-modal h2 {
   margin: 18px 0 0;
   color: var(--workspace-dark-ink, #141b24);
-  font-size: 21px;
+  font: var(--type-section);
 }
 
 .logout-confirm-actions {
@@ -69,8 +69,8 @@
   justify-content: center;
   border-radius: 10px;
   padding: 0 18px;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: var(--font-size-control);
+  font-weight: var(--weight-bold);
 }
 
 .logout-confirm-actions .secondary-button {
@@ -94,7 +94,7 @@
 
 .modal-heading h2 {
   margin: 0;
-  font-size: 22px;
+  font: var(--type-section);
 }
 
 .modal-heading p {
@@ -159,6 +159,6 @@
   }
 
   .modal-heading h2 {
-    font-size: 19px;
+    font: var(--type-section);
   }
 }

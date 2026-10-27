@@ -1,0 +1,46 @@
+/* List controls share the parcel toolbar's height without changing form fields. */
+:root { --toolbar-control-height: 40px; }
+@media (max-width: 760px) {
+  :root { --toolbar-control-height: 44px; }
+}
+@container parcel-page (max-width: 600px) {
+  .parcel-management-toolbar { --toolbar-control-height: 44px; }
+}
+
+:root body .parcel-workspace-shell :is(
+  .parcel-management-search, .parcel-filter-trigger, .parcel-export-button, .parcel-filter-controls .parcel-reset-button,
+  .accounts-toolbar .accounts-search, .accounts-toolbar .accounts-status-filter, .accounts-export-button,
+  .audit-filters .audit-control, .audit-filters > .audit-icon-button, .audit-export-button,
+  .parcel-rooms-toolbar .accounts-search, .parcel-rooms-toolbar .accounts-status-filter, .parcel-rooms-toolbar > .icon-only-button,
+  .admin-disputes-search, .admin-disputes-selects select,
+  .resident-issue-list-search, .resident-issue-list-sort,
+  .resident-parcel-toolbar .resident-search, .resident-parcel-toolbar select,
+  .analytics-toolbar .analytics-period, .analytics-toolbar .analytics-room-select select,
+  .analytics-toolbar .analytics-room-buttons button, .analytics-primary,
+  .trace-search-input, .trace-search > div > .primary-button
+) {
+  box-sizing: border-box;
+  height: var(--toolbar-control-height);
+  min-height: var(--toolbar-control-height);
+  padding-block: 0;
+}
+
+:root body .parcel-workspace-shell :is(
+  .parcel-management-search, .accounts-toolbar .accounts-search, .accounts-toolbar .accounts-status-filter,
+  .audit-filters .audit-control, .parcel-rooms-toolbar .accounts-search, .parcel-rooms-toolbar .accounts-status-filter,
+  .admin-disputes-search, .resident-issue-list-search, .resident-issue-list-sort,
+  .resident-parcel-toolbar .resident-search, .analytics-toolbar .analytics-period, .trace-search-input
+) :is(input, select) {
+  box-sizing: border-box;
+  height: calc(var(--toolbar-control-height) - 2px);
+  min-height: 0;
+  padding-block: 0;
+}
+
+:root body .parcel-workspace-shell :is(
+  .parcel-filter-controls .parcel-reset-button, .audit-filters > .audit-icon-button, .parcel-rooms-toolbar > .icon-only-button
+) {
+  width: var(--toolbar-control-height);
+  min-width: var(--toolbar-control-height);
+  flex-basis: var(--toolbar-control-height);
+}

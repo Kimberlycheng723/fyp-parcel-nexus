@@ -47,7 +47,7 @@
 
 .sidebar-brand strong {
   flex: 0 0 auto;
-  font-size: 16px;
+  font-size: var(--font-size-lead);
 }
 
 .sidebar-brand span {
@@ -57,8 +57,8 @@
   background: var(--workspace-dark-soft, #e8f1fc);
   color: var(--workspace-dark-muted, #55708d);
   padding: 4px 8px;
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.08em;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -83,8 +83,8 @@
 .sidebar-nav p {
   margin: 13px 9px 7px;
   color: var(--workspace-dark-muted, #9aa2ad);
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -99,7 +99,7 @@
   background: transparent;
   color: var(--workspace-dark-ink, #171d24);
   padding: 0 9px;
-  font-size: 14px;
+  font-size: var(--font-size-control);
   text-align: left;
   transition: background 180ms ease, color 180ms ease;
 }
@@ -128,8 +128,8 @@
   background: var(--workspace-dark-soft, #eef0f2);
   color: var(--workspace-dark-muted, #636b75);
   padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-bold);
 }
 
 .nav-count.dark {
@@ -152,9 +152,9 @@
   background: #d73f3f;
   color: #fff;
   padding: 0 4px;
-  font-size: 9px;
+  font-size: var(--font-size-badge);
   font-style: normal;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   line-height: 1;
 }
 
@@ -179,8 +179,8 @@
   border-radius: 999px;
   background: #132337;
   color: #fff;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-bold);
 }
 
 .sidebar-footer div {
@@ -191,14 +191,14 @@
   display: block;
   overflow: hidden;
   color: var(--workspace-dark-ink, #1b2026);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sidebar-footer span {
   color: var(--workspace-dark-muted, #8a929b);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .resident-unit-footer {
@@ -217,15 +217,15 @@
 .sidebar-footer.resident-unit-footer span {
   display: block;
   color: var(--workspace-dark-muted, #8a929b);
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .sidebar-footer.resident-unit-footer strong {
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .workspace {
@@ -364,7 +364,7 @@
     min-width: 0;
     overflow: hidden;
     color: var(--workspace-dark-ink, #171d24);
-    font-size: 16px;
+    font-size: var(--font-size-lead);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -375,8 +375,8 @@
     background: var(--workspace-dark-soft, #e8f1fc);
     color: var(--workspace-dark-muted, #55708d);
     padding: 4px 8px;
-    font-size: 10.5px;
-    font-weight: 800;
+    font-size: var(--font-size-badge);
+    font-weight: var(--weight-bold);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -450,12 +450,12 @@
   }
 
   .mobile-topbar-brand strong {
-    font-size: 15px;
+    font-size: var(--font-size-body);
   }
 
   .mobile-topbar-brand span {
     padding: 3px 7px;
-    font-size: 10px;
+    font-size: var(--font-size-badge);
   }
 
   .mobile-topbar-bell {

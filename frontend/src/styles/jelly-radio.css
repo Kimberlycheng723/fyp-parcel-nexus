@@ -1,0 +1,67 @@
+.jelly-radio {
+  --jr-chip: var(--workspace-search, #f7f7f7);
+  --jr-active: var(--workspace-accent-soft, #e7e8ff);
+  --jr-text: var(--workspace-muted, #606060);
+  --jr-active-text: var(--workspace-nav-accent, #2547ce);
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--jr-chip);
+  isolation: isolate;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.jelly-radio__indicator { position: absolute; inset: 0; background: var(--jr-active); pointer-events: none; }
+.jelly-radio .jelly-radio__chip {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--jr-text);
+  font: inherit;
+  line-height: 1;
+  transform-origin: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.jelly-radio__surface {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  height: 34px;
+  max-width: min(220px, calc(100vw - 72px));
+  padding: 0 12px;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--jr-text);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition: background-color 160ms ease-out, color 160ms ease-out;
+}
+.jelly-radio__surface > span:first-child:has(svg) { display: inline-flex; }
+.jelly-radio__surface > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.jelly-radio__chip[aria-checked=true] { z-index: 1; }
+.jelly-radio__chip[aria-checked=true] .jelly-radio__surface { color: var(--jr-active-text); }
+.jelly-radio__chip:focus-visible { outline: 2px solid var(--workspace-sidebar-focus, #3639f5); outline-offset: 3px; }
+.jelly-radio[aria-disabled=true] { opacity: .55; }
+.jelly-radio__chip:disabled { cursor: not-allowed; }
+.jelly-radio__chip:disabled:not([aria-checked=true]) { opacity: .6; }
+@media (hover: hover) and (pointer: fine) {
+  .jelly-radio__chip:hover:not(:disabled):not([aria-checked=true]) .jelly-radio__surface { background: color-mix(in srgb, var(--jr-active) 55%, var(--jr-chip)); color: var(--workspace-ink); }
+}
+:root[data-workspace-theme=dark] .jelly-radio { --jr-chip: var(--workspace-sidebar-hover); --jr-active-text: #c2bcff; }
+@media (prefers-reduced-motion: reduce) {
+  .jelly-radio__surface { transition: none; }
+  .jelly-radio__chip:active:not(:disabled) .jelly-radio__surface { transform: none; }
+}
