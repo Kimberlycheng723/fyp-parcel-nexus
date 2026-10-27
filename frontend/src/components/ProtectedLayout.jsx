@@ -1,15 +1,13 @@
+import { ModalBackdrop } from './ModalBackdrop.jsx';
 import {
   ChartNoAxesCombined,
   Package,
-  Building2,
   Bot,
   ClipboardList,
   FileSearch,
   Gauge,
   LogOut,
   Settings,
-  ScanLine,
-  User,
   Users,
   AlertCircle,
   Menu,
@@ -20,9 +18,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useResidentNotifications } from "../context/ResidentNotificationContext.jsx";
 import { getCurrentPath, navigate } from "../utils/navigation.js";
+import { workspacePageTitle } from "../utils/workspaceHeader.js";
 import { WorkspaceHeader } from './WorkspaceHeader.jsx';
 import { useSidebarIndicator } from '../hooks/useSidebarIndicator.js';
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
+import { AccountSettingsModal } from './AccountSettingsModal.jsx';
 
 const ROLE_LABELS = {
   SUPER_ADMIN: "Super Admin",
@@ -36,7 +36,8 @@ const MENU_GROUPS = {
     {
       label: "Directory",
       items: [
-        { key: "accounts", label: "Accounts", icon: Users, path: "/accounts" }
+        { key: "accounts", label: "Accounts", icon: Users, path: "/accounts" },
+        { key: "audit-log", label: "Audit Trail", icon: ClipboardList, path: "/audit-logs" }
       ]
     }
   ],
@@ -46,7 +47,7 @@ const MENU_GROUPS = {
       items: [
         { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
         { key: "parcels", label: "Parcels", icon: Package, path: "/parcels" },
-        { key: "disputes", label: "Disputes", icon: AlertCircle, path: "/disputes" },
+        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" },
         { key: "parcel-trace", label: "Parcel Trace", icon: FileSearch, path: "/parcel-trace" }
       ]
     },
@@ -66,8 +67,7 @@ const MENU_GROUPS = {
     {
       label: "System",
       items: [
-        { key: "parcel-rooms", label: "Parcel Rooms", icon: Building2, path: "/parcel-rooms" },
-        { key: "settings", label: "Settings", icon: Settings, muted: true }
+        { key: "settings", label: "System Configuration", icon: Settings, path: "/settings" }
       ]
     }
   ],
@@ -77,8 +77,7 @@ const MENU_GROUPS = {
       items: [
         { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
         { key: "parcels", label: "Parcels", icon: Package, path: "/parcels" },
-        { key: "verify-collection", label: "Verify Collection", icon: ScanLine, path: "/verify-collection" },
-        { key: "disputes", label: "Disputes", icon: AlertCircle, path: "/disputes" },
+        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" },
         { key: "parcel-trace", label: "Parcel Trace", icon: FileSearch, path: "/parcel-trace" }
       ]
     },
@@ -94,45 +93,21 @@ const MENU_GROUPS = {
       label: "Operations",
       items: [
         { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
-        { key: "chatbot", label: "AI Chatbot", icon: Bot, path: "/chatbot" }
+        { key: "chatbot", label: "AI Chatbot", icon: Bot, path: "/chatbot" },
+        { key: 'disputes', label: 'Issues', icon: AlertCircle, path: '/issues' }
       ]
     }
   ]
 };
 
-function initials(profile) {
-  const name = displayName(profile);
-
-  if (profile?.first_name || profile?.last_name) {
-    return `${profile?.first_name?.[0] || ""}${profile?.last_name?.[0] || ""}`.toUpperCase();
-  }
-
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
-}
-
-function displayName(profile) {
-  if (profile?.first_name || profile?.last_name) {
-    return `${profile.first_name || ""} ${profile.last_name || ""}`.trim();
-  }
-
-  if (profile?.role && ROLE_LABELS[profile.role]) {
-    return ROLE_LABELS[profile.role];
-  }
-
-  return profile?.email || "User";
-}
-
-export function ProtectedLayout({ profile, children, dashboardVariant = false }) {
+export function ProtectedLayout({ profile, children, dashboardVariant = false, pageHeading = true, pageActions }) {
   const { logout, user } = useAuth();
   const { unreadCount } = useResidentNotifications();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTarget, setSettingsTarget] = useState({ section: 'profile', sessions: false });
+  const settingsReturnFocus = useRef(null);
   const [isRailCollapsed, setIsRailCollapsed] = useState(() => {
     try { return sessionStorage.getItem('parcel_nexus_rail') === 'collapsed'; } catch { return false; }
   });
@@ -153,13 +128,28 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false })
   const role = sidebarUser?.role || "ACCOUNT";
   const roleLabel = ROLE_LABELS[role] || role.replace("_", " ");
   const menuGroups = MENU_GROUPS[role] || [];
-  const hasFlatNavigation = ["ADMIN", "GUARD", "RESIDENT"].includes(role);
+  const hasFlatNavigation = ["SUPER_ADMIN", "ADMIN", "GUARD", "RESIDENT"].includes(role);
   const currentPath = getCurrentPath();
+  useEffect(() => {
+    function openRequested() {
+      const url = new URL(window.location.href), section = url.searchParams.get('account_settings');
+      if (!['profile', 'security'].includes(section) || !['ADMIN', 'GUARD', 'RESIDENT', 'SUPER_ADMIN'].includes(role)) return false;
+      settingsReturnFocus.current = workspaceRef.current?.querySelector('.workspace-profile-trigger');
+      setSettingsTarget({ section, sessions: section === 'security' && url.searchParams.get('active_sessions') === '1' });
+      setIsSettingsOpen(true);
+      url.searchParams.delete('account_settings'); url.searchParams.delete('active_sessions');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      return true;
+    }
+    openRequested();
+    const routeChanged = () => { if (getCurrentPath() !== currentPath || !openRequested()) setIsSettingsOpen(false); };
+    window.addEventListener('popstate', routeChanged);
+    return () => window.removeEventListener('popstate', routeChanged);
+  }, [role, currentPath]);
   useSidebarIndicator(navRef, { path: currentPath, role, collapsed: isRailCollapsed, open: isSidebarOpen });
   useEffect(() => {
     try { sessionStorage.setItem('parcel_nexus_rail', isRailCollapsed ? 'collapsed' : 'expanded'); } catch { /* Storage is optional for navigation. */ }
   }, [isRailCollapsed]);
-  const residentUnitCode = sidebarUser?.unit?.full_unit_code || sidebarUser?.unit_full_code;
 
   useEffect(() => {
     function closeSidebarOnEscape(event) {
@@ -193,7 +183,8 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false })
     const Icon = item.icon;
     const isActive = item.path === currentPath
       || (item.path === "/parcels" && currentPath.startsWith("/parcels"))
-      || (item.path === "/disputes" && currentPath.startsWith("/disputes"));
+      || (item.path === "/issues" && currentPath.startsWith("/issues"))
+      || (item.path === "/settings" && currentPath === "/parcel-rooms");
     return (
       <button
         type="button"
@@ -231,9 +222,7 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false })
                 if (event.detail) railPosition.current = [workspaceRef.current.getBoundingClientRect(), railToggleRef.current.getBoundingClientRect()];
                 setIsRailCollapsed((value) => !value);
               }}><Menu size={22} aria-hidden="true" /></button>
-            <span className="workspace-brand-name">GEMS</span>
           </strong>
-          {role !== 'ADMIN' && <span>{roleLabel}</span>}
           <button className="sidebar-close-button" type="button" onClick={() => setIsSidebarOpen(false)} aria-label="Close menu">
             <X size={18} />
           </button>
@@ -252,52 +241,27 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false })
           {!hasFlatNavigation && <div className="nav-group">
             <p>Account</p>
           </div>}
-          {role === "RESIDENT" && (
-            <button
-              type="button"
-              className={`nav-item ${currentPath.startsWith("/disputes") ? "active" : ""}`}
-              title="Disputes"
-              aria-current={currentPath.startsWith('/disputes') ? 'page' : undefined}
-              onClick={() => handleNavigate("/disputes")}
-            >
-              <AlertCircle size={18} /> Disputes
-            </button>
-          )}
-          <button type="button" title="Profile" className={`nav-item ${currentPath === "/profile" ? "active" : ""}`} aria-current={currentPath === '/profile' ? 'page' : undefined} onClick={() => handleNavigate("/profile")}>
-            <User size={18} /> Profile
-          </button>
-          <button type="button" title="Logout" className="nav-item danger" onClick={handleLogout}>
-            <LogOut size={18} /> Logout
-          </button>
         </nav>
 
-        {role === "RESIDENT" && residentUnitCode ? (
-          <div className="sidebar-footer resident-unit-footer" title={`Unit ${residentUnitCode}`}>
-            <span className="resident-unit-icon"><Building2 size={20} /></span>
-            <div>
-              <span>Unit</span>
-              <strong>{residentUnitCode}</strong>
-            </div>
-          </div>
-        ) : (
-          <div className="sidebar-footer">
-            <span className="avatar">{initials(sidebarUser)}</span>
-            <div>
-              <strong>{displayName(sidebarUser)}</strong>
-              <span>{roleLabel}</span>
-            </div>
-          </div>
-        )}
       </aside>
 
       <section ref={workspaceRef} className="workspace">
         <WorkspaceHeader path={currentPath} role={role} unreadCount={unreadCount} onOpenMenu={() => setIsSidebarOpen(true)}
-          theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
-        <div className={'workspace-page-content' + (dashboardVariant ? ' is-dashboard' : '')}>{children}</div>
+          theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          profile={sidebarUser} roleLabel={roleLabel} onLogout={handleLogout}
+          onOpenSettings={element => { settingsReturnFocus.current = element; setSettingsTarget({ section: 'profile', sessions: false }); setIsSettingsOpen(true); }} />
+        <div className={'workspace-page-content' + (dashboardVariant ? ' is-dashboard' : '')}>
+          {pageHeading && currentPath !== '/dashboard' && <header className="workspace-page-heading">
+            <h1>{workspacePageTitle(currentPath)}</h1>
+            {pageActions && <div className="workspace-page-heading-actions">{pageActions}</div>}
+          </header>}
+          {children}
+        </div>
       </section>
 
+      {isSettingsOpen && <AccountSettingsModal key={settingsTarget.section} initialSection={settingsTarget.section} focusActiveSessions={settingsTarget.sessions} returnFocus={settingsReturnFocus.current} onClose={() => setIsSettingsOpen(false)} />}
       {isLogoutModalOpen && (
-        <div className="modal-backdrop logout-modal-backdrop" role="presentation">
+        <ModalBackdrop className="modal-backdrop logout-modal-backdrop" onClose={() => setIsLogoutModalOpen(false)}>
           <section className="logout-confirm-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title">
             <div className="logout-confirm-icon">
               <LogOut size={22} />
@@ -312,7 +276,7 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false })
               </button>
             </div>
           </section>
-        </div>
+        </ModalBackdrop>
       )}
     </main>
   );

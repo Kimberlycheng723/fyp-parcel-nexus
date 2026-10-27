@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { ResidentNotificationProvider } from "./context/ResidentNotificationContext.jsx";
+import { GuardCollectionsProvider } from './context/GuardCollectionsContext.jsx';
 import { AccountsPage } from "./pages/AccountsPage.jsx";
 import { AuditTrailPage } from "./pages/AuditTrailPage.jsx";
 import { DashboardPage } from "./pages/DashboardPage.jsx";
@@ -10,9 +11,9 @@ import { AnalyticsAndReportingPage } from "./pages/AnalyticsAndReportingPage.jsx
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { ParcelManagementPage } from "./pages/ParcelManagementPage.jsx";
 import { ParcelRegistrationPage } from "./pages/ParcelRegistrationPage.jsx";
-import { ParcelRoomsPage } from "./pages/ParcelRoomsPage.jsx";
 import { ParcelTracePage } from "./pages/ParcelTracePage.jsx";
 import { ProfilePage } from "./pages/ProfilePage.jsx";
+import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { GuardVerifyCollectionPage } from "./pages/GuardVerifyCollectionPage.jsx";
 import { ResidentCollectionPage } from "./pages/ResidentCollectionPage.jsx";
 import { ResidentChatbotPage } from "./pages/ResidentChatbotPage.jsx";
@@ -24,6 +25,8 @@ import { RaiseDisputePage } from "./pages/RaiseDisputePage.jsx";
 import { ActivateAccountPage, ResetPasswordPage, VerifyEmailChangePage } from "./pages/ResetPasswordPage.jsx";
 import { getCurrentPath, navigate, replaceNavigate } from "./utils/navigation.js";
 import { landingPathForRole } from "./utils/roleLanding.js";
+import { signInDestination } from './utils/securityAlerts.js';
+import { installNativeModalDismissal } from './utils/modalBehavior.js';
 
 const APP_PATHS = new Set([
   "/",
@@ -40,16 +43,17 @@ const APP_PATHS = new Set([
   "/parcels",
   "/parcels/new",
   "/parcel-rooms",
+  "/settings",
   "/parcel-trace",
   "/parcel-collection",
   "/notifications",
   "/chatbot",
-  "/disputes",
-  "/disputes/new",
+  "/issues",
+  "/issues/new",
   "/verify-collection"
 ]);
 
-const DISPUTE_DETAIL_PATH = /^\/disputes\/([0-9a-f-]{36})$/i;
+const DISPUTE_DETAIL_PATH = /^\/issues\/([0-9a-f-]{36})$/i;
 
 function isKnownAppPath(path) {
   return APP_PATHS.has(path) || DISPUTE_DETAIL_PATH.test(path);
@@ -60,7 +64,7 @@ function PublicAuthRoute({ children }) {
 
   useEffect(() => {
     if (!isCheckingSession && token && user) {
-      replaceNavigate(landingPathForRole(user.role));
+      replaceNavigate(signInDestination(user.role, window.location.search));
     }
   }, [token, user, isCheckingSession]);
 
@@ -80,17 +84,25 @@ function PublicAuthRoute({ children }) {
 }
 
 function Router() {
-  const [path, setPath] = useState(getCurrentPath());
+  const canonicalPath = value => value.replace(/^\/disputes(?=\/|$)/, '/issues');
+  const [currentPath, setPath] = useState(getCurrentPath());
+  const path = canonicalPath(currentPath);
   const { token, user, isCheckingSession } = useAuth();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function handleRouteChange() {
+      const beforeChange = new CustomEvent('parcel-nexus:before-route-change', { cancelable: true });
+      if (!window.dispatchEvent(beforeChange)) return;
       setPath(getCurrentPath());
     }
 
     window.addEventListener("popstate", handleRouteChange);
     return () => window.removeEventListener("popstate", handleRouteChange);
   }, []);
+
+  useEffect(() => {
+    if (currentPath !== path) replaceNavigate(path + window.location.search + window.location.hash);
+  }, [currentPath, path]);
 
   useEffect(() => {
     if (path === "/" && !isCheckingSession) {
@@ -106,9 +118,19 @@ function Router() {
 
   useEffect(() => {
     if (path === "/dashboard" && !isCheckingSession && token && user?.role === "SUPER_ADMIN") {
-      replaceNavigate("/accounts");
+      replaceNavigate('/accounts' + window.location.search + window.location.hash);
     }
   }, [path, token, user, isCheckingSession]);
+
+  const personalSettingsRoute = (path === '/profile' && ['SUPER_ADMIN', 'ADMIN', 'RESIDENT', 'GUARD'].includes(user?.role))
+    || (path === '/settings' && ['SUPER_ADMIN', 'RESIDENT', 'GUARD'].includes(user?.role));
+  const personalSettingsHome = user?.role === 'SUPER_ADMIN' ? '/accounts' : '/dashboard';
+  useEffect(() => {
+    if (personalSettingsRoute && !isCheckingSession) replaceNavigate(`${personalSettingsHome}?account_settings=profile`);
+  }, [personalSettingsRoute, personalSettingsHome, isCheckingSession]);
+
+  if (personalSettingsRoute) return <ProtectedRoute>{user?.role === 'SUPER_ADMIN' ? <AccountsPage /> : <DashboardPage />}</ProtectedRoute>;
+  if (path === '/dashboard' && !isCheckingSession && user?.role === 'SUPER_ADMIN') return null;
 
   if (path === "/login" || path === "/forgot-password") {
     return (
@@ -148,14 +170,14 @@ function Router() {
 
   if (path === "/audit-logs") {
     return (
-      <ProtectedRoute allowedRoles={["ADMIN", "GUARD"]}>
+      <ProtectedRoute allowedRoles={["SUPER_ADMIN", "ADMIN", "GUARD"]}>
         <AuditTrailPage />
       </ProtectedRoute>
     );
   }
 
-  if (path === "/parcel-rooms") {
-    return <ProtectedRoute allowedRoles={["ADMIN"]}><ParcelRoomsPage /></ProtectedRoute>;
+  if (path === "/settings" || path === "/parcel-rooms") {
+    return <ProtectedRoute allowedRoles={path === '/parcel-rooms' ? ['ADMIN'] : ['ADMIN', 'RESIDENT', 'GUARD']}><SettingsPage /></ProtectedRoute>;
   }
 
   if (path === "/parcel-trace") {
@@ -214,7 +236,7 @@ function Router() {
     );
   }
 
-  if (path === "/disputes") {
+  if (path === "/issues") {
     return (
       <ProtectedRoute allowedRoles={["RESIDENT", "GUARD", "ADMIN"]}>
         {user?.role === "RESIDENT" ? <ResidentDisputesPage /> : <StaffDisputesPage />}
@@ -222,9 +244,9 @@ function Router() {
     );
   }
 
-  if (path === "/disputes/new") {
+  if (path === "/issues/new") {
     return (
-      <ProtectedRoute allowedRoles={["RESIDENT"]}>
+      <ProtectedRoute allowedRoles={["RESIDENT", "ADMIN", "GUARD"]}>
         <RaiseDisputePage />
       </ProtectedRoute>
     );
@@ -255,10 +277,11 @@ function Router() {
 }
 
 function App() {
+  useEffect(() => installNativeModalDismissal(), []);
   return (
     <AuthProvider>
       <ResidentNotificationProvider>
-        <Router />
+        <GuardCollectionsProvider><Router /></GuardCollectionsProvider>
       </ResidentNotificationProvider>
     </AuthProvider>
   );

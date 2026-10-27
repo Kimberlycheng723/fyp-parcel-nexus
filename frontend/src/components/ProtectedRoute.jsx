@@ -11,7 +11,9 @@ export function ProtectedRoute({ children, allowedRoles }) {
 
   useEffect(() => {
     if (!isCheckingSession && (!token || !user)) {
-      navigate("/login");
+      if (window.location.pathname === '/login') return;
+      const securityLink = new URLSearchParams(window.location.search).get('account_settings') === 'security';
+      navigate(securityLink ? '/login?next=active-sessions' : "/login");
     }
   }, [isCheckingSession, token, user]);
 

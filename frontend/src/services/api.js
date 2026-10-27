@@ -19,7 +19,7 @@ function buildHeaders(options = {}, isFormData = false) {
     headers["Content-Type"] = "application/json";
   }
 
-  const token = getAccessToken();
+  const token = options.accessToken ?? getAccessToken();
 
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -29,10 +29,11 @@ function buildHeaders(options = {}, isFormData = false) {
 }
 
 export async function apiRequest(path, options = {}) {
+  const { accessToken, ...requestOptions } = options;
   const isFormData = options.body instanceof FormData;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
+    ...requestOptions,
     headers: buildHeaders(options, isFormData),
     body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
   });
@@ -40,13 +41,14 @@ export async function apiRequest(path, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken()) {
+    if (response.status === 401 && getAccessToken() && (!accessToken || accessToken === getAccessToken())) {
       notifySessionExpired();
     }
 
     const error = new Error(data.message || "Request failed. Please try again.");
     error.status = response.status;
     error.errors = data.errors;
+    error.fieldErrors = data.fieldErrors;
     error.code = data.code;
     error.retryAfter = response.headers.get("Retry-After");
     throw error;
@@ -75,7 +77,7 @@ async function authenticatedDownload(url, options = {}) {
   });
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken()) {
+    if (response.status === 401 && getAccessToken() && (!options.accessToken || options.accessToken === getAccessToken())) {
       notifySessionExpired();
     }
 
@@ -125,7 +127,7 @@ export function getResidentParcelSummary() {
   return apiRequest("/resident/parcels/summary");
 }
 
-export function getResidentParcels({ tab = "pending", search = "", page = 1, limit = 10 } = {}) {
+export function getResidentParcels({ tab = "pending", search = "", page = 1, limit = 10, parcelRoomId = "", sort = "" } = {}, options = {}) {
   const params = new URLSearchParams({
     tab,
     page: String(page),
@@ -135,18 +137,24 @@ export function getResidentParcels({ tab = "pending", search = "", page = 1, lim
   if (search) {
     params.set("search", search);
   }
+  if (parcelRoomId) params.set('parcel_room_id', parcelRoomId);
+  if (sort) params.set('sort', sort);
 
-  return apiRequest(`/resident/parcels?${params.toString()}`);
+  return apiRequest(`/resident/parcels?${params.toString()}`, options);
 }
 
 export function getResidentParcelDetails(parcelId, options = {}) {
   return apiRequest(`/resident/parcels/${parcelId}`, options);
 }
 
+export function getResidentCollectionPhoto(parcelId, options = {}) {
+  return apiDownload(`/resident/parcels/${parcelId}/collection-photo`, options);
+}
+
 export function createResidentCollection(parcelIds) {
   return apiRequest("/resident/collections", {
     method: "POST",
-    body: { parcel_ids: parcelIds }
+    body: parcelIds === undefined ? {} : { parcel_ids: parcelIds }
   });
 }
 
@@ -159,6 +167,21 @@ export function verifyGuardCollection(token) {
 
 export function getActiveCollectionVerifications(options = {}) {
   return apiRequest("/resident/collection-verifications/active", options);
+}
+export function getGuardActiveCollections(options = {}) {
+  return apiRequest('/guard/collection-verifications/active', options);
+}
+export function scanGuardCollectionParcel(sessionId, tracking, parcelId) {
+  return apiRequest(`/collection-verifications/${sessionId}/scan`, { method: 'POST', body: { scanned_tracking_number: tracking, ...(parcelId ? { parcel_id: parcelId } : {}) } });
+}
+export function requestCollectionAddition(sessionId, parcel) {
+  return apiRequest(`/collection-verifications/${sessionId}/additions`, { method: 'POST', body: { parcel_id: parcel.parcel_id, tracking_number: parcel.tracking_number } });
+}
+export function respondCollectionAddition(sessionId, requestId, decision) {
+  return apiRequest(`/collection-verifications/${sessionId}/additions/${requestId}`, { method: 'POST', body: { decision } });
+}
+export function removeCollectionParcel(sessionId, parcelId) {
+  return apiRequest(`/collection-verifications/${sessionId}/parcels/${parcelId}`, { method: 'DELETE', body: {} });
 }
 
 export function getCollectionVerification(sessionId, options = {}) {
@@ -266,7 +289,7 @@ export function deleteBrowserPushSubscription(endpoint) {
   });
 }
 
-export function getEligibleDisputeParcels({ search = "", page = 1, limit = 100 } = {}) {
+export function getEligibleDisputeParcels({ search = "", trackingNumber = '', page = 1, limit = 100, residentUserId } = {}, options = {}) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit)
@@ -275,21 +298,68 @@ export function getEligibleDisputeParcels({ search = "", page = 1, limit = 100 }
   if (search) {
     params.set("search", search);
   }
+  if (trackingNumber) params.set('tracking_number', trackingNumber);
 
-  return apiRequest(`/disputes/eligible-parcels?${params.toString()}`);
+  if (residentUserId) params.set('resident_user_id', residentUserId);
+  return apiRequest(`${residentUserId ? '/issues/on-behalf/eligible-parcels' : '/issues/eligible-parcels'}?${params.toString()}`, options);
 }
 
-export function createResidentDispute({ parcelId, issueType, description, evidence = [] }) {
+export function getIssueCouriers(options = {}) {
+  return apiRequest('/issues/couriers', options);
+}
+
+export function checkIssueTrackingNumber(trackingNumber, options = {}) {
+  return apiRequest(`/issues/tracking-check?${new URLSearchParams({tracking_number: trackingNumber})}`, options);
+}
+
+export function createResidentDispute(payload, options = {}) {
+  return submitIssueReport(payload, options, '/issues');
+}
+
+export function createStaffIssue(payload, options = {}) {
+  return submitIssueReport(payload, options, '/issues/on-behalf');
+}
+
+function submitIssueReport({ parcelId, issueType, description, summary = '', trackingNumber = '', courierName = '', courierId = '', deliveryDate = '', evidence = [], draftVersion, residentUserId }, options, path) {
   const formData = new FormData();
-  formData.append("parcel_id", parcelId);
+  if (parcelId) formData.append('parcel_id', parcelId);
+  if (draftVersion !== undefined) formData.append('draft_version', String(draftVersion));
+  if (path === '/issues/on-behalf') formData.append('resident_user_id', residentUserId);
+  formData.append('reported_tracking_number', trackingNumber);
+  formData.append('reported_courier_name', courierName);
+  formData.append('reported_courier_id', courierId);
+  formData.append('summary', summary);
+  formData.append('reported_delivery_date', deliveryDate);
   formData.append("issue_type", issueType);
   formData.append("description", description);
   evidence.forEach((file) => formData.append("evidence", file));
 
-  return apiRequest("/disputes", {
+  return apiRequest(path, {
+    ...options,
     method: "POST",
     body: formData
   });
+}
+
+export function getIssueDraft({ staffDraft = false, ...options } = {}) {
+  return apiRequest(staffDraft ? '/issues/on-behalf/draft' : '/issues/draft', options);
+}
+
+export function saveIssueDraft({ payload, version, keptEvidenceIds, evidence }, { staffDraft = false, ...options } = {}) {
+  const body = new FormData();
+  body.append('payload', JSON.stringify(payload));
+  body.append('version', String(version));
+  body.append('kept_evidence_ids', JSON.stringify(keptEvidenceIds));
+  evidence.forEach(file => body.append('evidence', file));
+  return apiRequest(staffDraft ? '/issues/on-behalf/draft' : '/issues/draft', { ...options, method: 'PUT', body, keepalive: evidence.length === 0 });
+}
+
+export function deleteIssueDraft(version, { staffDraft = false, ...options } = {}) {
+  return apiRequest(staffDraft ? '/issues/on-behalf/draft' : '/issues/draft', { ...options, method: 'DELETE', body: { version } });
+}
+
+export function getIssueDraftPhoto(evidenceId, { staffDraft = false, ...options } = {}) {
+  return apiDownload(`${staffDraft ? '/issues/on-behalf/draft' : '/issues/draft'}/evidence/${encodeURIComponent(evidenceId)}`, options);
 }
 
 export function getDisputes({
@@ -299,8 +369,10 @@ export function getDisputes({
   assignment = "",
   sort = "LATEST_ACTIVITY",
   page = 1,
-  limit = 10
-} = {}) {
+  limit = 10,
+  createdFrom = '',
+  createdTo = ''
+} = {}, options = {}) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit)
@@ -311,73 +383,123 @@ export function getDisputes({
   if (search) params.set("search", search);
   if (assignment) params.set("assignment", assignment);
   if (sort) params.set("sort", sort);
+  if (createdFrom) params.set('created_from', createdFrom);
+  if (createdTo) params.set('created_to', createdTo);
 
-  return apiRequest(`/disputes?${params.toString()}`);
+  return apiRequest(`/issues?${params.toString()}`, options);
 }
 
 export function getDispute(disputeId) {
-  return apiRequest(`/disputes/${disputeId}`);
+  return apiRequest(`/issues/${disputeId}`);
 }
 
 export function getDisputeHistory(disputeId) {
-  return apiRequest(`/disputes/${disputeId}/history`);
+  return apiRequest(`/issues/${disputeId}/history`);
 }
 
 export function getDisputeEvidence(disputeId, evidenceId) {
-  return apiDownload(`/disputes/${disputeId}/evidence/${evidenceId}`);
+  return apiDownload(`/issues/${disputeId}/evidence/${evidenceId}`);
 }
 
 export function updateResidentDispute({
   disputeId,
   issueType,
   description,
+  summary,
   keptEvidenceIds,
+  trackingNumber, courierName, deliveryDate,
   evidence = []
 }) {
   const formData = new FormData();
   formData.append("issue_type", issueType);
   formData.append("description", description);
+  if (summary !== undefined) formData.append('summary', summary);
   formData.append("kept_evidence_ids", JSON.stringify(keptEvidenceIds));
+  if (trackingNumber !== undefined) formData.append('reported_tracking_number', trackingNumber);
+  if (courierName !== undefined) formData.append('reported_courier_name', courierName);
+  if (deliveryDate !== undefined) formData.append('reported_delivery_date', deliveryDate);
   evidence.forEach((file) => formData.append("evidence", file));
 
-  return apiRequest(`/disputes/${disputeId}`, {
+  return apiRequest(`/issues/${disputeId}`, {
     method: "PATCH",
     body: formData
   });
 }
 
 export function deleteResidentDispute(disputeId) {
-  return apiRequest(`/disputes/${disputeId}`, { method: "DELETE" });
+  return apiRequest(`/issues/${disputeId}`, { method: "DELETE" });
 }
 
-export function getDisputeMessages(disputeId, { page = 1, limit = 100 } = {}) {
+export function getDisputeMessages(disputeId, { page = 1, limit = 100, scope } = {}, options = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
-  return apiRequest(`/disputes/${disputeId}/messages?${params.toString()}`);
+  if (scope) params.set('scope', scope);
+  return apiRequest(`/issues/${disputeId}/messages?${params.toString()}`, options);
 }
 
-export function sendDisputeMessage(disputeId, message) {
-  return apiRequest(`/disputes/${disputeId}/messages`, {
+export function markDisputeMessagesRead(disputeId, messageIds, options = {}) {
+  return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds } });
+}
+
+export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [] } = {}, options = {}) {
+  return apiRequest(`/issues/${disputeId}/messages`, {
+    ...options,
     method: "POST",
-    body: { message }
+    body: { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) }
   });
 }
 
+export function getIssueCollaborationStaff(page = 1, options = {}) {
+  return apiRequest(`/issues/collaboration-staff?${new URLSearchParams({ page: String(page), limit: '100' })}`, options);
+}
+
+export function joinIssueCollaboration(disputeId) {
+  return apiRequest(`/issues/${disputeId}/collaborators/join`, { method: 'POST', body: {} });
+}
+
+export function inviteIssueCollaborator(disputeId, userId, options = {}) {
+  return apiRequest(`/issues/${disputeId}/collaborators`, { ...options, method: 'POST', body: { user_id: userId } });
+}
+
+export function declineIssueCollaboration(disputeId, reason) {
+  return apiRequest(`/issues/${disputeId}/collaborators/decline`, { method: 'POST', body: { ...(reason ? { reason } : {}) } });
+}
+
+export function assignIssueToSelf(disputeId) {
+  return apiRequest(`/issues/${disputeId}/handlers/self`, { method: 'POST', body: {} });
+}
+
+export function leaveIssue(disputeId, reason) {
+  return apiRequest(`/issues/${disputeId}/handlers/leave`, { method: 'POST', body: { reason } });
+}
+
+export function removeIssueHandler(disputeId, userId, reason) {
+  return apiRequest(`/issues/${disputeId}/handlers/${userId}/remove`, { method: 'POST', body: { reason } });
+}
+
+export function cancelIssueInvitation(disputeId, userId, reason) {
+  return apiRequest(`/issues/${disputeId}/collaborators/${userId}/cancel`, { method: 'POST', body: { reason } });
+}
+
+export function getIssueInvitations(page = 1, options = {}) {
+  return apiRequest(`/issues/invitations?${new URLSearchParams({ page: String(page), limit: '5' })}`, options);
+}
+
 export function transitionDispute(disputeId, status, extra = {}) {
-  return apiRequest(`/disputes/${disputeId}/transition`, {
+  return apiRequest(`/issues/${disputeId}/transition`, {
     method: "PATCH",
     body: { status, ...extra }
   });
 }
 
 export function updateGuardDisputeResponse(disputeId, guardResponse) {
-  return apiRequest(`/disputes/${disputeId}/guard-response`, {
+  return apiRequest(`/issues/${disputeId}/guard-response`, {
     method: "PATCH",
     body: { guard_response: guardResponse }
   });
 }
 
 export function updateAdminDisputeNotes(disputeId, adminResolutionNotes) {
-  return apiRequest(`/disputes/${disputeId}/admin-resolution-notes`, {
+  return apiRequest(`/issues/${disputeId}/admin-resolution-notes`, {
     method: "PATCH",
     body: { admin_resolution_notes: adminResolutionNotes }
   });
