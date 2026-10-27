@@ -1,5 +1,10 @@
 # Step 18A: Resident-Verified Collection Backend
 
+Current shared workflow:
+[shared-collection-workflow.md](../../frontend/docs/shared-collection-workflow.md).
+All selected/included parcels must be verified unless the resident explicitly
+removes one. Migration 031 adds shared guard scans and resident-approved additions.
+
 This is the historical backend-foundation handoff. Resident/Guard UI integration
 was completed in Steps 18B/18C; [Step 18F](feature18-integration.md) records the
 current live tests and authenticated registration-photo remediation.
@@ -65,15 +70,19 @@ test cleanup; old collections have no forced new session/evidence records.
 
 ## Lifecycle and Transactions
 
-1. Resident generates the existing QR from own pending selected parcels.
+1. Resident opens Collect parcels. POST `/api/resident/collections` with `{}`
+   discovers eligible waiting parcels in their current unit, excluding live
+   verification reservations. This is independent of list
+   pagination/filters. Explicit parcel IDs remain supported for compatibility.
 2. Guard scans while QR is valid. Server derives Resident, unit and exact parcel
    IDs from existing records, validates eligibility and creates one linked
    AWAITING_VERIFICATION session. Existing collection becomes VERIFYING.
    Parcels remain PENDING_COLLECTION, with collected_at unset.
-3. Resident records per-parcel barcodes and photos, in either order, with retries
-   and photo replacement allowed while active.
-4. Resident explicitly confirms. All selected parcels must pass every check.
-   One transaction sets parcels COLLECTED, existing collection USED and session
+3. Resident matches any parcel's tracking number, then photographs it, in any
+   parcel order, with retries and photo replacement allowed while active.
+4. Resident explicitly confirms at least one fully verified parcel. Every started
+   parcel must pass all checks; untouched parcels remain pending. One transaction
+   sets only verified parcels COLLECTED, existing collection USED and session
    COMPLETED, with the Resident as confirmer and original Guard preserved.
 5. Resident may cancel an active session. CANCELLED/EXPIRED release reservations,
    retain evidence/attempts, and require a fresh QR/session to try again.
@@ -99,9 +108,12 @@ including photo validation at completion, rather than claiming high throughput.
 
 Confirmation rechecks owner/current unit, session/collection state, expiry,
 exact collection membership, reservations, pending/non-deleted status, tracking
-snapshot equality, every barcode match and every stored photo's bytes/hash/size.
-Changed tracking/unit/status or missing/tampered photos cause an error without
-partial collection. Audit writes are in the same transaction; an audit failure
+snapshot equality for parcels being collected, every started barcode match and
+every collected photo's bytes/hash/size. Untouched parcel associations are removed
+from parcel_collection_items so history cannot claim they were collected; their
+evidence snapshots are retained. Completed detail responses include only collected
+parcels. Changed tracking/unit/status or missing/tampered photos cause an error
+without partially applying the confirmation. Audit writes are in the same transaction; an audit failure
 rolls back collection state. External real-time delivery occurs after commit and
 cannot undo success.
 

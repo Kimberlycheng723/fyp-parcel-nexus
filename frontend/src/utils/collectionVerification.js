@@ -14,7 +14,7 @@ export function verificationProgress(session, now = Date.now()) {
   const verified = parcels.filter((parcel) => parcel.barcode_status === "MATCHED" && parcel.photo_present === true).length;
   return {
     verified, total: parcels.length,
-    canConfirm: session?.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at, now) > 0 && parcels.length > 0 && verified === parcels.length
+    canConfirm: session?.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at, now) > 0 && verified > 0 && verified === parcels.length && !session.pending_additions?.length
   };
 }
 
@@ -31,6 +31,16 @@ export function validateTrackingNumber(value) {
   if (!text) return "Enter the tracking number printed on this parcel.";
   if (text.length > 120 || /[\u0000-\u001f\u007f]/.test(text)) return "Enter a valid tracking number (up to 120 characters).";
   return "";
+}
+
+export function matchSelectedParcel(parcels, value) {
+  const error = validateTrackingNumber(value);
+  if (error) return { error };
+  const tracking = value.trim().toLowerCase();
+  const matches = parcels.filter(parcel => parcel.registered_tracking_number?.trim().toLowerCase() === tracking);
+  if (!matches.length) return { error: "This tracking number is not in your collection. Check the label and try again." };
+  if (matches.length > 1) return { error: "More than one parcel has this tracking number. Ask the guard for assistance." };
+  return { parcel: matches[0] };
 }
 
 export function verificationError(error) {

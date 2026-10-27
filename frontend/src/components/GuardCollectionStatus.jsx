@@ -20,7 +20,7 @@ export function GuardCollectionStatus({ session, onScanNext }) {
   }, [session.status, session.expires_at]);
   const view = guardVerificationPresentation(session, now);
   const completed = session.status === "COMPLETED", active = session.status === ACTIVE_VERIFICATION;
-  const count = session.parcel_count || view.total;
+  const count = view.total;
   const Icon = completed ? ShieldCheck : active ? ScanLine : TimerOff;
 
   return <section className={`guard-collection-status ${view.tone}`} aria-label="Collection verification status">
@@ -34,7 +34,7 @@ export function GuardCollectionStatus({ session, onScanNext }) {
         : <span>{completed ? `Confirmed ${malaysiaDate(session.confirmed_at || session.completed_at)}` : "This session did not complete collection."}</span>}</div></div>
     <div className="guard-session-progress"><strong>{view.verified} of {view.total} parcels verified</strong>
       <progress aria-label="Resident parcel verification progress" max={Math.max(view.total, 1)} value={view.verified} /></div>
-    {active && <p className="guard-session-handover">Hand over only the parcels listed below. The Resident must scan each barcode, upload one photo per parcel, and confirm collection.</p>}
+    {active && <p className="guard-session-handover">The guard scans the selected parcels. The resident uploads their photos and confirms collection. Parcels they no longer want must be removed from this collection.</p>}
     <div className="guard-session-parcels">{session.parcels.map((parcel) => <article key={parcel.parcel_id}>
       <span className="collection-parcel-icon"><Package size={19} /></span><div className="guard-session-parcel-identity">
         <h3>{parcel.registered_tracking_number}</h3><p>{parcel.courier_name || "Courier not recorded"}</p>

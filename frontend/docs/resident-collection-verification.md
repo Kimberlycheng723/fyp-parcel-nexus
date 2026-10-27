@@ -1,11 +1,19 @@
 # Step 18B: Resident Collection Verification
 
+Current workflow: see [shared-collection-workflow.md](shared-collection-workflow.md).
+Explicit parcel selection, shared guard scans and resident photos supersede the
+earlier resident-only scan and no-selection partial-collection sections below.
+
 ## Scope and Incumbent Evidence
 
 Resident integration extends the existing Resident-only `/parcel-collection`
-route; no new route or role permission is introduced. My Parcels still generates
-one QR for the selected pending parcels. Guard scanning starts verification, not
-collection. Only the owning Resident can confirm all selected parcels together.
+route; no new route or role permission is introduced. My Parcels has one Collect
+parcels action with no checkboxes. It reopens an active verification or generates
+one QR for all currently eligible waiting parcels, independent of list filters and
+pagination. Guard scanning starts verification, not collection. The owning
+Resident scans or enters tracking numbers in any order, photographs each matched
+parcel, then confirms only the parcels they actually verified. Untouched parcels
+remain waiting. A started parcel with incomplete evidence blocks confirmation.
 
 This is an incumbent Operate extension, not a new visual world. Existing
 typography, navy/neutral palette, protected layout, icons, QR panels, buttons and
@@ -14,11 +22,12 @@ status/message conventions remain the reference. Evidence:
 [parcel-collection.css](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/styles/parcel-collection.css),
 [ResidentCollectionPage.jsx](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/pages/ResidentCollectionPage.jsx),
 and scoped [collection-verification.css](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/styles/collection-verification.css).
-Verification uses labelled per-parcel cards, text/icon statuses, a progress bar,
-and visible focus states. The two-column grid becomes one column at 1100px and
-below; summary/photo/action layouts stack at 640px and below. No DESIGN.md,
-palette/token rewrite, new dependency, backend, migration or `.env` change belongs
-to this step. Existing `@zxing/browser`, `qrcode` and Socket.IO clients are reused.
+Verification uses a shared scan/manual entry area, one matched-parcel photo tool,
+and an adjacent parcel checklist. The two-column workspace stacks below 1000px;
+controls and photo/action layouts stack at 640px. Verify Your Parcels and Back
+replace the former duplicate page title. Existing DM Sans tokens, theme surfaces,
+`@zxing/browser`, `qrcode` and Socket.IO clients are reused. Backend eligibility and
+partial confirmation rules are updated without a schema or dependency change.
 
 ## Exact API Integration
 
@@ -29,7 +38,7 @@ and the authoritative [backend contract](/Users/kimberlycheng/Desktop/fyp_parcel
 
 | Method | Path | Request / Response Used |
 | --- | --- | --- |
-| POST | `/api/resident/collections` | `{ parcel_ids: [...] }`; existing `collection` with token and expiry |
+| POST | `/api/resident/collections` | `{}` for all eligible waiting parcels; explicit `{ parcel_ids: [...] }` remains supported |
 | GET | `/api/resident/parcels/:parcelId` | Existing unit-scoped `parcel`; refresh waiting-state room labels |
 | GET | `/api/resident/collection-verifications/active` | `{ verification_sessions: [...] }`; discover own active session |
 | GET | `/api/collection-verifications/:sessionId` | `{ verification_session }`; restore/refresh authoritative state |
@@ -82,6 +91,18 @@ The existing QR sessionStorage entry `parcel_nexus_resident_collection` is retai
 owner is discarded. No evidence or QR secrets are added to localStorage. New QR
 saves clear the verification reference; completion clears the QR entry, and return/
 restart clears both references before navigating to My Parcels, which reloads data.
+The ordinary Back button does not clear or cancel an active verification.
+
+My Parcels shows a Resume verification action for each active authorized session.
+Dashboard discovery uses the existing active-session endpoint on mount, focus,
+visibility return and verification Socket events, with 15-second active / 30-second
+idle polling as fallback. Reads do not overlap and stop when the dashboard unmounts.
+Closed or expired sessions are not offered. Temporary failures show a retry action.
+Resuming stores only the selected session identifiers and reopens the existing
+verification; it never creates a QR, cancels a session or extends the deadline.
+Saved barcode results and uploaded photos are read from the server. A mismatched
+local QR collection is discarded so it cannot hide the selected verification;
+authorized recovery also works when no local QR selection remains.
 
 ## Barcode, Photo and Final Confirmation
 
@@ -93,15 +114,17 @@ or a 25-second no-result timeout. Denied/busy/missing cameras and unsupported
 browsers offer retry/manual entry. Camera `getUserMedia` requires a secure context
 (HTTPS or localhost); no environment change is made here.
 
-[CollectionVerificationParcel.jsx](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/components/CollectionVerificationParcel.jsx)
-submits scanned and manual values to the same barcode endpoint. Printable input
-is trimmed and limited to 120 characters; matching and ownership remain backend
-decisions. Only returned `barcode_status: MATCHED` marks verification successful.
-Mismatch remains visible and retryable. No OCR or physical authenticity claim is
-made; manual entry is the fallback for unreadable labels.
+[CollectionVerificationFlow.jsx](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/components/CollectionVerificationFlow.jsx)
+matches scanned/manual tracking numbers against this authorized session's parcel
+snapshots only (trim/case insensitive, punctuation preserved). Unknown codes show
+an error without modifying another parcel; ambiguous codes ask for guard help.
+The corresponding parcel ID is submitted to the existing barcode endpoint, whose
+returned MATCHED status remains authoritative. Ready parcels are deduplicated.
+The matched parcel's photo tool is shown next; successful upload returns focus to
+tracking entry. Saved progress is recoverable through the checklist and Resume.
 
-Photos use a native file input with `capture="environment"` plus a separate file
-chooser, both accepting `image/jpeg,image/png`. Client validation rejects empty,
+Photos use the existing GuidedParcelCamera plus a file chooser accepting
+`image/jpeg,image/png`. Client validation rejects empty,
 unsupported or over-5-MB files (5 * 1024 * 1024 bytes); backend byte validation
 remains authoritative. Preview/retake/discard is local. Upload occurs only on
 `Use & Upload Photo`, and only returned `photo_present` marks it stored. One current
@@ -117,17 +140,28 @@ Scanner/manual-entry controls manage keyboard focus and restore it to the trigge
 after closing or submitting. Barcode/photo success feedback uses live status text.
 
 [collectionVerification.js](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/utils/collectionVerification.js)
-enables one final `Confirm Collection` only for a nonempty, unexpired active session
-where every parcel has `MATCHED` and `photo_present === true`. The page additionally
+enables one final `Confirm Collection` only for an unexpired active session with
+at least one verified parcel and no partially verified parcel. Untouched parcels
+do not block confirmation. The page additionally
 requires no pending photo previews, blocks duplicate confirmation, freshly reads
 the session, then sends `{}` only if still
-ready. Backend atomic completion is authoritative; no partial/local collection or
-second Guard confirmation is introduced. A returned `COMPLETED` session, including
+ready. A partial-collection prompt states the verified count and how many parcels
+will remain waiting. The backend atomically collects only verified parcels,
+removes untouched collection-item associations, releases all session reservations,
+and retains evidence snapshots for audit. Completed session responses list only
+collected parcels. No second Guard confirmation is introduced. A returned `COMPLETED` session, including
 `already_completed: true`, shows success without depending on a nonempty parcel
 array. Cancel sends `{}` after a cancellation prompt. Closed sessions show restart
 guidance; confirmation is never retried automatically.
 
 ## Targeted Validation Status
+
+October 25 any-order/partial-collection update: 20 frontend unit checks, 100
+browser scenario assertions, and 14 backend checks (including PostgreSQL/HTTP
+integration) passed. Database fixtures were rolled back. Build and diff checks
+passed. Browser checks use intercepted APIs and synthetic camera streams; physical
+camera and cross-device Socket delivery still need device testing. The historical
+Step 18B validation/handoff notes below describe the original foundation only.
 
 Final executed results reported by the implementation owner: exactly 8/8 focused
 Node unit checks passed; the complete post-refinement browser suite passed 71

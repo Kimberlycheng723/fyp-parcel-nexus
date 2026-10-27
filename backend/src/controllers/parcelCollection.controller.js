@@ -10,6 +10,7 @@ function collectionErrorResponse(error) {
     RESIDENT_FORBIDDEN: [403, "Only residents can create parcel collection tokens."],
     GUARD_FORBIDDEN: [403, "Only guards can verify parcel collection tokens."],
     PARCELS_REQUIRED: [400, "At least one parcel must be selected."],
+    NO_WAITING_PARCELS: [409, "No parcels are currently available for collection. Refresh My Parcels and try again."],
     INVALID_PARCEL_SELECTION: [400, "One or more selected parcel IDs are invalid."],
     DUPLICATE_PARCEL_SELECTION: [400, "The same parcel cannot be selected more than once."],
     RESIDENT_UNIT_NOT_FOUND: [404, "Resident unit is not assigned."],

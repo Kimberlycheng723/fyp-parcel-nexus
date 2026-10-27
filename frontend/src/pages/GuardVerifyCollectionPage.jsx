@@ -2,21 +2,20 @@ import { BrowserQRCodeReader } from "@zxing/browser";
 import {
   AlertTriangle,
   ArrowLeft,
-  Camera,
   Flashlight,
+  FlashlightOff,
   RefreshCw,
   ScanLine
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { Spinner } from "../components/Spinner.jsx";
-import { GuardCollectionStatus } from "../components/GuardCollectionStatus.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-import { useGuardCollectionVerification } from "../hooks/useGuardCollectionVerification.js";
+import { useGuardCollections } from '../context/GuardCollectionsContext.jsx';
+import { useWorkspaceTheme } from "../hooks/useWorkspaceTheme.js";
 import { verifyGuardCollection } from "../services/api.js";
 import { guardCollectionError } from "../utils/guardCollectionVerification.js";
 import { navigate } from "../utils/navigation.js";
+import { createKeyboardScanner } from "../utils/keyboardScanner.js";
 
 function cameraErrorMessage(error) {
   if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
@@ -82,7 +81,8 @@ function videoTrackSupportsTorch(track) {
 
 export function GuardVerifyCollectionPage() {
   const { user } = useAuth();
-  const verification = useGuardCollectionVerification(user.user_id);
+  useWorkspaceTheme(user.user_id);
+  const collections = useGuardCollections();
   const videoRef = useRef(null);
   const controlsRef = useRef(null);
   const streamRef = useRef(null);
@@ -94,16 +94,15 @@ export function GuardVerifyCollectionPage() {
   const [error, setError] = useState("");
   const [hasTorch, setHasTorch] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [torchMessage, setTorchMessage] = useState("");
 
   useEffect(() => {
-    if (verification.sessionId) return;
-    let isCancelled = false, interrupted = false, scanTimeout;
+    let isCancelled = false, interrupted = false, starting = false;
+    let pageSuspended = false, windowBlurred = false;
     const video = videoRef.current;
     const reader = new BrowserQRCodeReader(undefined, { delayBetweenScanAttempts: 250 });
+    const keyboardScanner = createKeyboardScanner();
 
     function releaseCamera() {
-      window.clearTimeout(scanTimeout);
       controlsRef.current?.stop?.();
       controlsRef.current = null;
       stopMediaStream(streamRef.current);
@@ -122,6 +121,7 @@ export function GuardVerifyCollectionPage() {
       }
 
       verifyingRef.current = true;
+      keyboardScanner.reset();
       retryVerificationRef.current = null;
       controls?.stop();
       releaseCamera();
@@ -132,8 +132,8 @@ export function GuardVerifyCollectionPage() {
         const response = await verifyGuardCollection(token);
 
         if (!isCancelled) {
-          verification.watch(response);
-          setStatus("monitoring");
+          navigate('/parcels');
+          collections.track(response);
         }
       } catch (requestError) {
         if (!isCancelled) {
@@ -152,22 +152,24 @@ export function GuardVerifyCollectionPage() {
     }
 
     async function startScanner() {
+      if (isCancelled || starting || verifyingRef.current) return;
+      if (document.visibilityState === "hidden" || pageSuspended || windowBlurred) {
+        interrupted = true;
+        setStatus("camera-paused");
+        return;
+      }
+
+      interrupted = false;
+      starting = true;
       setStatus("starting");
       setError("");
       setHasTorch(false);
       setTorchOn(false);
-      setTorchMessage("");
       verifyingRef.current = false;
       retryVerificationRef.current = null;
 
-      if (document.visibilityState === "hidden") {
-        interrupted = true;
-        setStatus("camera-paused");
-        setError("Camera paused. Start scanning again when you are ready.");
-        return;
-      }
-
       if (!navigator.mediaDevices?.getUserMedia) {
+        starting = false;
         setStatus("camera-error");
         setError("Camera scanning is not supported by this browser.");
         return;
@@ -187,7 +189,7 @@ export function GuardVerifyCollectionPage() {
           }
         );
 
-        if (isCancelled || interrupted) {
+        if (isCancelled || interrupted || verifyingRef.current) {
           stopMediaStream(stream);
           return;
         }
@@ -198,13 +200,12 @@ export function GuardVerifyCollectionPage() {
 
         await startVideoPreview(video, stream);
 
-        if (isCancelled || interrupted) {
+        if (isCancelled || interrupted || verifyingRef.current) {
           stopMediaStream(stream);
           return;
         }
 
         setHasTorch(videoTrackSupportsTorch(activeVideoTrack));
-        setTorchMessage(videoTrackSupportsTorch(activeVideoTrack) ? "" : "Torch unavailable on this device");
 
         const controls = await reader.decodeFromStream(
           stream,
@@ -224,13 +225,9 @@ export function GuardVerifyCollectionPage() {
         controlsRef.current = controls;
         if (!verifyingRef.current) {
           setStatus("scanning");
-          scanTimeout = window.setTimeout(() => {
-            releaseCamera();
-            setError("No QR code detected. Improve the lighting and hold the Resident's collection QR inside the frame, then try again.");
-            setStatus("scan-error");
-          }, 25000);
         }
       } catch (cameraError) {
+        if (isCancelled || verifyingRef.current) { stopMediaStream(stream); return; }
         stopMediaStream(stream || streamRef.current);
         releaseCamera();
 
@@ -238,26 +235,73 @@ export function GuardVerifyCollectionPage() {
           setStatus("camera-error");
           setError(cameraErrorMessage(cameraError));
         }
+      } finally {
+        starting = false;
+        // Finish releasing an interrupted start before opening another stream.
+        if (interrupted && !isCancelled && !verifyingRef.current
+          && document.visibilityState !== "hidden" && !pageSuspended && !windowBlurred) {
+          void startScanner();
+        }
       }
     }
 
-    startScanner();
-
-    function onHidden() {
-      if (document.visibilityState === "hidden") {
-        interrupted = true; releaseCamera();
-        if (!verifyingRef.current) { setError("Camera paused. Start scanning again when you are ready."); setStatus("camera-paused"); }
-      }
+    function pauseScanner() {
+      interrupted = true;
+      keyboardScanner.reset();
+      releaseCamera();
+      setHasTorch(false);
+      setTorchOn(false);
+      if (!verifyingRef.current) setStatus("camera-paused");
     }
-    document.addEventListener("visibilitychange", onHidden);
+    function resumeScanner() {
+      if (interrupted && !verifyingRef.current) void startScanner();
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") pauseScanner();
+      else resumeScanner();
+    }
+    function onPageHide() { pageSuspended = true; pauseScanner(); }
+    function onPageShow() { pageSuspended = false; resumeScanner(); }
+    function onBlur() { windowBlurred = true; pauseScanner(); }
+    function onFocus() { windowBlurred = false; resumeScanner(); }
+    function onScannerKey(event) {
+      if (isCancelled || interrupted
+        || document.visibilityState === "hidden" || pageSuspended || windowBlurred) {
+        keyboardScanner.reset();
+        return;
+      }
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
+        keyboardScanner.reset();
+        return;
+      }
+      const token = keyboardScanner.read(event, performance.now());
+      if (!token) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void verifyToken(token);
+    }
+
+    void startScanner();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("keydown", onScannerKey, true);
 
     return () => {
       isCancelled = true;
       retryVerificationRef.current = null;
+      keyboardScanner.reset();
       releaseCamera();
-      document.removeEventListener("visibilitychange", onHidden);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("keydown", onScannerKey, true);
     };
-  }, [scanSession, verification.sessionId]);
+  }, [scanSession]);
 
   function resetScanner() {
     controlsRef.current?.stop?.();
@@ -272,7 +316,6 @@ export function GuardVerifyCollectionPage() {
     }
 
     verifyingRef.current = false;
-    verification.reset();
     setStatus("starting");
     setScanSession((current) => current + 1);
   }
@@ -282,7 +325,7 @@ export function GuardVerifyCollectionPage() {
 
     if (!videoTrackSupportsTorch(activeTrack)) {
       setHasTorch(false);
-      setTorchMessage("Torch unavailable on this device");
+      setTorchOn(false);
       return;
     }
 
@@ -292,43 +335,41 @@ export function GuardVerifyCollectionPage() {
         advanced: [{ torch: nextTorchState }]
       });
       setTorchOn(nextTorchState);
-      setTorchMessage("");
     } catch (torchError) {
       setHasTorch(false);
       setTorchOn(false);
-      setTorchMessage("Torch unavailable in this browser");
     }
   }
 
-  const scannerUnavailable = ["error", "camera-error", "camera-paused", "scan-error"].includes(status);
+  const scannerUnavailable = ["error", "camera-error"].includes(status);
+
+  function closeScanner() {
+    controlsRef.current?.stop?.();
+    stopMediaStream(streamRef.current);
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.srcObject = null;
+    }
+    navigate("/dashboard");
+  }
 
   return (
-    <ProtectedLayout hideTopActions>
-      <section className="guard-verify-page">
-        <header className="verify-page-header">
-          <button type="button" onClick={() => navigate("/dashboard")} aria-label="Back to Guard Dashboard"><ArrowLeft size={19} /></button>
-          <div>
-            <p>Scan a Resident&apos;s QR code to begin verification.</p>
-          </div>
-        </header>
+    <div className="guard-verify-shell workspace-theme-surface">
+      <header className="verify-fullscreen-header" aria-label="Collection verification header">
+        <button type="button" onClick={closeScanner} aria-label="Back to Guard Dashboard" title="Back to Guard Dashboard"><ArrowLeft size={20} /></button>
+        <h1>Collection Verification</h1>
+      </header>
+      <main className="guard-verify-page">
 
-        {verification.sessionId ? <>
-          {verification.error && <div className="collection-message error" role="alert">{verification.error}
-            <button type="button" onClick={verification.refresh}><RefreshCw size={15} /> Refresh Status</button></div>}
-          {verification.checking && !verification.session ? <div className="guard-session-loading" role="status"><Spinner /><p>Restoring verification status...</p></div>
-            : verification.session && !verification.unavailable ? <GuardCollectionStatus session={verification.session} onScanNext={resetScanner} />
-              : <section className="guard-session-unavailable"><AlertTriangle size={32} /><h2>Verification unavailable</h2>
-                <p>Check your connection or scan a Resident&apos;s collection QR code to continue.</p><button type="button" onClick={resetScanner}><ScanLine size={17} /> Scan Next QR</button></section>}
-        </> : <>
         {scannerUnavailable && <section className="verify-result-card error" role="alert">
             <span className="verify-result-icon"><AlertTriangle size={34} /></span>
-            <h2>{status === "camera-paused" ? "Scanner paused" : status === "scan-error" ? "QR not detected" : status === "camera-error" ? "Camera unavailable" : "QR verification failed"}</h2>
+            <h2>{status === "camera-error" ? "Camera unavailable" : "QR verification failed"}</h2>
             <p>{error}</p>
             {retryVerificationRef.current && <button type="button" onClick={() => retryVerificationRef.current?.()}><RefreshCw size={17} /> Refresh Verification</button>}
-            <button type="button" onClick={resetScanner}><ScanLine size={17} /> {status === "camera-paused" ? "Start Scanner" : retryVerificationRef.current ? "Scan Another QR" : "Try Again"}</button>
+            <button type="button" onClick={resetScanner}><ScanLine size={17} /> {retryVerificationRef.current ? "Scan Another QR" : "Try Again"}</button>
           </section>}
-          <div hidden={scannerUnavailable}>
-            <section className="verify-camera-card" aria-label="Collection QR scanner">
+          <div className="verify-scanner-viewport" hidden={scannerUnavailable}>
+            <section className="verify-camera-card" aria-label="Collection QR scanner" data-state={status}>
               <video
                 ref={videoRef}
                 muted
@@ -336,37 +377,25 @@ export function GuardVerifyCollectionPage() {
                 autoPlay
                 aria-label="QR scanner camera preview"
               />
-              <div className="verify-camera-shade" aria-hidden="true" />
-              <div className="verify-scan-frame" aria-hidden="true"><ScanLine size={52} /></div>
+              <div className="verify-scan-frame" aria-hidden="true">
+                <span className="verify-scan-corner top-left" />
+                <span className="verify-scan-corner top-right" />
+                <span className="verify-scan-corner bottom-left" />
+                <span className="verify-scan-corner bottom-right" />
+              </div>
               {(status === "starting" || status === "verifying") && (
-                <div className="verify-camera-loading">
-                  <Spinner />
-                  <span>{status === "verifying" ? "Starting verification..." : "Starting camera..."}</span>
+                <div className="verify-camera-loading" role="status" aria-label={status === "verifying" ? "Starting verification" : "Starting camera"}>
+                  <span className="verify-camera-spinner" aria-hidden="true" />
                 </div>
               )}
-            </section>
-
-            <div className="verify-instructions">
-              <h2>Scan the Resident&apos;s QR code to begin verification</h2>
-              <p>Hold the QR code inside the frame. Scanning does not confirm collection.</p>
-            </div>
-
-            <div className="verify-camera-actions">
-              {hasTorch && (
-                <button type="button" onClick={toggleTorch} aria-pressed={torchOn}>
-                  <Flashlight size={16} /> {torchOn ? "Torch On" : "Torch Off"}
+              {hasTorch && <div className="verify-camera-actions">
+                <button type="button" onClick={toggleTorch} aria-pressed={torchOn} aria-label={torchOn ? "Torch On" : "Torch Off"} title={torchOn ? "Turn torch off" : "Turn torch on"}>
+                  {torchOn ? <FlashlightOff size={20} /> : <Flashlight size={20} />}
                 </button>
-              )}
-              {!hasTorch && <span><Camera size={16} /> {status === "starting" ? "Starting camera..." : status === "verifying" ? "Camera stopped" : torchMessage || "Camera active"}</span>}
-              <button type="button" onClick={() => {
-                controlsRef.current?.stop?.(); stopMediaStream(streamRef.current);
-                if (videoRef.current) { videoRef.current.pause(); videoRef.current.srcObject = null; }
-                navigate("/dashboard");
-              }}><ArrowLeft size={16} /> Close Scanner</button>
-            </div>
+              </div>}
+            </section>
           </div>
-        </>}
-      </section>
-    </ProtectedLayout>
+      </main>
+    </div>
   );
 }

@@ -20,7 +20,12 @@ export const COLLECTION_ERRORS = Object.freeze({
   PHOTO_REQUIRED: [400, "Upload one collection photo using the photo field."],
   INVALID_PHOTO: [400, "Upload valid JPG, JPEG or PNG image data, up to 5 MB and 16 million pixels."],
   PHOTO_UNAVAILABLE: [409, "A collection photo is unavailable. Replace it before confirming."],
-  INVALID_INPUT: [400, "The request contains unsupported fields."]
+  INVALID_INPUT: [400, "The request contains unsupported fields."],
+  PARCEL_NOT_SELECTED: [409, "This parcel isn't in this collection."],
+  AMBIGUOUS_BARCODE: [409, "More than one parcel uses this tracking number. Ask the guard to check the courier."],
+  REQUEST_NOT_FOUND: [404, "This parcel request is no longer available."],
+  REQUESTS_PENDING: [409, "Accept or decline the pending parcel addition before confirming collection."],
+  LAST_PARCEL: [409, "Cancel verification to leave without collecting any parcels."]
 });
 
 export function validCollectionId(value) {
@@ -38,6 +43,13 @@ export function normalizeBarcode(input) {
 
 export function trackingMatches(scanned, registered) {
   return typeof scanned === "string" && scanned.trim().toLowerCase() === registered.trim().toLowerCase();
+}
+
+export function collectionEvidenceSelection(evidence) {
+  const started = evidence.filter(item => item.included !== false);
+  if (!started.length || started.some(item => item.barcode_status !== 'MATCHED'
+    || !trackingMatches(item.scanned_tracking_number, item.registered_tracking_number) || !item.photo_filename)) return { error: 'REQUIREMENTS_MISSING' };
+  return { evidence: started };
 }
 
 function crc32(buffer) {

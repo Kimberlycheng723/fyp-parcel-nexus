@@ -40,7 +40,7 @@ export function guardVerificationPresentation(session, now = Date.now()) {
   const started = session.parcels.some((parcel) => parcel.barcode_status !== "PENDING" || parcel.photo_present || parcel.verified_at);
   return { title: started ? "Verification In Progress" : "Verification Started", tone: "active",
     label: remainingSeconds(session.expires_at, now) === 0 ? "Checking session expiry..."
-      : progress.verified === progress.total ? "Awaiting Resident Confirmation" : "Awaiting Resident Verification",
+      : progress.canConfirm ? "Awaiting Resident Confirmation" : "Awaiting Resident Verification",
     description: "The Resident can now verify their parcels. Collection will be completed after the Resident confirms.", ...progress };
 }
 

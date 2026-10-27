@@ -1,12 +1,25 @@
 # Step 18C: Guard Collection Verification
 
+Current workflow: see [shared-collection-workflow.md](shared-collection-workflow.md)
+for the multi-session progress dock, guard scans and resident approval rules.
+The foundation notes below predate this shared workflow.
+
+Scanner presentation: the camera fills the full viewport. Back and Collection
+Verification float in white at the top-left, over a subtle dark fade. There is
+no separate white header bar. Controls respect safe-area insets; the Back target
+remains 44px and does not overlap the four animated QR brackets. Permission-error
+messages remain readable against the dark surface. Targeted layout checks:
+`PARCEL_NEXUS_SCANNER_OVERLAY_ONLY=true` with the guard browser test exercises
+desktop, tablet, short phone, landscape, and denied-camera states.
+
 ## Scope and Incumbent Evidence
 
 The existing Guard-only `/verify-collection` route now starts and monitors
 Resident verification instead of showing collection success on QR scan. Guard
 scanning leaves parcels pending; the Resident alone verifies barcodes, explicitly
-uploads photos and confirms all selected parcels together. No second Guard
-confirmation, partial collection, new route or role permission is introduced.
+uploads photos and confirms the parcels they actually verified. Untouched parcels
+remain waiting; completed responses contain only collected parcels. No second Guard
+confirmation, new route or role permission is introduced.
 
 This incumbent Operate extension retains the protected layout, typography,
 navy/neutral palette, existing QR scanner, buttons and labelled status/message
@@ -112,17 +125,36 @@ independently. Only one current Guard session is monitored, not a queue of sessi
 
 The existing ZXing `BrowserQRCodeReader` is retained, with rear-camera preference,
 inline muted preview, capability-checked torch and duplicate submission guard.
-Camera tracks stop on detection before POST, close, unmount, hidden-tab interruption,
-startup failure or 25-second no-result timeout. The no-result heading is QR not
-detected, distinct from Camera unavailable. Recovery is explicit. Permission,
-unavailable/busy camera and preview failures have friendly messages. `getUserMedia`
-requires HTTPS or localhost; physical Safari/rear-camera/torch behavior still needs
-device QA, without an environment change in this step.
-Initially hidden pages do not request camera permission; explicit Start Scanner
-is required after returning. Interrupted startup is guarded and toolbar labels
-distinguish Starting camera and Camera stopped from the ready scanner caption.
-Synthetic tracks without torch support display Torch unavailable on this device;
-fixture readiness waits for that caption and the loading overlay to disappear.
+The full-screen scanner has only a Back button and title in its header. It opens
+the camera automatically and accepts hardware scans on the same screen, without
+a scanning-method selector. The camera preview uses four
+animated corner brackets and a dimmed area outside the clear QR frame. The camera
+preview contains no visible text. Torch is icon-only and hidden if unsupported.
+Reduced-motion preferences keep the brackets stationary.
+
+The page also accepts a connected QR-capable USB/Bluetooth scanner in keyboard
+mode, with an Enter or Tab suffix, while the camera is running or starting. A complete
+scan uses the same verification request, duplicate guard, error handling and
+session monitoring as camera detection. No input field needs to be selected.
+The bounded in-memory buffer accepts rapid scans up to 256 characters, ignores
+ordinary slow typing/shortcuts/editable fields, and clears on app/tab switches,
+completed scans and unmount. Tokens are never persisted or shown in the interface.
+Hardware input remains available if camera permission is denied. Camera and hardware
+input share the same in-flight guard; late camera startup cannot override a hardware
+verification already underway.
+
+There is no no-result timeout: the scanner continues while the page is active.
+Camera tracks stop when the page unmounts, becomes hidden, loses window focus, or
+receives pagehide. Returning through visibility, focus, or pageshow automatically
+restarts scanning, with no Start Scanner button. Initially hidden pages wait until
+visible before requesting the camera. Interrupted starts settle and release their
+streams before restarting, preventing overlapping cameras during rapid switches.
+
+A successful QR detection still stops the scanner before starting the existing
+verification workflow. Network/QR failures retain explicit recovery so a consumed
+QR is not silently resubmitted. Permission, unavailable/busy camera and preview
+failures have friendly messages. `getUserMedia` requires HTTPS or localhost;
+physical Safari/rear-camera/torch and OS app-switch behavior still need device QA.
 
 Collection-only wording was aligned in the Guard Dashboard paragraph, login story
 and preview text. [backend/src/utils/chatbot.js](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/backend/src/utils/chatbot.js)
@@ -132,7 +164,7 @@ assertions protect this guidance. No Gemini provider/configuration, chatbot tool
 or business-logic changes are attributed to Step 18C. Earlier 18A/18B handoffs
 remain historical; this document records the current Guard integration.
 
-## Targeted Evidence
+## Earlier Integration Evidence
 
 Executed results reported by the implementation owner, not rerun by the documenter:
 

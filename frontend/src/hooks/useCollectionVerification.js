@@ -90,6 +90,7 @@ export function useCollectionVerification(residentId, collection) {
     const socket = acquireRealtimeSocket();
     socket.on("collection:verification-started", onRealtime);
     socket.on("collection:completed", onRealtime);
+    socket.on('collection:updated', onRealtime);
     socket.on("connect", refresh);
     document.addEventListener("visibilitychange", onVisible);
     void refresh();
@@ -98,6 +99,7 @@ export function useCollectionVerification(residentId, collection) {
       window.clearTimeout(state.timer); state.controller?.abort();
       socket.off("collection:verification-started", onRealtime);
       socket.off("collection:completed", onRealtime);
+      socket.off('collection:updated', onRealtime);
       socket.off("connect", refresh);
       releaseRealtimeSocket(); document.removeEventListener("visibilitychange", onVisible);
     };

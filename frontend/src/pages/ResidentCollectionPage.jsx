@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { Spinner } from "../components/Spinner.jsx";
-import { CollectionVerificationParcel } from "../components/CollectionVerificationParcel.jsx";
+import { CollectionVerificationFlow } from "../components/CollectionVerificationFlow.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCollectionVerification } from "../hooks/useCollectionVerification.js";
 import { cancelCollectionVerification, confirmCollectionVerification, createResidentCollection,
@@ -123,7 +123,7 @@ export function ResidentCollectionPage() {
       const { verification_sessions = [] } = await getActiveCollectionVerifications();
       if (verification_sessions.some((item) => item.collection_id === collection.collection_id)) { await refresh(); return; }
       const response = await createResidentCollection(session.parcel_ids);
-      const nextSession = { ...session, resident_id: user.user_id, collection: response.collection };
+      const nextSession = { ...session, resident_id: user.user_id, collection: response.collection, parcel_ids: response.collection.parcels.map(parcel => parcel.parcel_id) };
       saveResidentCollectionSession(nextSession); setSession(nextSession); setNow(Date.now());
     } catch (requestError) { setError(verificationError(requestError)); }
     finally { regenerationRef.current = false; setIsRegenerating(false); }
@@ -138,7 +138,7 @@ export function ResidentCollectionPage() {
         if (!verificationProgress(current.verification_session).canConfirm) return current;
         return confirmCollectionVerification(id);
       });
-      if (response?.verification_session?.status === ACTIVE_VERIFICATION) setError("Some parcels still need verification. Please review the current results.");
+      if (response?.verification_session?.status === ACTIVE_VERIFICATION) setError("Finish the photo step for each parcel you have scanned before confirming.");
     } catch (requestError) { setError(verificationError(requestError)); }
     finally { confirmingRef.current = false; }
   }
@@ -150,25 +150,25 @@ export function ResidentCollectionPage() {
     catch (requestError) { setError(verificationError(requestError)); }
   }
 
-  if (completed) return <ProtectedLayout hideTopActions><section className="collection-completed-page" role="status">
+  if (completed) return <ProtectedLayout pageHeading={false}><section className="collection-completed-page" role="status">
     <span className="collection-completed-icon"><Check size={38} /></span><h1>Collection Confirmed</h1>
     <p>Your parcels have been successfully collected.</p>
     <button type="button" onClick={handleRestart}><ArrowLeft size={17} /> Back to My Parcels</button>
   </section></ProtectedLayout>;
 
-  if (checking && !verification) return <ProtectedLayout hideTopActions><section className="collection-empty-page"><Spinner /><p>Checking collection status...</p></section></ProtectedLayout>;
+  if (checking && !verification) return <ProtectedLayout pageHeading={false}><section className="collection-empty-page"><Spinner /><p>Checking collection status...</p></section></ProtectedLayout>;
 
-  if ((!collection && !verification) || unavailable) return <ProtectedLayout hideTopActions><section className="collection-empty-page">
+  if ((!collection && !verification) || unavailable) return <ProtectedLayout pageHeading={false}><section className="collection-empty-page">
     <QrCodeIcon size={34} /><h1>{unavailable ? "Verification unavailable" : "No active parcel collection"}</h1>
-    <p role={syncError ? "alert" : undefined}>{syncError || "Select pending parcels from My Parcels before generating a QR code."}</p>
+    <p role={syncError ? "alert" : undefined}>{syncError || "Open Collect parcels from My Parcels to get your QR code."}</p>
     {syncError && !unavailable && <button type="button" onClick={refresh}>Retry</button>}
     <button type="button" onClick={handleBack}>Back to My Parcels</button>
   </section></ProtectedLayout>;
 
-  return <ProtectedLayout hideTopActions><section className="resident-collection-page">
+  return <ProtectedLayout pageHeading={false}><section className="resident-collection-page">
     <header className="collection-page-header"><button type="button" onClick={handleBack} aria-label="Back to My Parcels"><ArrowLeft size={19} /></button><div>
-      {verification && <h2>Verify Your Parcels</h2>}
-      <p>{verification ? "Scan the barcode and take a photo of each parcel before confirming your collection." : `Unit ${session?.unit?.unit_full_code || "not available"}`}</p>
+      <h1>{verification ? "Verify Your Parcels" : "Parcel Collection"}</h1>
+      <p>{verification ? "Take a photo of each parcel after the guard scans its barcode." : `Unit ${session?.unit?.unit_full_code || "not available"}`}</p>
     </div></header>
     {error && <div className="collection-message error" role="alert">{error}</div>}
     {notice && !verification && <div className="collection-message success" role="status"><Check size={16} />{notice}</div>}
@@ -182,24 +182,23 @@ export function ResidentCollectionPage() {
         <p>Your parcels have not been collected. Return to My Parcels to generate a new QR code and start again.</p>
         <button type="button" onClick={handleRestart}><QrCodeIcon size={17} /> Start a New Collection</button></section>
         : <>
-          <div className="collection-verification-grid">{verification.parcels.map((parcel, index) => <CollectionVerificationParcel
-            key={`${verification.session_id}:${parcel.parcel_id}`} parcel={parcel} sessionId={verification.session_id}
-            index={index} total={progress.total} disabled={Boolean(disabled)} mutate={mutate} onPhotoPending={onPhotoPending} />)}</div>
-          <footer className="collection-verification-footer"><div><strong>{progress.total} parcels · Collect together</strong>
-            <p>{pendingPhotos.size ? "Upload or discard your photo previews before confirming." : canConfirm ? "All barcodes verified and collection photos uploaded." : "Every parcel needs a matching barcode and an uploaded photo."}</p></div>
+          <CollectionVerificationFlow key={verification.session_id} verification={verification} disabled={Boolean(disabled)} mutate={mutate}
+            pendingPhotos={pendingPhotos} onPhotoPending={onPhotoPending} />
+          <footer className="collection-verification-footer"><div><strong>{verifiedCount} {verifiedCount === 1 ? 'parcel' : 'parcels'} ready to collect</strong>
+            <p>{pendingPhotos.size ? "Upload or discard your photo previews before confirming." : canConfirm ? 'All selected parcels have been scanned and photographed.' : "Each selected parcel needs a guard scan and an uploaded photo."}</p></div>
             <div><button type="button" disabled={Boolean(disabled)} onClick={handleCancel}>Cancel Verification</button>
               <button type="button" className="primary" disabled={!canConfirm || busy || unavailable} onClick={handleConfirm}><Check size={17} /> {busy && confirmingRef.current ? "Confirming..." : "Confirm Collection"}</button></div></footer>
         </>}
     </> : <>
       <div className={`resident-collection-layout ${waitingExpired ? "expired" : ""}`}><section className="collection-details-panel">
-        <h2>{waitingExpired ? "QR code expired" : "Waiting for Guard scan"}</h2><p>{waitingExpired ? "Generate a new secure code to continue collection. Your parcel selection is preserved." : "Show this QR code to the Guard to begin collection."}</p>
+        <h2>{waitingExpired ? "QR code expired" : "Waiting for Guard scan"}</h2><p>{waitingExpired ? "Generate a new secure code to continue collection." : "Show this QR code to the Guard to begin collection."}</p>
         <div className="collection-parcel-list"><div className="collection-parcel-list-heading"><strong>{collection.parcel_count || collection.parcels?.length} parcels selected</strong>
           <button type="button" className="collection-room-refresh" title="Refresh parcel rooms" aria-label="Refresh parcel rooms" disabled={isLoadingRooms} onClick={() => setRoomRefresh((value) => value + 1)}><RefreshCw size={15} /></button></div>
           {(collection.parcels || []).map((parcel) => <article key={parcel.parcel_id}><span className="collection-parcel-icon"><QrCodeIcon size={16} /></span>
             <div><strong>{parcel.courier_name || "Courier"}</strong><span>{parcel.tracking_number}</span><span className="collection-room-name">Parcel Room: {isLoadingRooms ? "Refreshing..." : parcelRooms[parcel.parcel_id]?.label || "Refreshing..."}</span></div>
             <em className={parcel.is_overdue ? "overdue" : "pending"}>{parcel.is_overdue ? "Overdue" : "Pending Collection"}</em></article>)}</div>
         {roomError && <p className="collection-room-error" role="alert">{roomError}</p>}
-        <div className={`collection-instruction ${waitingExpired ? "expired" : ""}`}><QrCodeIcon size={19} /><span><strong>{waitingExpired ? "This QR is no longer valid." : "You confirm collection after verification."}</strong> {waitingExpired ? "Codes expire after 2 minutes for security." : "Once scanned, you have 15 minutes to verify every parcel."}</span></div>
+        <div className={`collection-instruction ${waitingExpired ? "expired" : ""}`}><QrCodeIcon size={19} /><span><strong>{waitingExpired ? "This QR is no longer valid." : "The guard scans; you take the photos."}</strong> {waitingExpired ? "Codes expire after 2 minutes for security." : "Confirm collection when all selected parcels have been scanned and photographed."}</span></div>
       </section><section className="collection-qr-panel">
         {waitingExpired ? <div className="collection-expired-visual"><TimerOff size={58} /><h2>QR Expired</h2><p>Generate a new code to continue collection.</p></div>
           : secondsLeft === 0 ? <div className="collection-qr-loading"><Spinner /><span>Checking whether verification has started...</span></div>

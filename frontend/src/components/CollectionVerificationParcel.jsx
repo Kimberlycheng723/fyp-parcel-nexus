@@ -1,16 +1,12 @@
 import { AlertCircle, Barcode, Camera, CheckCircle2, ImagePlus, MapPin, Package, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CollectionBarcodeScanner } from "./CollectionBarcodeScanner.jsx";
 import { GuidedParcelCamera } from "./GuidedParcelCamera.jsx";
-import { getCollectionPhoto, uploadCollectionPhoto, verifyCollectionBarcode } from "../services/api.js";
+import { getCollectionPhoto, uploadCollectionPhoto } from "../services/api.js";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
-import { validateCollectionPhoto, validateTrackingNumber, verificationError } from "../utils/collectionVerification.js";
+import { validateCollectionPhoto, verificationError } from "../utils/collectionVerification.js";
 
-export function CollectionVerificationParcel({ parcel, sessionId, index, total, disabled, mutate, onPhotoPending }) {
-  const [scannerOpen, setScannerOpen] = useState(false);
+export function CollectionVerificationParcel({ parcel, sessionId, index, total, disabled, mutate, onPhotoPending, onPhotoUploaded }) {
   const [cameraOpen, setCameraOpen] = useState(false);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [tracking, setTracking] = useState("");
   const [error, setError] = useState("");
   const [action, setAction] = useState("");
   const [photo, setPhoto] = useState(null);
@@ -20,7 +16,7 @@ export function CollectionVerificationParcel({ parcel, sessionId, index, total, 
   const [photoRetry, setPhotoRetry] = useState(0);
   const [feedback, setFeedback] = useState("");
   const fileInput = useRef(null), actionRef = useRef(false);
-  const scannerTrigger = useRef(null), manualTrigger = useRef(null), manualInput = useRef(null), restoreFocus = useRef(null);
+  const photoTrigger = useRef(null);
   const matched = parcel.barcode_status === "MATCHED";
   const ready = matched && parcel.photo_present && !photo;
   const mismatch = parcel.barcode_status === "MISMATCHED";
@@ -43,30 +39,11 @@ export function CollectionVerificationParcel({ parcel, sessionId, index, total, 
     return () => { disposed = true; controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [sessionId, parcel.parcel_id, parcel.photo_present, parcel.photo_uploaded_at, photoRetry]);
 
-  useEffect(() => { if (disabled) { setScannerOpen(false); setCameraOpen(false); } }, [disabled]);
+  useEffect(() => { if (disabled) setCameraOpen(false); }, [disabled]);
   useEffect(() => () => onPhotoPending(parcel.parcel_id, false), [parcel.parcel_id, onPhotoPending]);
-  useEffect(() => { if (manualOpen) manualInput.current?.focus(); }, [manualOpen]);
-  useEffect(() => {
-    if (!disabled && !action && restoreFocus.current) { restoreFocus.current.focus(); restoreFocus.current = null; }
-  }, [disabled, action, scannerOpen, manualOpen]);
+  useEffect(() => { photoTrigger.current?.focus(); }, []);
 
   function selectPhoto(value) { setPhoto(value); onPhotoPending(parcel.parcel_id, Boolean(value)); }
-  function closeScanner() { setScannerOpen(false); scannerTrigger.current?.focus(); }
-
-  async function submitBarcode(value) {
-    restoreFocus.current = scannerOpen ? scannerTrigger.current : manualTrigger.current;
-    setScannerOpen(false);
-    if (disabled || actionRef.current) return;
-    const validation = validateTrackingNumber(value);
-    if (validation) { setError(validation); return; }
-    actionRef.current = true; setAction("barcode"); setError(""); setFeedback("");
-    try {
-      const result = await mutate((id) => verifyCollectionBarcode(id, parcel.parcel_id, { scanned_tracking_number: value.trim() }));
-      const current = result?.verification_session?.parcels.find((item) => item.parcel_id === parcel.parcel_id);
-      if (current?.barcode_status === "MATCHED") { setManualOpen(false); setTracking(""); setFeedback("Barcode verified."); }
-    } catch (requestError) { setError(verificationError(requestError)); }
-    finally { actionRef.current = false; setAction(""); }
-  }
 
   function choosePhoto(event) {
     const selected = event.target.files?.[0];
@@ -89,7 +66,9 @@ export function CollectionVerificationParcel({ parcel, sessionId, index, total, 
     actionRef.current = true; setAction("photo"); setError(""); setFeedback("");
     try {
       const result = await mutate((id) => uploadCollectionPhoto(id, parcel.parcel_id, photo));
-      if (result?.verification_session?.parcels.find((item) => item.parcel_id === parcel.parcel_id)?.photo_present) { selectPhoto(null); setFeedback("Collection photo uploaded."); }
+      if (result?.verification_session?.parcels.find((item) => item.parcel_id === parcel.parcel_id)?.photo_present) {
+        selectPhoto(null); setFeedback("Collection photo uploaded."); onPhotoUploaded?.();
+      }
     } catch (requestError) { setError(verificationError(requestError)); }
     finally { actionRef.current = false; setAction(""); }
   }
@@ -110,28 +89,20 @@ export function CollectionVerificationParcel({ parcel, sessionId, index, total, 
     {mismatch && <p className="collection-inline-error" role="alert">Barcode does not match this parcel. Please check the parcel and try again.</p>}
     {error && <p className="collection-inline-error" role="alert">{error}</p>}
     <div className="collection-parcel-verification-actions">
-      <button ref={scannerTrigger} type="button" disabled={disabled} aria-expanded={scannerOpen} aria-controls={`scanner-${parcel.parcel_id}`} onClick={() => { setError(""); setScannerOpen(true); }}><Barcode size={16} /> {matched ? "Scan again" : "Scan Barcode"}</button>
-      <button ref={manualTrigger} type="button" disabled={disabled} aria-expanded={manualOpen} aria-controls={`manual-${parcel.parcel_id}`} onClick={() => { setManualOpen((value) => !value); manualTrigger.current?.focus(); }}>Enter tracking number</button>
-      <button type="button" disabled={disabled} onClick={() => { setScannerOpen(false); setCameraOpen(true); }}><Camera size={16} /> {parcel.photo_present ? "Retake Photo" : "Take Photo"}</button>
+      <button ref={photoTrigger} type="button" className="primary" disabled={disabled || !matched} onClick={() => setCameraOpen(true)}><Camera size={16} /> {parcel.photo_present ? "Retake Photo" : "Take Photo"}</button>
       <button type="button" disabled={disabled} onClick={() => fileInput.current.click()}><ImagePlus size={16} /> Choose Photo</button>
     </div>
     <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png" aria-label="Choose parcel photo" onChange={choosePhoto} />
-    {action && <p role="status">{action === "barcode" ? "Verifying barcode..." : "Uploading photo..."}</p>}
+    {action && <p role="status">Uploading photo...</p>}
     {feedback && <p className="collection-verification-feedback" role="status">{feedback}</p>}
-    {scannerOpen && !disabled && <CollectionBarcodeScanner id={`scanner-${parcel.parcel_id}`} onClose={closeScanner} onDetected={(value) => void submitBarcode(value)} />}
-    {cameraOpen && !disabled && <GuidedParcelCamera onClose={() => setCameraOpen(false)} onUse={useCameraPhoto} onUpload={() => fileInput.current?.click()} />}
-    {manualOpen && <form id={`manual-${parcel.parcel_id}`} className="collection-manual-barcode" onSubmit={(event) => { event.preventDefault(); void submitBarcode(tracking); }}>
-      <label htmlFor={`tracking-${parcel.parcel_id}`}>Tracking number on the shipping label</label>
-      <div><input ref={manualInput} id={`tracking-${parcel.parcel_id}`} value={tracking} maxLength={120} autoComplete="off" onChange={(event) => setTracking(event.target.value)} disabled={disabled} />
-        <button type="submit" disabled={disabled || Boolean(validateTrackingNumber(tracking))}>Verify</button></div>
-    </form>}
+    {cameraOpen && !disabled && <GuidedParcelCamera onClose={() => { setCameraOpen(false); photoTrigger.current?.focus(); }} onUse={useCameraPhoto} onUpload={() => fileInput.current?.click()} />}
     {(photo || parcel.photo_present) && <div className="collection-photo-review">
       {preview || storedPhoto ? <img src={preview || storedPhoto} alt={photo ? "Parcel photo preview, not yet uploaded" : "Uploaded parcel collection photo"} />
         : <p role="status">{photoError || "Loading saved photo..."}</p>}
       <div><strong>{photo ? "Review your photo" : "Collection photo uploaded"}</strong>
         <p>{photo ? "Keep the parcel and shipping label clearly visible. JPG or PNG, up to 5 MB." : "Saved securely for this collection."}</p>
         {photo && <><button type="button" className="primary" disabled={disabled} onClick={acceptPhoto}><Upload size={16} /> {action === "photo" ? "Uploading..." : "Use & Upload Photo"}</button>
-          <button type="button" disabled={disabled} onClick={() => { setScannerOpen(false); setCameraOpen(true); }}><Camera size={16} /> Retake</button>
+          <button type="button" disabled={disabled} onClick={() => setCameraOpen(true)}><Camera size={16} /> Retake</button>
           <button type="button" disabled={disabled} onClick={() => selectPhoto(null)} aria-label="Discard photo preview"><X size={17} /></button></>}
         {!photo && photoError && <button type="button" onClick={() => setPhotoRetry((value) => value + 1)}>Retry photo</button>}
       </div>

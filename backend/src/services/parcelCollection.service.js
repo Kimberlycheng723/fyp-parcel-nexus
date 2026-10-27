@@ -47,7 +47,8 @@ export async function createResidentCollection({ requester, parcelIds }) {
     return { error: "RESIDENT_FORBIDDEN" };
   }
 
-  const normalizedSelection = normalizeParcelIds(parcelIds);
+  const allWaiting = parcelIds === undefined;
+  const normalizedSelection = allWaiting ? { parcelIds: [] } : normalizeParcelIds(parcelIds);
 
   if (normalizedSelection.error) {
     return normalizedSelection;
@@ -57,6 +58,7 @@ export async function createResidentCollection({ requester, parcelIds }) {
 
   try {
     await client.query("BEGIN");
+    if (allWaiting) await client.query("SELECT pg_advisory_xact_lock(18001)");
 
     const residentResult = await client.query(
       `
@@ -64,6 +66,7 @@ export async function createResidentCollection({ requester, parcelIds }) {
         FROM users
         WHERE user_id = $1
           AND role = 'RESIDENT'
+          AND status = 'ACTIVE'
           AND unit_id IS NOT NULL
         LIMIT 1
         FOR SHARE
@@ -75,6 +78,20 @@ export async function createResidentCollection({ requester, parcelIds }) {
     if (!resident) {
       await client.query("ROLLBACK");
       return { error: "RESIDENT_UNIT_NOT_FOUND" };
+    }
+
+    if (allWaiting) {
+      const available = await client.query(`SELECT p.parcel_id FROM parcels p
+        WHERE p.unit_id = $1 AND p.resident_user_id = $2 AND p.deleted_at IS NULL AND p.status = 'PENDING_COLLECTION'
+        AND NOT EXISTS (SELECT 1 FROM collection_verification_reservations r
+          JOIN collection_verification_sessions s ON s.session_id = r.session_id
+          WHERE r.parcel_id = p.parcel_id AND s.status = 'AWAITING_VERIFICATION' AND s.expires_at > clock_timestamp())
+        ORDER BY p.parcel_id FOR UPDATE OF p`, [resident.unit_id, requester.user_id]);
+      normalizedSelection.parcelIds = available.rows.map(parcel => parcel.parcel_id);
+      if (!normalizedSelection.parcelIds.length) {
+        await client.query('ROLLBACK');
+        return { error: 'NO_WAITING_PARCELS' };
+      }
     }
 
     const parcelsResult = await client.query(
@@ -96,11 +113,12 @@ export async function createResidentCollection({ requester, parcelIds }) {
         LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
         WHERE p.parcel_id = ANY($1::uuid[])
           AND p.unit_id = $2
+          AND p.resident_user_id = $3
           AND p.deleted_at IS NULL
         ORDER BY p.parcel_id
         FOR UPDATE OF p
       `,
-      [normalizedSelection.parcelIds, resident.unit_id]
+      [normalizedSelection.parcelIds, resident.unit_id, requester.user_id]
     );
 
     if (parcelsResult.rows.length !== normalizedSelection.parcelIds.length) {

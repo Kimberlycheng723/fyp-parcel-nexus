@@ -2,6 +2,7 @@ import { COLLECTION_ERRORS } from "../utils/collectionVerification.js";
 import { COLLECTION_PHOTO_DIR, cancelCollectionVerification, confirmCollectionVerification,
   getActiveCollectionVerifications, getCollectionPhoto, getCollectionVerification,
   recordCollectionBarcode, saveCollectionPhoto } from "../services/collectionVerification.service.js";
+import { scanGuardCollectionParcel, requestCollectionAddition, respondCollectionAddition, removeCollectionParcel } from '../services/collectionVerification.service.js';
 import { emitToUser } from "../realtime/socket.js";
 
 export function sendVerificationResult(res, result) {
@@ -11,7 +12,7 @@ export function sendVerificationResult(res, result) {
   }
   const { realtime, ...body } = result;
   if (realtime) {
-    try { emitToUser(realtime.recipient_user_id, realtime.event, realtime.payload); }
+    try { for (const id of new Set(realtime.recipient_user_ids || [realtime.recipient_user_id])) emitToUser(id, realtime.event, realtime.payload); }
     catch { console.error("Collection real-time delivery failed after commit."); }
   }
   return res.json(body);
@@ -26,6 +27,19 @@ export async function verificationDetails(req, res) {
 }
 export async function verifyBarcode(req, res) {
   return sendVerificationResult(res, await recordCollectionBarcode({ ...args(req), input: req.body }));
+}
+export async function guardScanParcel(req, res) {
+  return sendVerificationResult(res, await scanGuardCollectionParcel({ ...args(req), input: req.body }));
+}
+export async function requestAddition(req, res) {
+  return sendVerificationResult(res, await requestCollectionAddition({ ...args(req), input: req.body }));
+}
+export async function respondAddition(req, res) {
+  return sendVerificationResult(res, await respondCollectionAddition({ ...args(req), requestId: req.params.requestId, input: req.body }));
+}
+export async function removeParcel(req, res) {
+  if (Object.keys(req.body || {}).length) return sendVerificationResult(res, { error: 'INVALID_INPUT' });
+  return sendVerificationResult(res, await removeCollectionParcel(args(req)));
 }
 export async function uploadPhoto(req, res) {
   if (!req.file) return sendVerificationResult(res, { error: "PHOTO_REQUIRED" });
