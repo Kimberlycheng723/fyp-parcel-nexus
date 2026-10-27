@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import multer from "multer";
 
@@ -41,16 +42,26 @@ export const parcelPhotoUpload = multer({
   }
 });
 
-const disputeEvidenceStorage = multer.diskStorage({
-  destination(req, file, callback) {
-    callback(null, DISPUTE_UPLOAD_DIR);
-  },
-  filename(req, file, callback) {
+const disputeEvidenceStorage = {
+  _handleFile(req, file, callback) {
     const extension = path.extname(file.originalname || "").toLowerCase();
     const safeExtension = extension === ".jpeg" ? ".jpg" : extension;
-    callback(null, `${Date.now()}-${crypto.randomUUID()}${safeExtension}`);
+    const filename = `${Date.now()}-${crypto.randomUUID()}${safeExtension}`;
+    const filePath = path.join(DISPUTE_UPLOAD_DIR, filename);
+    const output = fs.createWriteStream(filePath);
+    // Multer may report parser errors before an incomplete file enters req.files.
+    const pending = pipeline(file.stream, output).then(() => {
+      callback(null, { destination: DISPUTE_UPLOAD_DIR, filename, path: filePath, size: output.bytesWritten });
+    }, async error => {
+      await removeUploadedFiles([{ path: filePath }]);
+      callback(error);
+    });
+    (req.disputeUploadTasks ||= []).push(pending);
+  },
+  _removeFile(req, file, callback) {
+    fs.unlink(file.path, callback);
   }
-});
+};
 
 function disputeEvidenceFileFilter(req, file, callback) {
   const extension = path.extname(file.originalname || "").toLowerCase();
@@ -133,6 +144,7 @@ export async function handleUploadError(error, req, res, next) {
     return next();
   }
 
+  await Promise.all(req.disputeUploadTasks || []);
   await removeUploadedFiles(Array.isArray(req.files) ? req.files : []);
 
   if (error.message === "INVALID_IMAGE_TYPE") {
@@ -155,8 +167,13 @@ export async function handleUploadError(error, req, res, next) {
 
   if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
     return res.status(400).json({
-      message: "A dispute can include a maximum of 3 evidence images."
+      message: "A issue can include a maximum of 3 evidence images."
     });
+  }
+
+  if (["LIMIT_FIELD_VALUE", "LIMIT_FIELD_COUNT", "LIMIT_FIELD_KEY", "LIMIT_PART_COUNT"].includes(error.code)
+    || ["Unexpected end of form", "Unexpected end of multipart data", "Multipart: Boundary not found"].includes(error.message)) {
+    return res.status(400).json({ message: "Upload form is malformed or contains oversized fields." });
   }
 
   return next(error);

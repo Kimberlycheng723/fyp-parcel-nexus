@@ -1,0 +1,136 @@
+.issue-handler-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; min-width: 0; }
+.admin-case-card .issue-handler-group, .staff-dispute-card footer > .issue-handler-group { flex-direction: column; align-items: flex-start; max-width: 65%; }
+.issue-handler-group .staff-card-handler { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.issue-handler-group .staff-card-handler i { background: var(--workspace-accent-soft); color: var(--workspace-ink); }
+.admin-dispute-list .issue-handler-group { flex-direction: column; align-items: flex-start; }
+.issue-collaboration-invitation { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 22px; border-bottom: 1px solid var(--workspace-border); background: var(--workspace-accent-soft); color: var(--workspace-ink); font-size: var(--font-size-label); }
+.issue-collaboration-invitation > span { flex: 1; min-width: 150px; }
+.issue-collaboration-invitation button { min-height: 36px; }
+.admin-dispute-detail-tabs { overflow-x: auto; flex-shrink: 0; }
+.admin-dispute-detail-tabs button { white-space: nowrap; }
+.issue-resolution-composer { margin-top: 18px; padding: 14px; border-radius: 6px; background: var(--workspace-accent-soft); color: var(--workspace-ink); }
+.issue-resolution-composer label { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: var(--font-size-secondary); font-weight: var(--weight-semibold); }
+.issue-resolution-composer label > span { color: #b4233b; }
+.issue-resolution-composer > p { margin: 7px 0 12px; color: var(--workspace-muted); font-size: var(--font-size-label); line-height: 1.6; }
+.issue-resolution-composer > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.issue-resolution-composer button { min-height: 36px; font-size: var(--font-size-label); }
+.staff-conversation-list li.issue-resolution-message, .dispute-conversation-list li.issue-resolution-message { width: 100%; border: 1px solid #a3cfb4; background: #edf8f0; color: #24633c; }
+.issue-resolution-message .issue-resolution-message-title { display: flex; justify-content: flex-start; align-items: center; gap: 7px; color: inherit; }
+.issue-resolution-message .issue-resolution-message-title strong { color: inherit; font-size: var(--font-size-secondary); font-weight: var(--weight-semibold); }
+.issue-resolution-message .issue-resolution-message-author { margin-top: 5px; color: inherit; font-size: var(--font-size-label); line-height: 1.6; }
+.issue-resolution-message > p { margin: 9px 0; color: var(--workspace-ink); font-size: var(--font-size-secondary); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-resolution-message > time { color: inherit; font-size: var(--font-size-label); }
+:root[data-workspace-theme=dark] :is(.staff-conversation-list,.dispute-conversation-list) li.issue-resolution-message { border-color: #476c54; background: #22392b; color: #a4dbb7; }
+:root[data-workspace-theme=dark] .issue-resolution-composer label > span { color: #ffafbe; }
+@media(max-width: 700px) { .staff-dispute-section .issue-resolution-composer textarea { font-size: var(--font-size-lead); } }
+.issue-staff-collaboration { --issue-mention-ink: #1763b3; --issue-mention-soft: #eaf2fc; --issue-avatar-surface: #dce9fa; min-width: 0; }
+:root[data-workspace-theme=dark] .issue-staff-collaboration { --issue-mention-ink: #8ab4f8; --issue-mention-soft: #26374d; --issue-avatar-surface: #34465f; }
+.issue-staff-avatar { display: inline-grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; background: var(--issue-avatar-surface); color: var(--issue-mention-ink); font-size: var(--font-size-caption); font-weight: var(--weight-bold); line-height: 1; }
+.issue-message-sender { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.issue-message-sender .issue-staff-avatar { width: 26px; height: 26px; font-size: var(--font-size-badge); }
+.issue-inline-mention { color: var(--issue-mention-ink); }
+.issue-staff-collaboration .staff-conversation-form > .issue-message-editor { display: block; position: relative; margin: 0; background: var(--workspace-surface); border-radius: 8px; font: var(--font-size-label)/1.7 var(--font-body); }
+.issue-message-highlight { box-sizing: border-box; position: absolute; top: 1px; left: 1px; overflow: hidden; padding: 10px 11px 56px; color: var(--workspace-ink); pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-theme-surface .issue-staff-collaboration .issue-message-editor textarea { display: block; position: relative; width: 100%; margin: 0; padding: 10px 11px 56px; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--workspace-ink); font: inherit; overflow-wrap: anywhere; }
+.workspace-theme-surface .issue-staff-collaboration .issue-message-editor textarea::placeholder { color: var(--workspace-muted); -webkit-text-fill-color: var(--workspace-muted); }
+.workspace-theme-surface .issue-staff-collaboration .issue-message-editor :is(textarea, .issue-message-highlight) { font: inherit; }
+.issue-message-editor textarea::selection { background: rgb(88 152 233 / 28%); }
+.issue-message-editor:has(textarea:disabled) .issue-message-highlight { opacity: .65; }
+@media (forced-colors: active) {
+  .issue-message-highlight { display: none; }
+  .workspace-theme-surface .issue-staff-collaboration .issue-message-editor textarea { color: CanvasText; -webkit-text-fill-color: CanvasText; }
+}
+.issue-staff-collaboration .staff-dispute-section-title h3 { display: inline-flex; align-items: center; gap: 7px; }
+.issue-mention-picker { margin-top: 8px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); padding: 8px; }
+.issue-mention-picker input { width: 100%; min-height: 40px; margin: 0; }
+.issue-mention-picker [role=listbox] { max-height: 200px; overflow-y: auto; margin-top: 6px; }
+.workspace-theme-surface .issue-staff-collaboration .issue-mention-picker button[role=option]:not(:disabled) { display: flex; width: 100%; align-items: center; justify-content: flex-start; gap: 10px; border: 0; border-radius: 4px; background: transparent; color: var(--issue-mention-ink); padding: 10px; text-align: left; font-size: var(--font-size-label); }
+.workspace-theme-surface .issue-staff-collaboration .issue-mention-picker button[role=option]:is(:hover, [aria-selected=true]) { background: var(--issue-mention-soft); }
+.issue-mention-person { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.issue-staff-collaboration .issue-mention-person small { color: var(--workspace-muted); font-size: var(--font-size-caption); font-weight: var(--weight-regular); }
+.issue-mention-picker p { margin: 8px; color: var(--workspace-muted); font-size: var(--font-size-label); }
+.workspace-theme-surface .issue-staff-collaboration .issue-mention-trigger:not(:disabled) { display: inline-grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--workspace-ink); }
+:root[data-workspace-theme=dark] .staff-dispute-modal .dispute-message.success { color: #a5dfb7; border-color: #45684e; background: var(--workspace-surface); }
+@media (max-width: 640px) {
+  .issue-collaboration-invitation { padding: 12px 16px; }
+  .issue-staff-collaboration .staff-conversation-form > div { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .workspace-theme-surface .issue-staff-collaboration .staff-conversation-form > .issue-message-editor { font-size: var(--font-size-lead); }
+}
+
+.admin-issue-detail-discussion .admin-issue-detail-tab-content.is-chat-tab { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; }
+.issue-chat-tab:not([hidden]) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.issue-chat-tab > .admin-issue-previous-notes { flex: 0 0 auto; max-height: 30%; overflow: auto; }
+.admin-dispute-drawer .issue-chat-tab > .staff-dispute-section { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 0; }
+.issue-chat-history { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.issue-chat-history .staff-conversation-loading { flex: 1; }
+.admin-dispute-drawer .issue-chat-history .staff-conversation-list { flex: 1; min-height: 0; max-height: none; align-content: start; overflow-y: auto; margin: 0; padding: 0 4px 16px 0; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--workspace-border) transparent; overflow-anchor: none; }
+.issue-chat-empty { display: flex; flex: 1; flex-direction: column; justify-content: center; align-items: center; gap: 16px; min-height: 140px; padding: 24px 16px; text-align: center; color: var(--workspace-muted); }
+.issue-chat-empty p { max-width: 25ch; margin: 0; font: var(--weight-regular) var(--font-size-secondary)/1.6 var(--font-body); }
+.issue-chat-empty-art { position: relative; flex: 0 0 72px; width: 104px; height: 72px; color: var(--workspace-muted); }
+.issue-chat-empty-art svg { position: absolute; width: 64px; height: 56px; fill: var(--workspace-surface); }
+.issue-chat-empty-back { top: 0; left: 4px; opacity: .45; }
+.issue-chat-empty-front { right: 0; bottom: 0; }
+.issue-chat-tab .staff-conversation-form { position: relative; flex: 0 0 auto; margin: 0; padding-top: 12px; border-top-color: var(--workspace-border); }
+.staff-conversation-form > .issue-chat-input { position: relative; display: block; margin: 0; font: var(--font-size-control)/1.7 var(--font-body); }
+.staff-dispute-section .issue-chat-input textarea { box-sizing: border-box; display: block; width: 100%; min-height: calc(3.4em + 68px); max-height: 180px; margin: 0; padding: 10px 11px 56px; resize: none; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-ink); font: inherit; overflow-wrap: anywhere; }
+.admin-dispute-drawer .staff-dispute-section .issue-chat-input textarea { min-height: calc(3.4em + 68px); font: inherit; }
+.staff-conversation-form .issue-chat-input > .issue-chat-actions { position: absolute; z-index: 2; right: 8px; bottom: 8px; left: 8px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; }
+.workspace-theme-surface .staff-conversation-form .issue-chat-actions > button { display: inline-grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 5px; }
+.issue-chat-send[aria-busy=true] svg { animation: issue-chat-send-spin .8s linear infinite; }
+@keyframes issue-chat-send-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .issue-chat-send[aria-busy=true] svg { animation: none; } }
+.issue-chat-actions .issue-mention-trigger { margin-right: auto; }
+.issue-chat-note-hint { margin: 8px 0 0; color: var(--workspace-muted); font: var(--font-size-label)/1.5 var(--font-body); }
+.issue-chat-tab .staff-conversation-readonly { flex: 0 0 auto; border-color: var(--workspace-border); }
+.issue-chat-tab .issue-mention-picker { position: absolute; z-index: 4; right: 0; bottom: calc(100% - 8px); left: 0; max-height: min(320px, 45dvh); overflow-y: auto; margin: 0; box-shadow: 0 6px 18px #00000020; }
+.issue-chat-tab .issue-mention-picker [role=listbox] { max-height: 180px; }
+@media (max-width: 700px) {
+  .staff-conversation-form > .issue-chat-input { font-size: var(--font-size-lead); }
+}
+.issue-investigation-owner {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--workspace-ink);
+}
+.issue-investigation-owner strong { font-size: 13px; font-weight: 500; }
+.issue-investigation-owner i {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-ink);
+  font-style: normal;
+  font-weight: 600;
+}
+.issue-review-assignment {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+}
+.issue-review-assignment legend { margin-bottom: 12px; font-weight: 600; }
+.issue-review-assignment label { display: flex; align-items: center; gap: 8px; }
+.issue-review-assignment input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary, #5745d6); }
+.issue-review-assignment .issue-review-guard-select { display: grid; gap: 8px; }
+.issue-review-guard-select select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--workspace-border, #d9d9df);
+  border-radius: 6px;
+  background: var(--workspace-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.admin-dispute-drawer .issue-handler-control { flex-wrap: wrap; gap: 8px 12px; }
+.issue-investigation-owner > span { overflow-wrap: anywhere; }

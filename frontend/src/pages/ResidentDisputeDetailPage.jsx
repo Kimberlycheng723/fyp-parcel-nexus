@@ -22,7 +22,7 @@ import { navigate } from "../utils/navigation.js";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
 import {
   disputeIssueLabel,
-  disputeStatusLabel,
+  residentIssueStatusLabel as disputeStatusLabel,
   formatMalaysiaDate
 } from "../utils/disputes.js";
 
@@ -78,8 +78,8 @@ export function ResidentDisputeDetailPage({ disputeId }) {
       setEvidenceImages(loadedEvidence);
     } catch (requestError) {
       setError(requestError.status === 404
-        ? "This dispute was not found or does not belong to your account."
-        : requestError.message || "Unable to load this dispute.");
+        ? "This issue was not found or does not belong to your account."
+        : requestError.message || "Unable to load this issue.");
     } finally {
       setIsLoading(false);
     }
@@ -93,16 +93,16 @@ export function ResidentDisputeDetailPage({ disputeId }) {
   return (
     <ProtectedLayout>
       <section className="resident-dispute-detail-page animate-rise">
-        <button className="dispute-back-button" type="button" onClick={() => navigate("/disputes")}>
-          <ArrowLeft size={17} /> Back to My Disputes
+        <button className="dispute-back-button" type="button" onClick={() => navigate("/issues")}>
+          <ArrowLeft size={17} /> Back to My Issues
         </button>
 
         {isLoading ? (
-          <div className="disputes-state"><Spinner label="Loading dispute..." /></div>
+          <div className="disputes-state"><Spinner label="Loading issue..." /></div>
         ) : error ? (
           <div className="disputes-state empty">
             <AlertCircle size={25} />
-            <strong>Unable to open dispute</strong>
+            <strong>Unable to open issue</strong>
             <span>{error}</span>
             <button className="dispute-secondary-button" type="button" onClick={loadDispute}><RefreshCw size={15} /> Retry</button>
           </div>
@@ -122,6 +122,7 @@ export function ResidentDisputeDetailPage({ disputeId }) {
             <div className="resident-dispute-detail-grid">
               <main className="resident-dispute-detail-panel">
                 <section className="resident-dispute-section">
+                  {dispute.summary && <><h2>Short Summary</h2><p className="resident-dispute-description">{dispute.summary}</p></>}
                   <h2>Issue Description</h2>
                   <p className="resident-dispute-description">{dispute.description}</p>
                 </section>
@@ -156,10 +157,11 @@ export function ResidentDisputeDetailPage({ disputeId }) {
                   <dl className="resident-related-parcel">
                     <div><dt>Tracking</dt><dd>{dispute.parcel.tracking_number}</dd></div>
                     <div><dt>Courier</dt><dd>{dispute.parcel.courier_name}</dd></div>
-                    <div className="dispute-parcel-room-row"><dt>Parcel Room</dt><dd>{parcelRoomLabel(dispute.parcel)}</dd></div>
+                    {dispute.parcel.parcel_id && <div className="dispute-parcel-room-row"><dt>Parcel Room</dt><dd>{parcelRoomLabel(dispute.parcel)}</dd></div>}
                     <div><dt>Unit</dt><dd>{dispute.parcel.unit_full_code}</dd></div>
-                    <div><dt>Registered</dt><dd>{formatMalaysiaDate(dispute.parcel.created_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>
-                    <div><dt>Parcel Status</dt><dd>{dispute.parcel.status === "COLLECTED" ? "Collected" : "Pending Collection"}</dd></div>
+                    {dispute.parcel.parcel_id && <div><dt>Registered</dt><dd>{formatMalaysiaDate(dispute.parcel.created_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
+                    <div><dt>Parcel Status</dt><dd>{!dispute.parcel.parcel_id ? 'Not linked to a registered parcel' : dispute.parcel.status === "COLLECTED" ? "Collected" : "Pending Collection"}</dd></div>
+                    {dispute.reported_delivery_date && <div><dt>Reported delivery</dt><dd>{String(dispute.reported_delivery_date).slice(0,10)}</dd></div>}
                     {dispute.parcel.collected_at && <div><dt>Collected</dt><dd>{formatMalaysiaDate(dispute.parcel.collected_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
                   </dl>
                 </section>
@@ -189,7 +191,7 @@ export function ResidentDisputeDetailPage({ disputeId }) {
                 )}
 
                 <section>
-                  <h2>Dispute Timeline</h2>
+                  <h2>Issue Timeline</h2>
                   <ol className="resident-dispute-timeline">
                     {history.map((event) => (
                       <li key={event.history_id}>

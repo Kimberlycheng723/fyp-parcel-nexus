@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ModalBackdrop } from './ModalBackdrop.jsx';
 
 import { useAuth } from "../context/AuthContext.jsx";
 import {
@@ -18,8 +19,11 @@ import {
   updateResidentDispute
 } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
-import { DISPUTE_ISSUE_TYPES, formatMalaysiaDate } from "../utils/disputes.js";
+import { formatMalaysiaDate } from "../utils/disputes.js";
 import { Spinner } from "./Spinner.jsx";
+import { IssueResolutionMessage } from './IssueResolutionMessage.jsx';
+import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
+import { IssueTypeSelect } from "./IssueTypeSelect.jsx";
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -34,7 +38,7 @@ function fileIdentity(file) {
 function validateFiles(fileList, currentCount) {
   const files = Array.from(fileList || []);
   if (currentCount + files.length > MAX_FILES) {
-    return { error: "A dispute can include a maximum of 3 evidence images." };
+    return { error: "A issue can include a maximum of 3 evidence images." };
   }
 
   for (const file of files) {
@@ -57,6 +61,10 @@ function EditDisputeModal({ dispute, evidenceImages, onClose, onUpdated }) {
   const inputRef = useRef(null);
   const [issueType, setIssueType] = useState(dispute.issue_type);
   const [description, setDescription] = useState(dispute.description);
+  const [summary, setSummary] = useState(dispute.summary || '');
+  const [trackingNumber, setTrackingNumber] = useState(dispute.reported_tracking_number || '');
+  const [courierName, setCourierName] = useState(dispute.reported_courier_name || '');
+  const [deliveryDate, setDeliveryDate] = useState(dispute.reported_delivery_date?.slice(0,10) || '');
   const [keptEvidenceIds, setKeptEvidenceIds] = useState(
     evidenceImages.map((item) => item.evidence_id)
   );
@@ -72,9 +80,11 @@ function EditDisputeModal({ dispute, evidenceImages, onClose, onUpdated }) {
   }, [newEvidence]);
 
   const trimmedDescription = description.trim();
+  const descriptionLimit = issueType === 'OTHER' && dispute.summary ? 1000 : MAX_DESCRIPTION;
   const canSave = issueType
-    && trimmedDescription.length >= 10
-    && trimmedDescription.length <= MAX_DESCRIPTION
+    && trimmedDescription.length > 0
+    && trimmedDescription.length <= descriptionLimit
+    && (issueType !== 'OTHER' || !dispute.summary || (summary.trim() && summary.trim().length <= 60))
     && !isSaving;
 
   function addFiles(fileList) {
@@ -103,44 +113,50 @@ function EditDisputeModal({ dispute, evidenceImages, onClose, onUpdated }) {
         disputeId: dispute.dispute_id,
         issueType,
         description: trimmedDescription,
+        ...(issueType === 'OTHER' && (dispute.summary || summary.trim()) ? { summary: summary.trim() } : {}),
         keptEvidenceIds,
+        ...(!dispute.parcel.parcel_id ? { trackingNumber, courierName, deliveryDate } : {}),
         evidence: newEvidence
       });
       await onUpdated();
       onClose();
     } catch (requestError) {
-      setError(requestError.message || "Unable to update this dispute.");
+      setError(requestError.message || "Unable to update this issue.");
       setIsSaving(false);
     }
   }
 
   return createPortal(
-    <div className="modal-backdrop dispute-workspace-modal-backdrop workspace-theme-surface" role="presentation">
+    <ModalBackdrop className="modal-backdrop dispute-workspace-modal-backdrop workspace-theme-surface" onClose={onClose} disabled={isSaving}>
       <form className="dispute-edit-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="edit-dispute-title" onSubmit={handleSubmit}>
         <header>
-          <div><h2 id="edit-dispute-title">Edit Dispute</h2><p>Only open disputes can be edited. The related parcel cannot be changed.</p></div>
-          <button type="button" aria-label="Close edit dispute" onClick={onClose}><X size={18} /></button>
+          <div><h2 id="edit-dispute-title">Edit Issue</h2><p>Only submitted issues can be edited.</p></div>
+          <button type="button" aria-label="Close edit issue" onClick={onClose}><X size={18} /></button>
         </header>
         <div className="dispute-edit-modal-body">
           {error && <div className="dispute-message error" role="alert"><AlertCircle size={17} /><span>{error}</span></div>}
 
-          <label className="dispute-form-field">
+          {dispute.parcel.parcel_id ? <label className="dispute-form-field">
             <span>Related Parcel</span>
             <input value={`${dispute.parcel.tracking_number} · ${dispute.parcel.courier_name}`} disabled />
-            <small>The parcel is fixed after the dispute is submitted.</small>
-          </label>
-          <label className="dispute-form-field">
-            <span>Issue Type <b>*</b></span>
-            <select value={issueType} disabled={isSaving} onChange={(event) => setIssueType(event.target.value)}>
-              {DISPUTE_ISSUE_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </label>
+            <small>The parcel is fixed after the issue is submitted.</small>
+          </label> : (dispute.issue_type !== 'OTHER' || dispute.reported_tracking_number) && <>
+            <label className="dispute-form-field"><span>Tracking number (optional)</span><input value={trackingNumber} maxLength={120} disabled={isSaving} onChange={event => setTrackingNumber(event.target.value)} /></label>
+            <label className="dispute-form-field"><span>Courier (optional)</span><input value={courierName} maxLength={120} disabled={isSaving} onChange={event => setCourierName(event.target.value)} /></label>
+            <label className="dispute-form-field"><span>Delivery date (optional)</span><input type="date" value={deliveryDate} disabled={isSaving} onChange={event => setDeliveryDate(event.target.value)} /></label>
+          </>}
+          <IssueTypeSelect value={issueType} onChange={setIssueType} disabled={isSaving} />
+          {issueType === 'OTHER' && <label className="dispute-form-field"><span>Short Summary {dispute.summary && <b>*</b>}</span>
+            <input value={summary} maxLength={60} required={Boolean(dispute.summary)} disabled={isSaving} placeholder="Briefly describe your issue" onChange={event => setSummary(event.target.value)} />
+          </label>}
           <label className="dispute-form-field">
             <span>Description <b>*</b></span>
-            <textarea value={description} maxLength={MAX_DESCRIPTION} disabled={isSaving} onChange={(event) => setDescription(event.target.value)} />
-            <small className={trimmedDescription.length > 0 && trimmedDescription.length < 10 ? "invalid" : ""}>
-              {trimmedDescription.length < 10 ? "Enter at least 10 characters." : "Update only information relevant to this parcel."}
-              <span>{description.length} / {MAX_DESCRIPTION}</span>
+            <span className="dispute-description-control">
+              <textarea value={description} maxLength={descriptionLimit} disabled={isSaving} onChange={(event) => setDescription(event.target.value)} />
+              <span className="dispute-description-counter" aria-hidden="true">{description.length} / {descriptionLimit}</span>
+            </span>
+            <small className={!trimmedDescription ? "invalid" : ""}>
+              {!trimmedDescription ? "Description is required." : "Update only information relevant to this parcel."}
             </small>
           </label>
 
@@ -173,7 +189,7 @@ function EditDisputeModal({ dispute, evidenceImages, onClose, onUpdated }) {
           <button className="dispute-primary-button" type="submit" disabled={!canSave}>{isSaving ? <Spinner label="Saving..." /> : "Save Changes"}</button>
         </footer>
       </form>
-    </div>,
+    </ModalBackdrop>,
     document.body
   );
 }
@@ -187,47 +203,71 @@ function DeleteDisputeModal({ dispute, onClose }) {
     setError("");
     try {
       await deleteResidentDispute(dispute.dispute_id);
-      navigate("/disputes");
+      navigate("/issues");
     } catch (requestError) {
-      setError(requestError.message || "Unable to delete this dispute.");
+      setError(requestError.message || "Unable to delete this issue.");
       setIsDeleting(false);
     }
   }
 
   return createPortal(
-    <div className="modal-backdrop dispute-workspace-modal-backdrop workspace-theme-surface" role="presentation">
+    <ModalBackdrop className="modal-backdrop dispute-workspace-modal-backdrop workspace-theme-surface" onClose={onClose} disabled={isDeleting}>
       <section className="dispute-delete-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="delete-dispute-title">
         <span><Trash2 size={24} /></span>
-        <h2 id="delete-dispute-title">Delete this dispute?</h2>
-        <p>{dispute.dispute_reference} will be removed from your dispute history. This action is available only while it is open.</p>
+        <h2 id="delete-dispute-title">Delete this issue?</h2>
+        <p>{dispute.dispute_reference} will be removed from your issue history. This action is available only before review begins.</p>
         {error && <div className="dispute-message error" role="alert">{error}</div>}
         <div>
           <button className="dispute-secondary-button" type="button" disabled={isDeleting} onClick={onClose}>Cancel</button>
-          <button className="dispute-danger-button" type="button" disabled={isDeleting} onClick={confirmDelete}>{isDeleting ? "Deleting..." : "Delete Dispute"}</button>
+          <button className="dispute-danger-button" type="button" disabled={isDeleting} onClick={confirmDelete}>{isDeleting ? "Deleting..." : "Delete Issue"}</button>
         </div>
       </section>
-    </div>,
+    </ModalBackdrop>,
     document.body
   );
 }
 
-function DisputeConversation({ disputeId, resolved }) {
+function DisputeConversation({ disputeId, resolved: initiallyResolved }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
+  const [resolved, setResolved] = useState(initiallyResolved);
+  const listRef = useRef(null), resolutionShown = useRef(null);
+  useEffect(() => {
+    const resolution = [...messages].reverse().find(message => message.message_type === 'RESOLUTION');
+    if (resolved && resolution && listRef.current && resolutionShown.current !== resolution.message_id) {
+      listRef.current.scrollTop = listRef.current.scrollHeight; resolutionShown.current = resolution.message_id;
+    }
+  }, [resolved, messages]);
 
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
-    getDisputeMessages(disputeId)
-      .then((data) => { if (!cancelled) setMessages(data.messages || []); })
-      .catch((requestError) => { if (!cancelled) setError(requestError.message || "Unable to load conversation."); })
-      .finally(() => { if (!cancelled) setIsLoading(false); });
-    return () => { cancelled = true; };
-  }, [disputeId]);
+    let request = 0;
+    const load = async () => {
+      const generation = ++request;
+      try {
+        const all = []; let page = 1, pages = 1, readOnly = false, hasConversationState = false;
+        do {
+          const data = await getDisputeMessages(disputeId, { page, limit: 100 });
+          if (cancelled || generation !== request) return;
+          all.push(...(data.messages || []));
+          if (typeof data.conversation?.read_only === 'boolean') { hasConversationState = true; readOnly ||= data.conversation.read_only; }
+          pages = Number(data.pagination?.total_pages) || 0; page++;
+        } while (page <= pages);
+        setMessages(all); setResolved(hasConversationState ? readOnly : initiallyResolved);
+      } catch (requestError) { if (!cancelled && generation === request) setError(requestError.message || 'Unable to load conversation.'); }
+      finally { if (!cancelled && generation === request) setIsLoading(false); }
+    };
+    void load();
+    const socket = acquireRealtimeSocket();
+    const changed = event => { if (event.dispute_id === disputeId && ['MESSAGE_CREATED', 'STATUS_CHANGED'].includes(event.action)) void load(); };
+    socket.on('dispute:changed', changed);
+    return () => { cancelled = true; socket.off('dispute:changed', changed); releaseRealtimeSocket(); };
+  }, [disputeId, initiallyResolved]);
 
   const trimmedDraft = draft.trim();
 
@@ -258,8 +298,9 @@ function DisputeConversation({ disputeId, resolved }) {
       {isLoading ? <div className="dispute-conversation-loading"><Spinner label="Loading messages..." /></div> : messages.length === 0 ? (
         <p className="resident-dispute-muted">No messages yet. Staff replies will appear here.</p>
       ) : (
-        <ol className="dispute-conversation-list">
+        <ol ref={listRef} className="dispute-conversation-list">
           {messages.map((item) => {
+            if (item.message_type === 'RESOLUTION') return <IssueResolutionMessage key={item.message_id} message={item} />;
             const own = item.sender.user_id === user?.user_id;
             return (
               <li className={own ? "own" : "staff"} key={item.message_id}>
@@ -272,10 +313,10 @@ function DisputeConversation({ disputeId, resolved }) {
       )}
       {error && <div className="dispute-message error" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
       {resolved ? (
-        <p className="dispute-conversation-readonly">This conversation was closed when the dispute was resolved.</p>
+        <p className="dispute-conversation-readonly">This conversation is read-only because the issue is closed.</p>
       ) : (
         <form className="dispute-conversation-form" onSubmit={submitMessage}>
-          <textarea value={draft} maxLength={MAX_MESSAGE} rows={3} placeholder="Write a message to the staff handling this dispute..." disabled={isSending} onChange={(event) => setDraft(event.target.value)} />
+          <textarea value={draft} maxLength={MAX_MESSAGE} rows={3} placeholder="Write a message to the staff handling this issue..." disabled={isSending} onChange={(event) => setDraft(event.target.value)} />
           <div><small>{draft.length} / {MAX_MESSAGE}</small><button type="submit" disabled={!trimmedDraft || isSending}><Send size={15} /> {isSending ? "Sending..." : "Send"}</button></div>
         </form>
       )}
@@ -288,7 +329,7 @@ export function ResidentDisputeWorkspace({ dispute, evidenceImages, onReload }) 
   const [showDelete, setShowDelete] = useState(false);
   const editable = dispute.status === "OPEN";
   const resolved = dispute.status === "RESOLVED";
-  const actionLabel = useMemo(() => editable ? "This open dispute can still be edited or deleted." : "Editing is locked after staff review begins.", [editable]);
+  const actionLabel = useMemo(() => editable ? "This submitted issue can still be edited or deleted." : "Editing is locked after staff review begins.", [editable]);
 
   return (
     <>

@@ -1,0 +1,38 @@
+import { useEffect, useRef, useState } from 'react';
+import { markDisputeMessagesRead } from '../services/api.js';
+import { getAccessToken } from '../services/tokenStorage.js';
+
+export function useIssueMessageReads({ root, disputeId, userId, token, active, messages, onActivity }) {
+  const acknowledged = useRef(new Set());
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  useEffect(() => {
+    const changed = () => setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', changed);
+    return () => document.removeEventListener('visibilitychange', changed);
+  }, []);
+  useEffect(() => { acknowledged.current.clear(); }, [disputeId, userId]);
+  useEffect(() => {
+    if (!active || !visible || !root.current) return;
+    const controller = new AbortController();
+    const pending = new Set();
+    const observer = new IntersectionObserver(entries => {
+      if (document.visibilityState !== 'visible' || controller.signal.aborted) return;
+      const ids = entries.filter(entry => entry.isIntersecting && entry.intersectionRatio >= .1 && entry.target.getClientRects().length)
+        .map(entry => entry.target.dataset.residentMessageId)
+        .filter(id => id && !acknowledged.current.has(id) && !pending.has(id));
+      for (let index = 0; index < ids.length; index += 100) {
+        const batch = ids.slice(index, index + 100);
+        batch.forEach(id => pending.add(id));
+        void markDisputeMessagesRead(disputeId, batch, { accessToken: token, signal: controller.signal }).then(result => {
+          if (controller.signal.aborted || getAccessToken() !== token) return;
+          batch.forEach(id => acknowledged.current.add(id));
+          if (result.read_count >= 0) onActivity?.();
+        }).catch(() => {
+          // Keep messages unread on failure; retry when the conversation is viewed again.
+        }).finally(() => batch.forEach(id => pending.delete(id)));
+      }
+    }, { threshold: .1 });
+    root.current.querySelectorAll('[data-resident-message-id]').forEach(node => observer.observe(node));
+    return () => { controller.abort(); observer.disconnect(); };
+  }, [root, disputeId, userId, token, active, visible, messages, onActivity]);
+}
