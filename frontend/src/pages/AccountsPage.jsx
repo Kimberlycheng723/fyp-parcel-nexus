@@ -1,34 +1,41 @@
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   ChevronDown,
+  Clock,
   Download,
-  Eye,
-  Filter,
-  Lock,
+  Home,
   Mail,
-  MoreHorizontal,
+  MoreVertical,
   Pencil,
   Plus,
   Search,
   Shield,
-  ShieldCheck,
   Users,
   X,
   XCircle
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { useSearchQuery } from '../hooks/useSearchQuery.js';
+import { useProfilePhoto } from '../hooks/useProfilePhoto.js';
 import { Spinner } from "../components/Spinner.jsx";
+import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
+import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
 
 const STATUS_OPTIONS = [
-  { label: "All", value: "" },
+  { label: "All statuses", value: "" },
   { label: "Active", value: "ACTIVE" },
-  { label: "Pending Activation", value: "PENDING_ACTIVATION" },
+  { label: "Pending activation", value: "PENDING_ACTIVATION" },
   { label: "Deactivated", value: "DEACTIVATED" }
 ];
 
@@ -43,10 +50,9 @@ function emptyCreateForm(role) {
   return {
     role,
     fullName: "",
-    first_name: "",
-    last_name: "",
     email: "",
-    phone_number: "",
+    phone_country: 'MY',
+    phone_national: '',
     full_unit_code: "",
     createAnother: false
   };
@@ -75,36 +81,6 @@ function formatDate(value) {
     month: "short",
     year: "numeric"
   }).format(new Date(value));
-}
-
-function formatRelativeTime(value) {
-  if (!value) {
-    return "";
-  }
-
-  const timestamp = new Date(value).getTime();
-
-  if (Number.isNaN(timestamp)) {
-    return "";
-  }
-
-  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-
-  if (seconds < 60) {
-    return "just now";
-  }
-
-  const units = [
-    { suffix: "y", seconds: 60 * 60 * 24 * 365 },
-    { suffix: "mo", seconds: 60 * 60 * 24 * 30 },
-    { suffix: "w", seconds: 60 * 60 * 24 * 7 },
-    { suffix: "d", seconds: 60 * 60 * 24 },
-    { suffix: "h", seconds: 60 * 60 },
-    { suffix: "m", seconds: 60 }
-  ];
-  const unit = units.find((item) => seconds >= item.seconds);
-
-  return `${Math.floor(seconds / unit.seconds)}${unit.suffix} ago`;
 }
 
 function csvEscape(value) {
@@ -221,17 +197,6 @@ function creatorName(creator) {
   return name || ROLE_LABELS[creator.role] || creator.email || "Not available";
 }
 
-function creatorDisplay(user) {
-  if (!user.created_by_user) {
-    return user.created_by ? "Not available" : "System seed";
-  }
-
-  const name = creatorName(user.created_by_user);
-  const email = user.created_by_user.email;
-
-  return email ? `${name} (${email})` : name;
-}
-
 function userInitials(user) {
   const name = accountName(user);
   return name
@@ -255,18 +220,6 @@ function statusMeta(status) {
   return { label: "Deactivated", className: "inactive" };
 }
 
-function roleDescription(role) {
-  if (role === "ADMIN") {
-    return "Can manage guards, residents, and daily account access.";
-  }
-
-  if (role === "GUARD") {
-    return "Can log parcels, process collections, and raise disputes.";
-  }
-
-  return "Can view parcels, collect via QR, and raise disputes.";
-}
-
 export function AccountsPage() {
   const { user } = useAuth();
   const requesterRole = user?.role;
@@ -276,15 +229,33 @@ export function AccountsPage() {
   const [counts, setCounts] = useState({ ADMIN: 0, GUARD: 0, RESIDENT: 0 });
   const [pagination, setPagination] = useState(null);
   const [search, setSearch] = useSearchQuery();
+  const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
+  const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10);
+  const requestVersion = useRef(0);
   const [status, setStatus] = useState("");
+  const [sorting, setSorting] = useState(null);
+  const sortKey = sorting?.role === activeRole ? sorting.key : activeRole === "RESIDENT" ? "unit" : "name";
+  const sortDirection = sorting?.role === activeRole ? sorting.direction : "asc";
   const [isLoading, setIsLoading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [createRole, setCreateRole] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
-  const [detailsUser, setDetailsUser] = useState(null);
   const [statusAction, setStatusAction] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [activationResends, setActivationResends] = useState({});
+  const activationRequests = useRef(new Set());
+  const activationTimers = useRef(new Map());
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activationTimers.current.forEach(timer => window.clearTimeout(timer));
+    };
+  }, []);
 
   const visibleRoles = requesterRole === "SUPER_ADMIN" ? ["ADMIN"] : ["GUARD", "RESIDENT"];
 
@@ -301,24 +272,31 @@ export function AccountsPage() {
       return;
     }
 
+    const version = ++requestVersion.current;
     setIsLoading(true);
     setError("");
 
     try {
       const query = new URLSearchParams({
         role,
-        limit: "50"
+        limit: String(pageSize),
+        page: String(page),
+        sort_by: sortKey,
+        sort_direction: sortDirection
       });
 
       if (status) {
         query.set("status", status);
       }
 
-      if (search.trim()) {
-        query.set("search", search.trim());
+      if (debouncedSearch) {
+        query.set("search", debouncedSearch);
       }
 
       const data = await apiRequest(`/users?${query.toString()}`);
+      if (version !== requestVersion.current) return;
+      const lastPage = Math.max(1, Number(data.pagination?.totalPages) || 1);
+      if (page > lastPage) { setPage(lastPage); return; }
       setUsers(data.users || []);
       setPagination(data.pagination || null);
       setCounts((current) => ({
@@ -326,9 +304,9 @@ export function AccountsPage() {
         [role]: data.pagination?.total ?? data.users?.length ?? 0
       }));
     } catch (requestError) {
-      setError(requestError.message);
+      if (version === requestVersion.current) setError(requestError.message);
     } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) setIsLoading(false);
     }
   }
 
@@ -357,12 +335,15 @@ export function AccountsPage() {
     }
 
     loadUsers(activeRole);
-    loadCounts();
-  }, [canAccess, activeRole, status]);
+  }, [canAccess, activeRole, status, debouncedSearch, page, pageSize, sortKey, sortDirection]);
+
+  useEffect(() => { loadCounts(); }, [canAccess, activeRole]);
+  useEffect(() => () => { requestVersion.current += 1; }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      loadUsers(activeRole);
+      setPage(1);
+      setDebouncedSearch(search.trim());
     }, 300);
 
     return () => window.clearTimeout(timer);
@@ -408,7 +389,7 @@ export function AccountsPage() {
   }, [notice, error]);
 
   function openCreateModal() {
-    setCreateRole(requesterRole === "SUPER_ADMIN" ? "ADMIN" : activeRole);
+    setCreateRole(requesterRole === "SUPER_ADMIN" ? "ADMIN" : "GUARD");
   }
 
   async function refreshAfterAction(message) {
@@ -419,28 +400,60 @@ export function AccountsPage() {
     await loadCounts();
   }
 
-  async function handleViewDetails(selectedUser) {
-    setError("");
-    setOpenMenuId(null);
-
+  async function handleResendActivation(selectedUser) {
+    const id = selectedUser.user_id;
+    if (activationRequests.current.has(id) || activationResends[id]?.phase === 'sent') return;
+    activationRequests.current.add(id);
+    setNotice('');
+    setError('');
+    setActivationResends(current => ({ ...current, [id]: { phase: 'sending' } }));
     try {
-      const data = await apiRequest(`/users/${selectedUser.user_id}`);
-      setDetailsUser(data.user);
+      const data = await apiRequest(`/users/${id}/resend-activation`, { method: 'POST' });
+      if (data.activationEmail?.sent !== true || data.activationEmail.failed || data.activationEmail.skipped) {
+        throw new Error('The activation email could not be sent. Please try again.');
+      }
+      if (!mounted.current) return;
+      setActivationResends(current => ({ ...current, [id]: { phase: 'sent' } }));
+      activationTimers.current.set(id, window.setTimeout(() => {
+        activationTimers.current.delete(id);
+        setActivationResends(current => ({ ...current, [id]: { phase: 'idle' } }));
+      }, 3000));
     } catch (requestError) {
-      setError(requestError.message);
+      if (mounted.current) setActivationResends(current => ({ ...current, [id]: { phase: 'error', error: requestError.message || 'The activation email could not be sent. Please try again.' } }));
+    } finally {
+      activationRequests.current.delete(id);
     }
   }
 
-  function handleExport() {
-    if (users.length === 0) {
-      setNotice("");
-      setError("No records available to export.");
-      return;
-    }
-
+  async function handleExport() {
+    if (isExporting) return;
+    const role = activeRole;
     setError("");
-    setNotice("CSV export downloaded.");
-    exportAccountsCsv(activeRole, users);
+    setNotice("");
+    setIsExporting(true);
+    try {
+      const query = new URLSearchParams({role, limit: "100", sort_by: sortKey, sort_direction: sortDirection});
+      if (status) query.set("status", status);
+      if (search.trim()) query.set("search", search.trim());
+      const rows = [];
+      let nextPage = 1, totalPages = 1;
+      do {
+        query.set("page", String(nextPage));
+        const data = await apiRequest(`/users?${query.toString()}`);
+        rows.push(...(data.users || []));
+        totalPages = Number(data.pagination?.totalPages) || 1;
+        nextPage += 1;
+      } while (nextPage <= totalPages);
+      if (!rows.length) {
+        setError("No records available to export.");
+        return;
+      }
+      exportAccountsCsv(role, rows);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsExporting(false);
+    }
   }
 
   if (!canAccess) {
@@ -460,8 +473,12 @@ export function AccountsPage() {
   }
 
   return (
-    <ProtectedLayout>
-      <main className="accounts-page animate-rise">
+    <ProtectedLayout pageActions={<div className="admin-issue-actions">
+      <button className="dispute-primary-button admin-issue-report-button" type="button" onClick={openCreateModal}>
+        <Plus size={16} aria-hidden="true" /> Add new account
+      </button>
+    </div>}>
+      <main className="accounts-page accounts-compact-page compact-data-page animate-rise">
         {requesterRole === "SUPER_ADMIN" && (
           <div className="accounts-tabs single-tab">
             <button className="active" type="button">
@@ -472,44 +489,44 @@ export function AccountsPage() {
 
         {requesterRole === "ADMIN" && (
           <div className="accounts-tabs">
-            <button className={activeRole === "GUARD" ? "active" : ""} type="button" onClick={() => setActiveRole("GUARD")}>
+            <button className={activeRole === "GUARD" ? "active" : ""} type="button" onClick={() => { setActiveRole("GUARD"); setSorting(null); setPage(1); setOpenMenuId(null); }}>
               <Shield size={16} /> Guards <span>{counts.GUARD}</span>
             </button>
-            <button className={activeRole === "RESIDENT" ? "active" : ""} type="button" onClick={() => setActiveRole("RESIDENT")}>
+            <button className={activeRole === "RESIDENT" ? "active" : ""} type="button" onClick={() => { setActiveRole("RESIDENT"); setSorting(null); setPage(1); setOpenMenuId(null); }}>
               <Users size={16} /> Residents <span>{counts.RESIDENT}</span>
             </button>
           </div>
         )}
 
-        <section className="accounts-toolbar">
+        <section className="accounts-toolbar" aria-label="Filter accounts">
           <label className="accounts-search">
-            <Search size={18} />
+            <Search size={16} aria-hidden="true" />
             <input
+              type="search"
+              aria-label="Search accounts"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search by name, email, or unit..."
+              placeholder={activeRole === 'RESIDENT' ? 'Search by unit, email or phone...' : 'Search by name, email or phone...'}
             />
           </label>
 
-          <label className="accounts-status-filter">
-            <Filter size={16} />
-            <span>Status:</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.label} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-            <ChevronDown size={16} />
-          </label>
-
-          <div className="accounts-toolbar-actions">
-            <button className="secondary-button" type="button" onClick={handleExport}>
-              <Download size={16} /> Export
-            </button>
-            <button className="dark-action-button" type="button" onClick={openCreateModal}>
-              <Plus size={17} /> Add new account
-            </button>
+          <div className="accounts-filter-controls">
+            <label className="accounts-status-filter">
+              <span className="sr-only">Account status</span>
+              <select aria-label="Account status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); setOpenMenuId(null); }}>
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.label} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </label>
           </div>
+
+          <button className="secondary-button accounts-export-button" type="button" onClick={handleExport}
+            disabled={isLoading || isExporting} aria-busy={isExporting} title={`Export ${ROLE_LABELS[activeRole].toLowerCase()} accounts`}>
+            {isExporting ? <Spinner label="Exporting accounts" /> : <Download size={16} aria-hidden="true" />} Export
+          </button>
+
         </section>
 
         {(notice || error) && (
@@ -525,35 +542,45 @@ export function AccountsPage() {
 
         <AccountsTable
           role={activeRole}
+          sortKey={sortKey}
+          sortDirection={sortDirection}
+          onSort={key => {
+            setSorting({ role: activeRole, key, direction: key === sortKey ? (sortDirection === "asc" ? "desc" : "asc") : key === "created_at" ? "desc" : "asc" });
+            setPage(1);
+            setOpenMenuId(null);
+          }}
           users={users}
           isLoading={isLoading}
           openMenuId={openMenuId}
           setOpenMenuId={setOpenMenuId}
-          onEdit={setEditingUser}
-          onDetails={handleViewDetails}
-          onStatus={setStatusAction}
-          onResend={async (selectedUser) => {
-            try {
-              await apiRequest(`/users/${selectedUser.user_id}/resend-activation`, { method: "POST" });
-              await refreshAfterAction("Activation email resent successfully.");
-            } catch (requestError) {
-              setError(requestError.message);
-            }
-          }}
+          onEdit={person => { setOpenMenuId(null); setEditingUser(person); }}
+          onStatus={action => { setOpenMenuId(null); setStatusAction(action); }}
+          activationResends={activationResends}
+          onResend={handleResendActivation}
         />
 
-        <p className="accounts-table-summary">
-          Showing <strong>{users.length ? `1-${users.length}` : "0"}</strong> of {pagination?.total ?? users.length}
-        </p>
+        <AccountsPagination pagination={pagination} shown={users.length} page={page} pageSize={pageSize} loading={isLoading}
+          onPage={next => { setPage(next); setOpenMenuId(null); }} onPageSize={size => { setPageSize(size); setPage(1); setOpenMenuId(null); }} />
       </main>
 
       {createRole && (
         <AccountFormModal
           mode="create"
           role={createRole}
+          allowedRoles={visibleRoles}
           onClose={() => setCreateRole(null)}
-          onSaved={async (message, createAnother) => {
-            await refreshAfterAction(message);
+          onSaved={async (message, createAnother, savedRole) => {
+            if (savedRole !== activeRole) {
+              setNotice(message);
+              setError("");
+              setOpenMenuId(null);
+              setSorting(null);
+              setPage(1);
+              setActiveRole(savedRole);
+              await loadCounts();
+            } else {
+              await refreshAfterAction(message);
+            }
             if (!createAnother) {
               setCreateRole(null);
             }
@@ -572,10 +599,6 @@ export function AccountsPage() {
             setEditingUser(null);
           }}
         />
-      )}
-
-      {detailsUser && (
-        <DetailsModal user={detailsUser} onClose={() => setDetailsUser(null)} />
       )}
 
       {statusAction && (
@@ -606,105 +629,118 @@ function AccountsToast({ type, message, onClose }) {
 
 function AccountsTable({
   role,
+  sortKey,
+  sortDirection,
+  onSort,
   users,
   isLoading,
   openMenuId,
   setOpenMenuId,
   onEdit,
-  onDetails,
   onStatus,
+  activationResends,
   onResend
 }) {
-  const columns = role === "RESIDENT"
-    ? ["UNIT", "EMAIL", "PHONE NUMBER", "STATUS", "DATE CREATED", "ACTIONS"]
-    : ["NAME", "EMAIL", "PHONE NUMBER", "STATUS", "DATE CREATED", "ACTIONS"];
+  const rowProps = { role, openMenuId, setOpenMenuId, onEdit, onStatus, onResend, activationResends };
+  return <section className="accounts-data-wrap accounts-compact-table compact-table-frame compact-table-has-footer">
+    <div className="accounts-data-scroll" tabIndex={0} role="region" aria-label="Accounts table">
+      <table className="accounts-data-table system-compact-table"><AccountTableHeader role={role} sortKey={sortKey} sortDirection={sortDirection} onSort={onSort} /><tbody>
+        {isLoading ? <tr><td colSpan={6} className="accounts-data-empty"><Spinner label="Loading accounts" /></td></tr>
+          : users.length ? <AccountRows {...rowProps} users={users} />
+            : <tr><td colSpan={6} className="accounts-data-empty">No {ROLE_LABELS[role]?.toLowerCase()} accounts found.</td></tr>}
+      </tbody></table>
+    </div>
+  </section>;
+}
 
-  return (
-    <section className={`accounts-table-card ${openMenuId ? "menu-open" : ""}`}>
-      <table className={`accounts-table ${role.toLowerCase()}-accounts-table`}>
-        <thead>
-          <tr>
-            {columns.map((column) => <th key={column}>{column}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {isLoading && (
-            <tr>
-              <td colSpan={columns.length} className="accounts-empty">
-                <Spinner label="Loading accounts" />
-              </td>
-            </tr>
-          )}
+function AccountRows({ role, users, openMenuId, setOpenMenuId, onEdit, onStatus, onResend, activationResends }) {
+  return users.map((user) => {
+    return (
+    <tr key={user.user_id} className="account-record-row">
+          <td data-label={role === 'RESIDENT' ? 'Unit' : 'Name'}>
+            <div className="account-name-cell">
+              <AccountAvatar account={user} />
+              <div><strong title={accountName(user)}>{accountName(user)}</strong></div>
+            </div>
+          </td>
+          <td className="mono-cell" data-label="Email" title={user.email}>{user.email}</td>
+          <td data-label="Phone number">{user.phone_number}</td>
+      <td data-label="Status"><StatusBadge status={user.status} /></td>
+      <td data-label="Date created">
+        <div className="date-cell">
+          <strong>{formatDate(user.created_at)}</strong>
+        </div>
+      </td>
+      <td data-label="Actions">
+        <AccountRowActions user={user} openMenuId={openMenuId} setOpenMenuId={setOpenMenuId} onEdit={onEdit} onStatus={onStatus} onResend={onResend} resendState={activationResends[user.user_id]} />
+      </td>
+    </tr>
+    );
+  });
+}
 
-          {!isLoading && users.length === 0 && (
-            <tr>
-              <td colSpan={columns.length} className="accounts-empty">
-                <strong>No {ROLE_LABELS[role]?.toLowerCase()} accounts found.</strong>
-                <span>Adjust filters or create a new account.</span>
-              </td>
-            </tr>
-          )}
+function AccountAvatar({ account }) {
+  const { token, staffPhotoVersions } = useAuth();
+  const version = Object.hasOwn(staffPhotoVersions || {}, account.user_id)
+    ? staffPhotoVersions[account.user_id] : account.profile_photo_updated_at;
+  const url = useProfilePhoto(version ? `/users/${encodeURIComponent(account.user_id)}/photo` : null, version, token);
+  const [failed, setFailed] = useState('');
+  return <span aria-hidden="true">{url && failed !== url
+    ? <img src={url} alt="" onError={() => setFailed(url)} /> : userInitials(account)}</span>;
+}
 
-          {!isLoading && users.map((user) => (
-            <tr key={user.user_id}>
-              {role === "RESIDENT" ? (
-                <>
-                  <td className="mono-strong" data-label="Unit">{user.unit?.full_unit_code || "-"}</td>
-                  <td className="mono-cell" data-label="Email">{user.email}</td>
-                  <td data-label="Phone number">{user.phone_number}</td>
-                </>
-              ) : (
-                <>
-                  <td data-label="Name">
-                    <div className="account-name-cell">
-                      <span>{userInitials(user)}</span>
-                      <div>
-                        <strong>{accountName(user)}</strong>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="mono-cell" data-label="Email">{user.email}</td>
-                  <td data-label="Phone number">{user.phone_number}</td>
-                </>
-              )}
+function AccountRowActions({ user, openMenuId, setOpenMenuId, onEdit, onStatus, onResend, resendState }) {
+  const trigger = useRef(null);
+  const menuProps = { user, onEdit, onResend, onStatus, resendState };
+  return <div className="row-actions">
+    <button className="icon-only-button" ref={trigger} type="button" onClick={() => setOpenMenuId(openMenuId === user.user_id ? null : user.user_id)} title="More actions" aria-expanded={openMenuId === user.user_id}>
+      <MoreVertical size={17} />
+    </button>
+    {openMenuId === user.user_id && <FloatingAccountMenu anchor={trigger} onClose={() => setOpenMenuId(null)} {...menuProps} />}
+  </div>;
+}
 
-              <td data-label="Status"><StatusBadge status={user.status} /></td>
-	              <td data-label="Date created">
-	                <div className="date-cell">
-	                  <strong>{formatDate(user.created_at)}</strong>
-	                  <span>{formatRelativeTime(user.created_at)}</span>
-	                </div>
-	              </td>
-              <td data-label="Actions">
-                <div className="row-actions">
-                  <button className="icon-only-button" type="button" onClick={() => onEdit(user)} title="Edit account">
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    className="icon-only-button"
-                    type="button"
-                    onClick={() => setOpenMenuId(openMenuId === user.user_id ? null : user.user_id)}
-                    title="More actions"
-                  >
-                    <MoreHorizontal size={17} />
-                  </button>
-                  {openMenuId === user.user_id && (
-                    <ActionsMenu
-                      user={user}
-                      onDetails={onDetails}
-                      onEdit={onEdit}
-                      onResend={onResend}
-                      onStatus={onStatus}
-                    />
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
+function FloatingAccountMenu({ anchor, onClose, ...props }) {
+  const menu = useRef(null);
+  const [position, setPosition] = useState(null);
+  useLayoutEffect(() => {
+    function positionMenu() {
+      const button = anchor.current?.getBoundingClientRect(), box = menu.current?.getBoundingClientRect();
+      if (!button || !box) return;
+      const next = { left: Math.max(8, Math.min(button.right - box.width, window.innerWidth - box.width - 8)), top: button.bottom + box.height + 8 <= window.innerHeight ? button.bottom + 6 : Math.max(8, button.top - box.height - 6) };
+      setPosition(current => current?.left === next.left && current?.top === next.top ? current : next);
+    }
+    positionMenu();
+    const observer = new ResizeObserver(positionMenu);
+    if (menu.current) observer.observe(menu.current);
+    return () => observer.disconnect();
+  }, [anchor]);
+  useEffect(() => {
+    const close = event => { if (!menu.current?.contains(event.target)) onClose(); };
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', onClose);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', onClose); };
+  }, [onClose]);
+  return createPortal(<div ref={menu} className="accounts-row-menu row-actions workspace-theme-surface" style={{ ...position, visibility: position ? 'visible' : 'hidden' }}><ActionsMenu {...props} /></div>, document.body);
+}
+
+function AccountTableHeader({ role, sortKey, sortDirection, onSort }) {
+  const columns = [role === 'RESIDENT' ? 'Unit' : 'Name', 'Email', 'Phone number', 'Status', 'Date created', 'Actions'];
+  return <><colgroup>{columns.map((label, index) => <col key={label} className={`accounts-data-col-${index}`} />)}</colgroup><thead><tr>{columns.map((label, index) => {
+    const key = index === 0 ? (role === 'RESIDENT' ? 'unit' : 'name') : index === 4 ? 'created_at' : null;
+    const active = key === sortKey;
+    const SortIcon = active ? (sortDirection === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+    const nextDirection = active ? (sortDirection === 'asc' ? 'descending' : 'ascending') : key === 'created_at' ? 'descending' : 'ascending';
+    return <th scope="col" key={label} className={key ? 'accounts-sortable-column' : undefined} aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}>
+      {key ? <button type="button" className="accounts-sort-header" onClick={() => onSort(key)} title={`Sort ${label.toLowerCase()} ${nextDirection}`}>
+        {label}<span className="accounts-sort-indicator" aria-hidden="true"><SortIcon size={13} /></span>
+      </button> : label}
+    </th>;
+  })}</tr></thead></>;
+}
+
+function AccountsPagination(props) {
+  return <CompactTablePagination {...props} label="Account pages" className="accounts-compact-pagination compact-table-detached-footer" />;
 }
 
 function StatusBadge({ status }) {
@@ -712,21 +748,22 @@ function StatusBadge({ status }) {
   return <span className={`account-status-badge ${meta.className}`}>{meta.label}</span>;
 }
 
-function ActionsMenu({ user, onDetails, onEdit, onResend, onStatus }) {
+function ActionsMenu({ user, onEdit, onResend, onStatus, resendState }) {
+  const sending = resendState?.phase === 'sending', sent = resendState?.phase === 'sent';
   return (
     <div className="account-actions-menu">
-      <button type="button" onClick={() => onDetails(user)}>
-        <Eye size={17} /> View details
-      </button>
       <button type="button" onClick={() => onEdit(user)}>
         <Pencil size={17} /> Edit account
       </button>
       {user.status === "PENDING_ACTIVATION" && (
-        <button type="button" className="blue-menu-item" onClick={() => onResend(user)}>
-          <Mail size={17} /> Resend activation email
-        </button>
+        <div className="account-activation-action" aria-live="polite">
+          <button type="button" className={sent ? 'activation-sent-menu-item' : 'blue-menu-item'}
+            disabled={sending || sent} aria-busy={sending} onClick={() => onResend(user)}>
+            {sending ? <Spinner label="Sending..." /> : sent ? <><Check size={17} aria-hidden="true" />Activation email sent</> : <><Mail size={17} aria-hidden="true" />Resend activation email</>}
+          </button>
+          {resendState?.error && <p className="account-activation-error" role="alert">{resendState.error}</p>}
+        </div>
       )}
-      <hr />
       <button type="button" className={user.status === "DEACTIVATED" ? "blue-menu-item" : "red-menu-item"} onClick={() => onStatus({ user })}>
         {user.status === "DEACTIVATED" ? <Check size={17} /> : <XCircle size={17} />}
         {user.status === "DEACTIVATED" ? "Reactivate account" : "Deactivate account"}
@@ -735,53 +772,63 @@ function ActionsMenu({ user, onDetails, onEdit, onResend, onStatus }) {
   );
 }
 
-function AccountFormModal({ mode, role, user, onClose, onSaved }) {
+function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole], user, onClose, onSaved }) {
+  const phoneId = useId();
+  const roleTabsId = useId();
   const [form, setForm] = useState(() => {
     if (!user) {
-      return emptyCreateForm(role);
+      return emptyCreateForm(initialRole);
     }
 
+    const phone = splitProfilePhone(user.phone_number);
     return {
-      role,
+      role: initialRole,
       fullName: accountName(user),
-      first_name: user.first_name || "",
-      last_name: user.last_name || "",
       email: user.email || "",
-      phone_number: user.phone_number || "",
+      phone_country: phone.country,
+      phone_national: phone.national,
       full_unit_code: user.unit?.full_unit_code || "",
       createAnother: false
     };
   });
   const [error, setError] = useState("");
+  const [phoneError, setPhoneError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  const role = form.role;
   const isCreate = mode === "create";
-  const title = isCreate ? `Add New ${ROLE_LABELS[role]} Account` : `Edit ${ROLE_LABELS[role]} Account`;
+  const canChooseRole = isCreate && allowedRoles.length > 1;
+  const roleOptions = ['GUARD', 'RESIDENT'].filter(option => allowedRoles.includes(option));
+  const title = canChooseRole ? 'Add New Account' : isCreate ? `Add New ${ROLE_LABELS[role]} Account` : `Edit ${ROLE_LABELS[role]} Account`;
   const subtitle = isCreate
-    ? `Create a new ${ROLE_LABELS[role]} account. They'll receive an activation email.`
-    : "Update account details.";
+    ? canChooseRole ? null
+      : `Create a new ${ROLE_LABELS[role]} account. They'll receive an activation email.`
+    : null;
 
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
+  function selectRole(nextRole) {
+    updateField('role', nextRole);
+    setError('');
+  }
+
   function buildPayload() {
+    const phone = profilePhoneNumber(form.phone_country, form.phone_national);
     if (role === "RESIDENT") {
       return {
         role,
         full_unit_code: form.full_unit_code.trim(),
         email: form.email.trim(),
-        phone_number: form.phone_number.trim()
+        phone_number: phone
       };
     }
 
-    const nameParts = isCreate ? splitFullName(form.fullName) : {
-      first_name: form.first_name.trim(),
-      last_name: form.last_name.trim()
-    };
+    const nameParts = splitFullName(form.fullName);
 
     if (!nameParts?.first_name || !nameParts?.last_name) {
-      return { error: "Please enter both first name and last name." };
+      return { error: "Please enter the full name." };
     }
 
     return {
@@ -789,13 +836,14 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
       first_name: nameParts.first_name,
       last_name: nameParts.last_name,
       email: form.email.trim(),
-      phone_number: form.phone_number.trim()
+      phone_number: phone
     };
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+    setPhoneError('');
 
     const payload = buildPayload();
 
@@ -804,8 +852,14 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
       return;
     }
 
-    if (!payload.email || !payload.phone_number) {
-      setError("Email and phone are required.");
+    if (!payload.phone_number) {
+      setPhoneError(payload.phone_number === '' ? 'Phone number is required.' : 'Enter a valid phone number for the selected country.');
+      document.getElementById(phoneId)?.focus();
+      return;
+    }
+
+    if (!payload.email) {
+      setError("Email is required.");
       return;
     }
 
@@ -826,7 +880,7 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
           : "Account created and activation email sent."
         : "Account updated successfully.";
 
-      await onSaved(message, form.createAnother);
+      await onSaved(message, form.createAnother, role);
 
       if (isCreate && form.createAnother) {
         setForm(emptyCreateForm(role));
@@ -839,8 +893,26 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
   }
 
   return (
-    <ModalShell title={title} subtitle={subtitle} onClose={onClose}>
-      <form onSubmit={handleSubmit}>
+    <ModalShell title={title} subtitle={subtitle} onClose={onClose} className="account-form-modal" headerContent={
+        canChooseRole && <div className="account-role-picker" role="tablist" aria-label="Account type" onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || isSaving) return;
+          event.preventDefault();
+          const index = roleOptions.indexOf(role);
+          const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? roleOptions.length - 1
+            : (index + (event.key === 'ArrowRight' ? 1 : -1) + roleOptions.length) % roleOptions.length;
+          const nextRole = roleOptions[nextIndex];
+          selectRole(nextRole);
+          document.getElementById(`${roleTabsId}-${nextRole}`)?.focus();
+        }}>
+          {roleOptions.map(option => <button key={option} id={`${roleTabsId}-${option}`} type="button" role="tab"
+            aria-selected={role === option} aria-controls={`${roleTabsId}-fields`} tabIndex={role === option ? 0 : -1}
+            disabled={isSaving} onClick={() => selectRole(option)}>
+            {option === "GUARD" ? <Shield size={16} aria-hidden="true" /> : <Home size={16} aria-hidden="true" />}{ROLE_LABELS[option]} Account
+          </button>)}
+        </div>
+    }>
+      <form onSubmit={handleSubmit} role={canChooseRole ? 'tabpanel' : undefined}
+        id={canChooseRole ? `${roleTabsId}-fields` : undefined} aria-labelledby={canChooseRole ? `${roleTabsId}-${role}` : undefined}>
         <div className="account-modal-grid">
           {role === "RESIDENT" ? (
             <ModalField
@@ -850,30 +922,26 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
               placeholder="e.g. GC1-01-08"
               onChange={(value) => updateField("full_unit_code", value)}
             />
-          ) : isCreate ? (
+          ) : (
             <ModalField
-              label="Full name"
+              label="Full Name"
               required
               value={form.fullName}
               placeholder="e.g. Ahmad Bin Ismail"
               onChange={(value) => updateField("fullName", value)}
             />
-          ) : (
-            <>
-              <ModalField label="First name" required value={form.first_name} onChange={(value) => updateField("first_name", value)} />
-              <ModalField label="Last name" required value={form.last_name} onChange={(value) => updateField("last_name", value)} />
-            </>
           )}
 
+          <div className="account-phone-field">
+            <label htmlFor={phoneId}>Phone Number <em>*</em></label>
+            <ProfilePhoneField inputId={phoneId} showLabel={false} country={form.phone_country} number={form.phone_national}
+              readOnly={isSaving} error={phoneError} onChange={(country, national) => {
+                setForm(current => ({ ...current, phone_country: country, phone_national: national }));
+                setPhoneError('');
+              }} />
+          </div>
           <ModalField
-            label="Phone"
-            required
-            value={form.phone_number}
-            placeholder="+60 12-345 6789"
-            onChange={(value) => updateField("phone_number", value)}
-          />
-          <ModalField
-            label="Email"
+            label="Email Address"
             required
             wide
             type="email"
@@ -883,14 +951,19 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
           />
         </div>
 
-        <RoleDisplay role={role} />
+        {!isCreate && <p className="account-created-by">
+          <Clock size={16} aria-hidden="true" />
+          <span>This account was created by {user.created_by_user ? creatorName(user.created_by_user) : user.created_by ? 'Unknown user' : 'System'}
+            {user.created_at && <> on {formatDate(user.created_at)}</>}.
+          </span>
+        </p>}
 
         {isCreate && (
-          <div className="activation-info-box">
-            <Mail size={17} />
+          <div className="activation-info-box account-activation-notice">
+            <span className="account-activation-symbol" aria-hidden="true"><Mail size={19} /></span>
             <div>
               <strong>Activation email will be sent automatically</strong>
-              <p>Recipient sets their own password using a single-use link valid for 30 days.</p>
+              <p>The recipient will receive a single-use link to set their password, valid for 30 days.</p>
             </div>
           </div>
         )}
@@ -920,52 +993,12 @@ function AccountFormModal({ mode, role, user, onClose, onSaved }) {
   );
 }
 
-function RoleDisplay({ role }) {
-  return (
-    <div className="role-display-box">
-      <span><ShieldCheck size={18} /></span>
-      <div>
-        <strong>{ROLE_LABELS[role]}</strong>
-        <p>{roleDescription(role)}</p>
-      </div>
-      <Lock size={15} />
-    </div>
-  );
-}
-
 function ModalField({ label, value, onChange, placeholder, type = "text", required, wide }) {
   return (
     <label className={`account-modal-field ${wide ? "wide" : ""}`}>
       <span>{label}{required && <em>*</em>}</span>
       <input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
-  );
-}
-
-function DetailsModal({ user, onClose }) {
-  return (
-    <ModalShell title="Account Details" subtitle="Safe account information only." onClose={onClose}>
-      <div className="details-grid">
-        <Detail label="Name" value={user.role === "RESIDENT" ? "Resident account" : accountName(user)} />
-        <Detail label="Email" value={user.email} />
-        <Detail label="Phone" value={user.phone_number} />
-        <Detail label="Role" value={ROLE_LABELS[user.role]} />
-        <Detail label="Status" value={statusMeta(user.status).label} />
-	        {user.role === "RESIDENT" && <Detail label="Unit" value={user.unit?.full_unit_code || "-"} />}
-	        <Detail label="Created By" value={creatorDisplay(user)} />
-	        <Detail label="Created" value={formatDate(user.created_at)} />
-        <Detail label="Updated" value={formatDate(user.updated_at)} />
-      </div>
-    </ModalShell>
-  );
-}
-
-function Detail({ label, value }) {
-  return (
-    <div className="detail-item">
-      <span>{label}</span>
-      <strong>{value || "-"}</strong>
-    </div>
   );
 }
 
@@ -1017,21 +1050,45 @@ function StatusConfirmModal({ action, user, onClose, onSaved }) {
   );
 }
 
-function ModalShell({ title, subtitle, onClose, children, compact }) {
+function ModalShell({ title, subtitle, onClose, children, compact, headerContent, className = '' }) {
+  const dialog = useRef(null);
+
+  useEffect(() => {
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
   return (
-    <div className="modal-backdrop accounts-modal-backdrop" role="presentation">
-      <section className={`account-modal animate-modal ${compact ? "compact-modal" : ""}`} role="dialog" aria-modal="true">
-        <div className="account-modal-heading">
-          <div>
-            <h2>{title}</h2>
-            <p>{subtitle}</p>
+    <ModalBackdrop className="modal-backdrop accounts-modal-backdrop" onClose={onClose}>
+      <section ref={dialog} className={`account-modal animate-modal ${compact ? "compact-modal" : ""} ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={event => {
+        if (event.key !== 'Tab') return;
+        const items = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
+          .filter(item => item.tabIndex >= 0 && item.getClientRects().length && !item.closest('[hidden]'));
+        const first = items[0], last = items.at(-1);
+        if (!first) event.preventDefault();
+        else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }}>
+        <div className={`account-modal-header${headerContent ? ' has-controls' : ''}`}>
+          <div className="account-modal-heading">
+            <div>
+              <h2>{title}</h2>
+              {subtitle && <p>{subtitle}</p>}
+            </div>
+            <button className="icon-only-button" type="button" onClick={onClose} title="Close">
+              <X size={18} />
+            </button>
           </div>
-          <button className="icon-only-button" type="button" onClick={onClose} title="Close">
-            <X size={18} />
-          </button>
+          {headerContent}
         </div>
         {children}
       </section>
-    </div>
+    </ModalBackdrop>
   );
 }

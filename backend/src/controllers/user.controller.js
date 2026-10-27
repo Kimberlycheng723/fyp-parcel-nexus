@@ -2,6 +2,7 @@ import {
   createManagedUser,
   getAllowedManagedRoles,
   getManagedUserById,
+  getManagedUserPhoto,
   listManagedUsers,
   resendManagedActivationEmail,
   updateManagedUser,
@@ -19,9 +20,10 @@ function validationResponse(error) {
     NAME_REQUIRED: [400, "First name and last name are required for this role."],
     UNIT_REQUIRED: [400, "Unit code is required for resident accounts."],
     EMAIL_ALREADY_EXISTS: [409, "Email is already used by another account."],
-    UNIT_ALREADY_HAS_RESIDENT: [409, "This unit already has a resident account."],
+    UNIT_ALREADY_HAS_RESIDENT: [409, "This unit already has an active or pending resident account. Deactivate it before creating or activating another account."],
     UNIQUE_CONSTRAINT_FAILED: [409, "A unique account rule was violated. Please check email and unit information."],
     INVALID_STATUS: [400, "Status must be ACTIVE or DEACTIVATED."],
+    INVALID_SORT: [400, "Sort by name or date created for staff, or unit or date created for residents, in ascending or descending order."],
     CANNOT_UPDATE_SELF_STATUS: [400, "You cannot deactivate or reactivate your own account."],
     CANNOT_ACTIVATE_WITHOUT_PASSWORD: [
       400,
@@ -29,7 +31,8 @@ function validationResponse(error) {
     ],
     USER_NOT_PENDING_ACTIVATION: [400, "Activation email can only be resent for pending activation accounts."],
     FORBIDDEN: [403, "You do not have permission to access this user account."],
-    USER_NOT_FOUND: [404, "User account was not found."]
+    USER_NOT_FOUND: [404, "User account was not found."],
+    PROFILE_PHOTO_NOT_FOUND: [404, "No profile photo."]
   };
 
   const [status, message] = responses[error] || [500, "Unable to complete user management request."];
@@ -120,6 +123,18 @@ export async function getUser(req, res) {
   }
 
   return res.json(result);
+}
+
+export async function getUserPhoto(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  if (!ensureUserManager(req, res) || !ensureValidUserId(req, res)) return;
+  const result = await getManagedUserPhoto({ requester: req.user, userId: req.params.userId });
+  if (result.error) {
+    const response = validationResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.type(result.photo.type).send(result.photo.buffer);
 }
 
 export async function updateUser(req, res) {

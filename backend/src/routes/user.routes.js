@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createUser,
   getUser,
+  getUserPhoto,
   listUsers,
   resendActivationEmail,
   updateUser,
@@ -17,6 +18,7 @@ router.use(requireAuth);
 
 router.post("/", asyncHandler(createUser));
 router.get("/", asyncHandler(listUsers));
+router.get('/:userId/photo', asyncHandler(getUserPhoto));
 router.get("/:userId", asyncHandler(getUser));
 router.put("/:userId", asyncHandler(updateUser));
 router.patch("/:userId/status", asyncHandler(updateUserStatus));

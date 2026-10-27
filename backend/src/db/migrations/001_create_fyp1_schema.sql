@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_one_resident_per_unit_idx
   ON users(unit_id)
-  WHERE role = 'RESIDENT' AND unit_id IS NOT NULL;
+  WHERE role = 'RESIDENT' AND unit_id IS NOT NULL AND status IN ('PENDING_ACTIVATION', 'ACTIVE');
 
 CREATE INDEX IF NOT EXISTS users_role_idx ON users(role);
 CREATE INDEX IF NOT EXISTS users_status_idx ON users(status);

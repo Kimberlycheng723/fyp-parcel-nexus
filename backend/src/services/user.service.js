@@ -1,6 +1,6 @@
 import { pool } from "../db/pool.js";
 import { createActivationTokenForUser } from "./activation.service.js";
-import { buildActivationLink, sendActivationEmail } from "./email.service.js";
+import { buildActivationLink, sendActivationEmail, sendAccountStatusEmail } from "./email.service.js";
 import { findOrCreateUnitByCode, getUnitCodeFromInput } from "./unit.service.js";
 import {
   isValidEmail,
@@ -11,6 +11,7 @@ import {
   normalizeRequiredString
 } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog, recordAuditLogSafely } from "./audit.service.js";
+import { revokeAllSessions } from "./authSession.service.js";
 
 const USER_DETAIL_COLUMNS = `
   u.user_id,
@@ -24,6 +25,7 @@ const USER_DETAIL_COLUMNS = `
   u.status,
   u.created_at,
   u.updated_at,
+  u.profile_photo_updated_at,
   units.block,
   units.floor,
   units.unit_number,
@@ -34,6 +36,15 @@ const USER_DETAIL_COLUMNS = `
   creator.email AS creator_email,
   creator.role AS creator_role
 `;
+
+// Compare each numeric run by its significant length, then digits (2 before 10).
+const UNIT_NATURAL_SORT = `CASE WHEN units.full_unit_code IS NOT NULL THEN ARRAY(
+  SELECT CASE WHEN part[1] ~ '^[0-9]+$'
+    THEN LPAD(LENGTH(LTRIM(part[1], '0'))::text, 10, '0') || LTRIM(part[1], '0')
+    ELSE LOWER(part[1]) END
+  FROM REGEXP_MATCHES(units.full_unit_code, '[0-9]+|[^0-9]+', 'g') WITH ORDINALITY AS parts(part, position)
+  ORDER BY position
+) END`;
 
 function allowedRolesForRequester(requesterRole) {
   if (requesterRole === "SUPER_ADMIN") {
@@ -81,7 +92,8 @@ function toSafeUser(row) {
       : null,
     status: row.status,
     created_at: row.created_at,
-    updated_at: row.updated_at
+    updated_at: row.updated_at,
+    profile_photo_updated_at: row.profile_photo_updated_at
   };
 }
 
@@ -286,6 +298,7 @@ export async function createManagedUser({ requester, input }) {
     await client.query("ROLLBACK");
 
     if (error.code === "23505") {
+      if (error.constraint === "users_one_resident_per_unit_idx") return { error: "UNIT_ALREADY_HAS_RESIDENT" };
       return { error: "UNIQUE_CONSTRAINT_FAILED" };
     }
 
@@ -348,6 +361,17 @@ export async function listManagedUsers({ requester, filters = {} }) {
     return { error: "INVALID_STATUS" };
   }
 
+  const sortBy = normalizeRequiredString(filters.sort_by) || (requestedRole === "RESIDENT" ? "unit" : "name");
+  const sortDirection = (normalizeRequiredString(filters.sort_direction) || "asc").toUpperCase();
+  const sortableColumns = {
+    name: "NULLIF(LOWER(TRIM(CONCAT_WS(' ', u.first_name, u.last_name))), '')",
+    created_at: "u.created_at",
+    ...(requestedRole === "RESIDENT" ? { unit: UNIT_NATURAL_SORT } : {})
+  };
+  if (!Object.hasOwn(sortableColumns, sortBy) || (requestedRole === "RESIDENT" && sortBy === "name") || !["ASC", "DESC"].includes(sortDirection)) {
+    return { error: "INVALID_SORT" };
+  }
+
   const whereClauses = ["u.role = ANY($1::text[])"];
   const params = [requestedRole ? [requestedRole] : allowedRoles];
 
@@ -381,7 +405,7 @@ export async function listManagedUsers({ requester, filters = {} }) {
       LEFT JOIN units ON units.unit_id = u.unit_id
       LEFT JOIN users creator ON creator.user_id = u.created_by
       WHERE ${whereClauses.join(" AND ")}
-      ORDER BY u.created_at DESC
+      ORDER BY ${sortableColumns[sortBy]} ${sortDirection} NULLS LAST, u.user_id ASC
       LIMIT $${limitIndex}
       OFFSET $${offsetIndex}
     `,
@@ -415,6 +439,16 @@ export async function getManagedUserById({ requester, userId }) {
   return {
     user: toSafeUser(user)
   };
+}
+
+export async function getManagedUserPhoto({ requester, userId }) {
+  if (!allowedRolesForRequester(requester.role).length) return { error: 'FORBIDDEN' };
+  const { rows } = await pool.query('SELECT role, profile_photo, profile_photo_type FROM users WHERE user_id = $1', [userId]);
+  const account = rows[0];
+  if (!account) return { error: 'USER_NOT_FOUND' };
+  if (!canManageRole(requester.role, account.role)) return { error: 'FORBIDDEN' };
+  if (!account.profile_photo) return { error: 'PROFILE_PHOTO_NOT_FOUND' };
+  return { photo: { buffer: account.profile_photo, type: account.profile_photo_type } };
 }
 
 export async function updateManagedUser({ requester, userId, updates }) {
@@ -466,7 +500,7 @@ export async function updateManagedUser({ requester, userId, updates }) {
       const unit = await findOrCreateUnitByCode(fullUnitCode, client);
       unitId = unit.unit_id;
 
-      if (await unitHasResidentAccount(unitId, userId, client)) {
+      if (currentUser.status !== "DEACTIVATED" && await unitHasResidentAccount(unitId, userId, client)) {
         await client.query("ROLLBACK");
         return { error: "UNIT_ALREADY_HAS_RESIDENT" };
       }
@@ -523,6 +557,7 @@ export async function updateManagedUser({ requester, userId, updates }) {
     await client.query("ROLLBACK");
 
     if (error.code === "23505") {
+      if (error.constraint === "users_one_resident_per_unit_idx") return { error: "UNIT_ALREADY_HAS_RESIDENT" };
       return { error: "UNIQUE_CONSTRAINT_FAILED" };
     }
 
@@ -569,14 +604,28 @@ export async function updateManagedUserStatus({ requester, userId, status }) {
     }
   }
 
-  await pool.query(
-    `
-      UPDATE users
-      SET status = $1
-      WHERE user_id = $2
-    `,
-    [normalizedStatus, userId]
-  );
+  let statusChange;
+  try {
+    statusChange = await pool.query(
+      `
+        UPDATE users
+        SET status = $1
+        WHERE user_id = $2 AND status IS DISTINCT FROM $1
+        RETURNING user_id, email
+      `,
+      [normalizedStatus, userId]
+    );
+  } catch (error) {
+    if (error.code === '23505' && error.constraint === 'users_one_resident_per_unit_idx') return { error: 'UNIT_ALREADY_HAS_RESIDENT' };
+    throw error;
+  }
+  if (statusChange.rowCount === 0) {
+    return {
+      user: toSafeUser(await getUserRowById(userId)),
+      statusEmail: { sent: false, skipped: true, reason: "STATUS_UNCHANGED" }
+    };
+  }
+  if (normalizedStatus === 'DEACTIVATED') await revokeAllSessions(userId);
 
   const updatedUser = await getUserRowById(userId);
   await recordAuditLogSafely({
@@ -592,8 +641,20 @@ export async function updateManagedUserStatus({ requester, userId, status }) {
     }
   });
 
+  // Account-access notices also reach deactivated users, independently of notification preferences.
+  let statusEmail;
+  try {
+    const result = await sendAccountStatusEmail({ to: statusChange.rows[0].email, status: normalizedStatus });
+    statusEmail = { sent: result.sent, skipped: result.skipped || false, failed: result.failed || false };
+    if (result.reason) statusEmail.reason = result.reason;
+  } catch {
+    statusEmail = { sent: false, skipped: false, failed: true };
+  }
+  if (!statusEmail.sent) console.warn("Account status email was not sent.", { userId, reason: statusEmail.reason || "DELIVERY_FAILED" });
+
   return {
-    user: toSafeUser(updatedUser)
+    user: toSafeUser(updatedUser),
+    statusEmail
   };
 }
 

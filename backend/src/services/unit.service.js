@@ -94,6 +94,7 @@ export async function searchUnits({ search }) {
       LEFT JOIN users resident
         ON resident.unit_id = units.unit_id
         AND resident.role = 'RESIDENT'
+        AND resident.status IN ('PENDING_ACTIVATION', 'ACTIVE')
       WHERE LOWER(units.full_unit_code) LIKE LOWER($1)
         OR LOWER(units.block) LIKE LOWER($1)
         OR LOWER(units.floor) LIKE LOWER($1)
