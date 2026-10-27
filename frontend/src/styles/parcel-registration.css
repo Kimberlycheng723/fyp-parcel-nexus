@@ -21,27 +21,27 @@
   box-shadow: 0 16px 40px rgba(8, 16, 28, 0.14);
   color: var(--workspace-dark-ink, #1f2730);
   padding: 10px 12px 10px 14px;
-  font-size: 13px;
-  font-weight: 750;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-bold);
   animation: toast-in 180ms ease both;
 }
 
 .parcel-toast.success {
   border-color: #cdebd8;
   background: var(--workspace-dark-soft, #f7fdf9);
-  color: #176b35;
+  color: var(--registration-success, #176b35);
 }
 
 .parcel-toast.error {
   border-color: #f0cbc7;
   background: var(--workspace-dark-soft, #fff8f7);
-  color: #9f1f18;
+  color: var(--registration-error, #9f1f18);
 }
 
 .parcel-toast.info {
   border-color: var(--workspace-dark-border, #c9d9ea);
   background: var(--workspace-dark-soft, #f7fbff);
-  color: #0b4f84;
+  color: var(--registration-link, #0b4f84);
 }
 
 .parcel-toast button {
@@ -93,8 +93,7 @@
 .parcel-session-header h1 {
   margin: 0;
   color: var(--workspace-dark-ink, #131a22);
-  font-size: 21px;
-  line-height: 1.2;
+  font: var(--type-page);
 }
 
 .parcel-session-header p {
@@ -103,7 +102,7 @@
   gap: 5px;
   margin: 4px 0 0;
   color: var(--workspace-dark-muted, #65717f);
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .parcel-step-bar {
@@ -131,8 +130,8 @@
   background: var(--workspace-dark-soft, #f4f6f8);
   color: var(--workspace-dark-muted, #58626d);
   padding: 6px 13px 6px 7px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-bold);
 }
 
 .parcel-step-pill strong {
@@ -143,7 +142,7 @@
   border-radius: 999px;
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-muted, #68727e);
-  font-size: 12px;
+  font-size: var(--font-size-label);
   box-shadow: inset 0 0 0 1px #d0d6dc;
 }
 
@@ -187,14 +186,13 @@
 .parcel-stage-heading h2 {
   margin: 0;
   color: var(--workspace-dark-ink, #111820);
-  font-size: 24px;
-  line-height: 1.1;
+  font: var(--type-section);
 }
 
 .parcel-stage-heading p {
   margin: 13px 0 0;
   color: var(--workspace-dark-ink, #535d68);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
 }
 
@@ -234,8 +232,8 @@
   display: inline-flex;
   gap: 7px;
   color: var(--workspace-dark-ink, #111820);
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-bold);
   margin-bottom: 7px;
 }
 
@@ -249,7 +247,7 @@
   align-items: center;
   gap: 6px;
   color: var(--workspace-dark-muted, #6a7480);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   margin-top: 5px;
 }
 
@@ -264,7 +262,7 @@
   border-radius: 9px;
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-ink, #17202b);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   outline: 0;
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
@@ -273,23 +271,23 @@
   padding: 0 12px;
 }
 
-.parcel-room-select-field > label { display: block; margin-bottom: 7px; font-size: 12.5px; font-weight: 700; color: var(--workspace-dark-ink, #111820); }
+.parcel-room-select-field > label { display: block; margin-bottom: 7px; font-size: var(--font-size-label); font-weight: var(--weight-bold); color: var(--workspace-dark-ink, #111820); }
 .parcel-room-select-row { display: flex; gap: 8px; align-items: center; }
 .parcel-room-select-row select { min-width: 0; flex: 1; }
 .parcel-room-refresh { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border: 1px solid var(--workspace-dark-border, #c6ccd4); border-radius: 8px; background: var(--workspace-dark-surface, #fff); color: var(--workspace-dark-ink, #17202b); }
 .parcel-room-refresh:hover:not(:disabled) { background: var(--workspace-dark-soft, #f4f6f8); }
 .parcel-room-select-field select:disabled { background: var(--workspace-dark-soft, #f4f6f8); }
-.parcel-room-selection-error { color: #b42318; font-size: 12px; line-height: 1.5; margin: 6px 0 0; }
+.parcel-room-selection-error { color: #b42318; font-size: var(--font-size-label); line-height: 1.5; margin: 6px 0 0; }
 .parcel-room-select-field select[aria-invalid="true"], .session-room-field select[aria-invalid="true"] { border-color: #b42318; }
 .session-room-field { display: block; margin-top: 6px; }
-.session-room-field select { display: block; width: 100%; min-width: 0; height: 36px; padding: 0 6px; border: 1px solid var(--workspace-dark-border, #c6ccd4); border-radius: 6px; background: var(--workspace-dark-surface, #fff); color: var(--workspace-dark-ink, #17202b); font: inherit; font-size: 12px; }
+.session-room-field select { display: block; width: 100%; min-width: 0; height: 36px; padding: 0 6px; border: 1px solid var(--workspace-dark-border, #c6ccd4); border-radius: 6px; background: var(--workspace-dark-surface, #fff); color: var(--workspace-dark-ink, #17202b); font: inherit; font-size: var(--font-size-label); }
 .session-room-field select:focus-visible, .parcel-room-refresh:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
 .parcel-text-input::placeholder,
 .parcel-phone-row input::placeholder,
 .parcel-input-icon input::placeholder {
   color: var(--workspace-dark-muted, #8c949e);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .parcel-phone-row {
@@ -305,7 +303,7 @@
   border: 0;
   background: transparent;
   color: var(--workspace-dark-ink, #17202b);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   outline: 0;
 }
 
@@ -325,17 +323,17 @@
   background: var(--workspace-dark-soft, #fbfcfd);
   color: var(--workspace-dark-ink, #17202b);
   padding: 0 11px;
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-bold);
 }
 
 .phone-code-button span {
-  font-size: 15px;
+  font-size: var(--font-size-body);
   line-height: 1;
 }
 
 .phone-code-button strong {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .phone-code-button svg {
@@ -380,17 +378,17 @@
 }
 
 .phone-code-menu button span {
-  font-size: 17px;
+  font-size: var(--font-size-lead);
 }
 
 .phone-code-menu button strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .phone-code-menu button small {
   overflow: hidden;
   color: var(--workspace-dark-muted, #68727e);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -414,7 +412,7 @@
 
 .courier-select-button small {
   color: var(--workspace-dark-muted, #9aa4af);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .courier-select-button svg {
@@ -440,8 +438,8 @@
   border-radius: 8px;
   background: #f04d32;
   color: #fff;
-  font-size: 10px;
-  font-weight: 900;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
 }
 
 .courier-dropdown-panel {
@@ -475,7 +473,7 @@
   color: var(--workspace-dark-ink, #17202b);
   padding: 10px 22px;
   text-align: left;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .courier-dropdown-panel .courier-option-button span {
@@ -500,24 +498,12 @@
   color: var(--workspace-dark-muted, #5f6b78);
 }
 
-.courier-add-option {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-  border-top: 1px solid var(--workspace-dark-border, #e5e8ec) !important;
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 0;
-  background: var(--workspace-dark-soft, #f1f1f1) !important;
-  color: var(--workspace-dark-ink, #17202b);
-  padding: 11px 22px;
-  font-weight: 800;
-}
-
 .courier-empty-option {
   color: var(--workspace-dark-muted, #6a7480);
 }
+
+.courier-add-option.issue-parcel-more { display: flex; align-items: flex-start; gap: 6px; }
+.courier-add-option > svg { flex: 0 0 14px; margin-top: 2px; }
 
 .courier-info-actions {
   display: flex;
@@ -531,8 +517,8 @@
   border: 0;
   background: transparent;
   color: var(--workspace-dark-ink, #4d5661);
-  font-weight: 700;
-  font-size: 13.5px;
+  font-weight: var(--weight-bold);
+  font-size: var(--font-size-secondary);
 }
 
 .parcel-primary-button,
@@ -545,8 +531,8 @@
   gap: 8px;
   border-radius: 9px;
   padding: 0 20px;
-  font-size: 13.5px;
-  font-weight: 800;
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-bold);
   transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
@@ -560,7 +546,7 @@
 .parcel-primary-button.compact {
   min-height: 36px;
   padding: 0 16px;
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .parcel-secondary-button {
@@ -583,12 +569,13 @@
 }
 
 .parcel-form-error {
-  border: 1px solid #f0cbc7;
-  border-radius: 9px;
-  background: var(--workspace-dark-soft, #fff8f7);
-  color: #9f1f18;
-  padding: 9px 11px;
-  font-size: 12.5px;
+  margin: 8px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--registration-error, #d9233e);
+  padding: 0;
+  font-size: var(--font-size-control);
+  line-height: 1.5;
 }
 
 .parcel-details-stage {
@@ -626,8 +613,8 @@
 .summary-contact span {
   display: block;
   color: var(--workspace-dark-muted, #7d858e);
-  font-size: 10px;
-  font-weight: 900;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -636,7 +623,7 @@
 .summary-contact strong {
   display: block;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .summary-actions {
@@ -654,8 +641,8 @@
   background: var(--workspace-dark-soft, #eaf1f7);
   color: var(--navy);
   padding: 6px 12px;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-bold);
 }
 
 .summary-actions > span strong {
@@ -666,7 +653,7 @@
   border-radius: 999px;
   background: var(--navy);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .summary-actions button {
@@ -679,8 +666,8 @@
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-ink, #17202b);
   padding: 0 12px;
-  font-size: 12.5px;
-  font-weight: 750;
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-bold);
 }
 
 .parcel-details-grid {
@@ -709,7 +696,7 @@
 .session-panel h2 {
   margin: 0;
   color: var(--workspace-dark-ink, #17202b);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 
 .parcel-input-icon {
@@ -731,7 +718,7 @@
   background: transparent;
   color: var(--workspace-dark-ink, #17202b);
   outline: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .unit-results-panel {
@@ -769,12 +756,12 @@
 }
 
 .unit-results-panel strong {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .unit-search-status {
   color: var(--workspace-dark-muted, #65717f);
-  font-size: 10.5px;
+  font-size: var(--font-size-badge);
 }
 
 .unit-status-pill {
@@ -784,14 +771,14 @@
   background: var(--workspace-dark-soft, #edf1f5);
   color: var(--workspace-dark-muted, #65717f);
   padding: 3px 8px;
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
 }
 
 .unit-status-pill.ACTIVE {
   background: var(--workspace-dark-soft, #e1f4e8);
-  color: #176b35;
+  color: var(--registration-success, #176b35);
 }
 
 .unit-status-pill.PENDING_ACTIVATION {
@@ -855,12 +842,12 @@
 }
 
 .photo-capture-box strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .photo-capture-box small {
   color: var(--workspace-dark-muted, #5e6873);
-  font-size: 10.5px;
+  font-size: var(--font-size-badge);
   margin: 0;
 }
 
@@ -872,9 +859,9 @@
   gap: 7px;
   border: 0;
   background: transparent;
-  color: #0b4f84;
-  font-size: 11.5px;
-  font-weight: 800;
+  color: var(--registration-link, #0b4f84);
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-bold);
 }
 
 .photo-capture-box.has-preview {
@@ -910,12 +897,12 @@
   background: rgba(8, 29, 51, 0.82);
   color: #fff;
   padding: 7px 9px;
-  font-size: 11.5px;
-  font-weight: 750;
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-bold);
 }
 
 .photo-uploaded-note {
-  color: #176b35 !important;
+  color: var(--registration-success, #176b35) !important;
 }
 
 .hidden-file-input {
@@ -933,13 +920,13 @@
   background: var(--workspace-dark-soft, #f1f4f7);
   color: var(--workspace-dark-muted, #58626d);
   padding: 0 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .parcel-add-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   border-top: 1px solid var(--workspace-dark-border, #e5e8ec);
   margin-top: 10px;
@@ -951,7 +938,7 @@
   align-items: center;
   gap: 7px;
   color: var(--workspace-dark-muted, #65717f);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
 }
 
 .session-panel {
@@ -975,8 +962,8 @@
   background: var(--workspace-dark-soft, #f4f6f8);
   color: var(--workspace-dark-muted, #65717f);
   padding: 3px 9px;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--weight-bold);
 }
 
 .session-parcel-list {
@@ -1005,13 +992,13 @@
 
 .session-empty-state strong {
   margin-top: 12px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .session-empty-state p {
   margin: 8px 0 0;
   color: var(--workspace-dark-muted, #68727e);
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .session-parcel-item {
@@ -1042,13 +1029,13 @@
 }
 
 .session-parcel-item strong {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .session-parcel-item span {
   overflow: hidden;
   color: var(--workspace-dark-muted, #68727e);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1083,7 +1070,7 @@
   flex: 1;
   margin: 0;
   color: var(--workspace-dark-muted, #65717f);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   line-height: 1.35;
 }
 
@@ -1093,6 +1080,11 @@
   color: #fff;
   box-shadow: 0 10px 20px rgba(22, 129, 71, 0.18);
   white-space: nowrap;
+}
+
+.finish-registration-button:hover:not(:disabled) {
+  background: #116b3a;
+  border-color: #116b3a;
 }
 
 .parcel-modal-backdrop {
@@ -1119,13 +1111,13 @@
 
 .parcel-small-modal header h2 {
   margin: 0;
-  font-size: 17px;
+  font: var(--type-section);
 }
 
 .parcel-small-modal header p {
   margin: 5px 0 0;
   color: var(--workspace-dark-muted, #5d6670);
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .parcel-small-modal header button {
@@ -1150,19 +1142,19 @@
 }
 
 .parcel-small-modal .parcel-field > span {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   margin-bottom: 6px;
 }
 
 .parcel-small-modal .parcel-text-input {
   height: 42px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   padding: 0 14px;
 }
 
 .parcel-small-modal .parcel-text-input::placeholder {
   color: var(--workspace-dark-muted, #8a929b);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .courier-colour-options {
@@ -1177,26 +1169,37 @@
   align-items: center;
   gap: 7px;
   border: 1px solid var(--workspace-dark-border, #d8dde3);
-  border-radius: 9px;
+  min-height: 44px;
+  border-radius: 6px;
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-ink, #25303b);
   padding: 8px;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--weight-medium);
 }
 
 .courier-colour-options button.selected {
-  border-color: var(--navy);
-  box-shadow: 0 0 0 3px rgba(8, 29, 51, 0.08);
+  border-color: var(--workspace-accent);
+  background: var(--workspace-accent-soft);
 }
 
 .courier-colour-options i {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
   flex: 0 0 18px;
   border-radius: 6px;
 }
+
+.courier-live-preview { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 20px; padding: 12px; border-radius: 6px; background: var(--workspace-search); }
+.courier-preview-badge { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; padding: 4px; border-radius: 6px; font-size: var(--font-size-secondary); font-weight: var(--weight-bold); line-height: 1.2; overflow-wrap: anywhere; overflow: hidden; }
+.courier-live-preview > strong { min-width: 0; overflow-wrap: anywhere; color: var(--workspace-ink); font-size: var(--font-size-control); font-weight: var(--weight-semibold); }
+.courier-live-preview.is-example .courier-preview-badge { background: var(--workspace-border); color: var(--workspace-ink); }
+.courier-live-preview > strong.is-placeholder { color: var(--workspace-muted); font-weight: var(--weight-regular); }
+.parcel-registration-shell :is(.courier-select-button b, .summary-courier b, .courier-dropdown-panel b, .courier-preview-badge) { font-size: var(--font-size-courier-code); }
+.parcel-registration-shell .parcel-small-modal { max-height: calc(100dvh - 32px); overflow-y: auto; border-radius: 8px; }
+.parcel-registration-shell .courier-colour-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .parcel-small-modal footer {
   display: grid;
@@ -1218,7 +1221,7 @@
   justify-content: center;
   align-self: center;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1;
   white-space: nowrap;
 }
@@ -1246,13 +1249,13 @@
 
 .parcel-camera-modal h2 {
   margin: 0;
-  font-size: 18px;
+  font: var(--type-section);
 }
 
 .parcel-camera-modal p {
   margin: 5px 0 0;
   color: var(--workspace-dark-muted, #5d6670);
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 
 .parcel-camera-modal header button {
@@ -1314,14 +1317,14 @@
   height: 48px;
   justify-content: center;
   padding: 0 20px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .parcel-camera-modal footer .parcel-primary-button.compact {
   min-height: 48px;
   height: 48px;
   padding: 0 20px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .no-photo-thumb {
@@ -1335,8 +1338,8 @@
   border-radius: 10px;
   background: var(--workspace-dark-soft, #eef2f6);
   color: var(--workspace-dark-muted, #7d858e);
-  font-size: 9.5px;
-  font-weight: 800;
+  font-size: var(--font-size-badge);
+  font-weight: var(--weight-bold);
   text-align: center;
 }
 
@@ -1346,11 +1349,11 @@
 }
 
 .photo-choice-panel > button:first-child strong {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 
 .photo-choice-panel > button:first-child small {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .parcel-small-modal footer .parcel-secondary-button,
@@ -1358,7 +1361,7 @@
   min-height: 46px;
   height: 46px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .parcel-small-modal footer .parcel-primary-button.compact {
@@ -1387,19 +1390,19 @@
   place-items: center;
   border-radius: 18px;
   background: var(--workspace-dark-soft, #dff4e8);
-  color: #087439;
+  color: var(--registration-success, #087439);
   margin: 0 auto 18px;
 }
 
 .finish-session-modal h2 {
   margin: 0;
-  font-size: 21px;
+  font: var(--type-section);
 }
 
 .finish-session-modal p {
   margin: 10px 0 18px;
   color: var(--workspace-dark-muted, #5d6670);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .finish-session-summary {
@@ -1408,7 +1411,7 @@
   background: var(--workspace-dark-soft, #f4f6f8);
   color: var(--workspace-dark-muted, #5d6670);
   padding: 9px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .finish-session-actions {
@@ -1437,14 +1440,12 @@
 
   .parcel-session-header h1 {
     margin: 10px 0 8px;
-    font-size: 30px;
-    font-weight: 800;
-    line-height: 1.12;
+    font: var(--type-page);
   }
 
   .parcel-session-header p {
     color: var(--workspace-dark-muted, #637181);
-    font-size: 13px;
+    font-size: var(--font-size-secondary);
   }
 
   .parcel-step-bar {
@@ -1483,11 +1484,11 @@
   }
 
   .parcel-session-header h1 {
-    font-size: 30px;
+    font: var(--type-page);
   }
 
   .parcel-session-header p {
-    font-size: 12.5px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-step-bar {
@@ -1503,13 +1504,13 @@
 
   .parcel-step-pill {
     padding: 5px 11px 5px 6px;
-    font-size: 12px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-step-pill strong {
     width: 23px;
     height: 23px;
-    font-size: 11px;
+    font-size: var(--font-size-caption);
   }
 
   .courier-info-stage {
@@ -1522,14 +1523,14 @@
   }
 
   .parcel-stage-heading h2 {
-    font-size: 23px;
+    font: var(--type-section);
   }
 
   .parcel-stage-heading p {
     max-width: 620px;
     margin-right: auto;
     margin-left: auto;
-    font-size: 12.5px;
+    font-size: var(--font-size-label);
   }
 
   .courier-info-card {
@@ -1584,13 +1585,12 @@
   }
 
   .parcel-session-header h1 {
-    font-size: 24px;
-    line-height: 1.12;
+    font: var(--type-page);
   }
 
   .parcel-session-header p {
     gap: 4px;
-    font-size: 12px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-step-bar {
@@ -1607,7 +1607,7 @@
   .parcel-step-pill {
     gap: 7px;
     padding: 4px 9px 4px 5px;
-    font-size: 11.5px;
+    font-size: var(--font-size-caption);
   }
 
   .parcel-step-pill strong {
@@ -1616,11 +1616,11 @@
   }
 
   .parcel-stage-heading h2 {
-    font-size: 21px;
+    font: var(--type-section);
   }
 
   .parcel-stage-heading p {
-    font-size: 12px;
+    font-size: var(--font-size-label);
     line-height: 1.45;
   }
 
@@ -1635,7 +1635,7 @@
   }
 
   .parcel-field > span {
-    font-size: 12px;
+    font-size: var(--font-size-label);
   }
 
   .courier-select-button,
@@ -1644,7 +1644,7 @@
   .parcel-input-icon,
   .date-time-row input {
     height: 42px;
-    font-size: 12.5px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-phone-row {
@@ -1653,7 +1653,7 @@
 
   .parcel-phone-row select,
   .parcel-phone-row input {
-    font-size: 12.5px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-phone-row select {
@@ -1667,7 +1667,7 @@
   .parcel-text-input::placeholder,
   .parcel-phone-row input::placeholder,
   .parcel-input-icon input::placeholder {
-    font-size: 12px;
+    font-size: var(--font-size-label);
   }
 
   .photo-choice-panel {
@@ -1692,7 +1692,7 @@
   .finish-registration-button {
     width: 100%;
     min-height: 40px;
-    font-size: 12.5px;
+    font-size: var(--font-size-label);
   }
 
   .parcel-details-stage {
@@ -1770,4 +1770,131 @@
   .summary-actions button {
     justify-content: center;
   }
+}
+
+.parcel-registration-shell { --registration-error: #d9233e; --registration-error-border: #ef344c; min-height: 100dvh; background: var(--workspace-canvas); }
+:root[data-workspace-theme=dark] .parcel-registration-shell { --registration-error: #ff8d9b; --registration-error-border: #ff8d9b; --registration-link: #c2bcff; --registration-success: #7bd6a2; }
+.parcel-registration-shell .parcel-registration-page { display: flex; flex-direction: column; min-height: 100dvh; margin: 0; background: var(--workspace-canvas); }
+.parcel-registration-shell .registration-header { display: flex; align-items: center; gap: 16px; min-height: 76px; padding: 14px 28px; border-bottom: 1px solid var(--workspace-border); background: var(--workspace-surface); }
+.parcel-registration-shell .registration-header .parcel-back-button { display: inline-flex; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-search); color: var(--workspace-ink); }
+.parcel-registration-shell .registration-header h1 { min-width: 0; margin: 0; color: var(--workspace-ink); font: var(--weight-semibold) var(--font-size-section)/1.4 var(--font-heading); }
+.registration-header .registration-exit-button { margin-left: auto; }
+.registration-exit-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-ink); font: var(--weight-medium) var(--font-size-secondary)/1.4 var(--font-body); white-space: nowrap; }
+.registration-exit-button:hover:not(:disabled) { background: var(--workspace-search); }
+.registration-draft-state { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 300px; padding: 32px; }
+.registration-draft-state p { max-width: 55ch; color: var(--workspace-muted); text-align: center; }
+.parcel-registration-shell .parcel-step-bar { display: flex; gap: 16px; width: 100%; min-height: 76px; margin: 0; padding: 14px 28px; border: 0; border-bottom: 1px solid var(--workspace-border); background: var(--workspace-surface); list-style: none; }
+.parcel-registration-shell .parcel-step-pill { justify-content: flex-start; gap: 16px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--workspace-muted); font-size: var(--font-size-secondary); font-weight: var(--weight-medium); }
+.parcel-registration-shell .parcel-step-pill:not(:last-child)::after { content: ''; flex: 0 0 28px; height: 2px; background: var(--workspace-border); }
+.parcel-registration-shell .parcel-step-pill strong { flex: 0 0 25px; width: 25px; height: 25px; border: 1px solid var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-muted); box-shadow: none; }
+.parcel-registration-shell .parcel-step-pill.active > button { border-color: var(--workspace-accent); background: var(--workspace-accent-soft); color: var(--workspace-ink); }
+.parcel-registration-shell .parcel-step-pill.active strong, .parcel-registration-shell .parcel-step-pill.complete strong { border-color: var(--workspace-accent); background: var(--workspace-accent); color: #fff; }
+.parcel-registration-shell .parcel-step-pill span { min-width: 0; overflow-wrap: anywhere; }
+.parcel-registration-shell .parcel-step-pill > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 4px 12px 4px 8px; border: 1px solid var(--workspace-border); border-radius: 999px; background: var(--workspace-search); color: inherit; font: inherit; }
+.parcel-registration-shell .parcel-step-pill > button:hover:not(:disabled) { background: var(--workspace-search); }
+.parcel-registration-shell .parcel-step-pill > button:focus-visible { outline: 2px solid var(--workspace-border-hover); outline-offset: 3px; }
+.parcel-room-stage { display: flex; flex-direction: column; align-items: center; flex: 1; padding: 72px 24px 48px; }
+.parcel-room-setup { width: min(100%, 800px); margin-inline: auto; }
+.parcel-room-setup.is-list { max-width: 560px; }
+.parcel-room-setup.is-pair { max-width: 704px; }
+.parcel-registration-shell .parcel-room-select-field { margin-bottom: 0; }
+.parcel-room-select-field > small:empty { display: none; }
+.parcel-registration-shell .parcel-stage-heading { width: 100%; margin-bottom: 40px; text-align: center; }
+.parcel-registration-shell .parcel-stage-heading h2 { font: var(--type-page); }
+.parcel-registration-shell .parcel-stage-heading p { margin: 14px auto 0; color: var(--workspace-muted); font: var(--type-secondary); }
+.parcel-registration-shell [tabindex="-1"]:is(h2) { outline: none; }
+.registration-room-choices { min-width: 0; margin: 0; padding: 0; border: 0; }
+.registration-room-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.registration-room-grid.is-pair { grid-template-columns: minmax(0, 1fr); }
+.registration-room-option { position: relative; min-width: 0; cursor: pointer; }
+.registration-room-option > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.registration-room-card { display: flex; align-items: center; gap: 16px; height: 100%; min-height: 104px; padding: 20px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); transition: border-color 150ms ease, background 150ms ease; }
+.registration-room-option:hover .registration-room-card { border-color: var(--workspace-border-hover); }
+.registration-room-option > input:checked + .registration-room-card { border-color: var(--workspace-accent); background: color-mix(in srgb, var(--workspace-accent-soft) 60%, var(--workspace-surface)); }
+.registration-room-option > input:focus-visible + .registration-room-card { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
+.registration-room-choices:disabled .registration-room-option { cursor: wait; opacity: .6; }
+/* Display the supplied icon directly from its reference image, without redrawing it. */
+.registration-room-art { display: block; flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; background-image: url('../assets/registration-room-reference.png'); background-size: 551px 112px; background-position: -292px -35px; background-repeat: no-repeat; }
+.registration-room-option > input:checked + .registration-room-card .registration-room-art { background-position: -34px -35px; }
+:root[data-workspace-theme=dark] .parcel-registration-shell .registration-room-card .registration-room-art { background-color: #493f59; background-image: url('../assets/registration-room-dark-cutout.png'); background-size: 76px 76px; background-position: center; }
+.registration-room-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-body); font-weight: var(--weight-medium); line-height: 1.5; }
+.registration-room-radio { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; margin-left: auto; border: 2px solid var(--workspace-border-hover); border-radius: 50%; }
+.registration-room-option > input:checked + .registration-room-card .registration-room-radio { border-color: var(--workspace-accent); }
+.registration-room-option > input:checked + .registration-room-card .registration-room-radio::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--workspace-accent); }
+.registration-room-picker { position: relative; max-width: 560px; }
+.registration-room-picker > label { display: block; margin-bottom: 8px; color: var(--workspace-ink); font-size: var(--font-size-secondary); font-weight: var(--weight-medium); }
+.registration-room-combobox { display: flex; align-items: center; gap: 10px; min-height: 48px; padding-left: 14px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-muted); }
+.registration-room-combobox > svg { flex-shrink: 0; }
+.registration-room-combobox > input { width: 100%; min-width: 0; height: 46px; padding: 0; border: 0; outline: none; background: transparent; color: var(--workspace-ink); font: var(--type-secondary); }
+.registration-room-combobox > input::placeholder { color: var(--workspace-muted); opacity: 1; }
+.registration-room-combobox > button { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; }
+.registration-room-options { position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 40; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); box-shadow: 0 10px 24px #13112612; scrollbar-width: thin; scrollbar-color: var(--workspace-border-hover) transparent; }
+.registration-room-result { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: 4px; color: var(--workspace-ink); font: var(--type-secondary); cursor: pointer; }
+.registration-room-result > svg { flex-shrink: 0; color: var(--workspace-muted); }
+.registration-room-result > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.registration-room-result.is-active { background: var(--workspace-search); }
+.registration-room-result[aria-selected=true] { background: var(--workspace-accent-soft); }
+.registration-room-no-results { padding: 16px 12px; color: var(--workspace-muted); font: var(--type-secondary); }
+.registration-step-actions { display: flex; align-items: center; gap: 16px; width: 100%; margin-top: 24px; }
+.registration-step-actions > .parcel-primary-button { width: 160px; min-height: 44px; margin-left: auto; border-radius: 6px; }
+.registration-step-actions > .plain-cancel-button { align-self: center; min-height: 44px; padding: 0; }
+.registration-field-label { display: block; margin-bottom: 7px; color: var(--workspace-ink); font-size: var(--font-size-label); font-weight: var(--weight-bold); }
+.parcel-registration-shell .auth-field-error { margin: 8px 0 0; color: var(--registration-error); font-size: var(--font-size-control); font-weight: var(--weight-regular); line-height: 1.5; }
+.parcel-registration-shell :is(.courier-select-button[aria-invalid=true], .parcel-phone-row[data-invalid=true]) { border-color: var(--registration-error-border); }
+.registration-room-retry { align-self: flex-start; margin-top: 8px; padding: 4px 0; border: 0; background: transparent; color: var(--workspace-nav-accent); font-size: var(--font-size-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.parcel-registration-shell .courier-info-stage { display: flex; flex-direction: column; align-items: center; flex: 1; width: 100%; margin-inline: auto; padding: 72px 24px 48px; }
+.parcel-registration-shell .courier-info-card { width: min(100%, 704px); min-height: 0; padding: 28px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
+.parcel-registration-shell .courier-select-field > .parcel-field { margin-bottom: 24px; }
+.parcel-registration-shell :is(.registration-field-label, .parcel-field > span, .registration-room-picker > label) { margin-bottom: 8px; font-size: var(--font-size-control); font-weight: var(--weight-semibold); line-height: 1.5; }
+.parcel-registration-shell .parcel-entry-card { padding: 16px 20px 20px; }
+.parcel-registration-shell :is(.parcel-entry-card > h2, .session-panel > header > h2) { font: var(--weight-semibold) var(--font-size-control)/1.4 var(--font-heading); }
+.parcel-registration-shell .parcel-entry-card > h2 { margin-bottom: 12px; }
+.parcel-registration-shell .parcel-entry-card > .parcel-field { margin-bottom: 24px; }
+.parcel-registration-shell .session-panel > header { min-height: 52px; padding: 12px 20px; }
+.parcel-registration-shell .session-parcel-list { padding-inline: 24px; }
+.parcel-registration-shell .session-panel > footer { padding: 20px 24px; }
+.parcel-registration-shell .date-time-row input { font-size: var(--font-size-secondary); }
+.parcel-registration-shell .parcel-details-stage { width: 100%; max-width: 1248px; margin: 0 auto; padding: 48px 24px; }
+.parcel-registration-shell .parcel-courier-summary { flex-wrap: wrap; gap: 20px 32px; }
+.registration-summary-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: 1; gap: 24px; width: 100%; }
+.parcel-registration-shell .registration-summary-fields > div { min-width: 0; padding: 0; border: 0; }
+.parcel-registration-shell .registration-summary-fields > div:not(:last-child) { padding-right: 24px; border-right: 1px solid var(--workspace-border); }
+.registration-summary-fields strong { overflow-wrap: anywhere; }
+.parcel-registration-shell .session-room-name { color: var(--workspace-muted); font-size: var(--font-size-label); }
+.parcel-registration-exit-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); margin: auto; overflow-y: auto; padding: 28px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); }
+.parcel-registration-exit-dialog::backdrop { background: #16131e66; }
+.parcel-registration-exit-dialog > svg { color: var(--workspace-muted); }
+.parcel-registration-exit-dialog h2 { margin: 16px 0 12px; font: var(--type-section); }
+.parcel-registration-exit-dialog p { margin: 12px 0; color: var(--workspace-muted); font: var(--font-size-body)/1.65 var(--font-body); }
+.parcel-registration-exit-dialog .parcel-form-error { color: var(--registration-error, var(--danger)); }
+.parcel-registration-exit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.parcel-registration-exit-actions > button { min-height: 40px; padding: 9px 12px; border-radius: 5px; font-size: var(--font-size-secondary); }
+.parcel-registration-discard { border: 1px solid var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-ink); }
+.parcel-registration-discard:hover:not(:disabled) { background: var(--workspace-search); }
+@media (max-width: 600px) {
+  .parcel-registration-shell .registration-header { min-height: 68px; gap: 10px; padding: 12px 16px; }
+  .parcel-registration-shell .registration-header .parcel-back-button { flex-basis: 36px; width: 36px; height: 36px; }
+  .parcel-registration-shell .registration-header h1 { font: var(--weight-semibold) var(--font-size-subsection)/1.4 var(--font-body); }
+  .registration-exit-button { min-height: 36px; padding: 7px 10px; font-size: var(--font-size-label); }
+  .parcel-registration-shell .parcel-step-bar { min-height: 68px; gap: 8px; padding: 12px 16px; }
+  .parcel-registration-shell .parcel-step-pill { flex: 1; font-size: var(--font-size-label); text-align: center; }
+  .parcel-registration-shell .parcel-step-pill:not(:last-child)::after { display: none; }
+  .parcel-registration-shell .parcel-step-pill > button { flex: 1; gap: 6px; padding: 3px 7px; }
+  .parcel-registration-shell .parcel-step-pill strong { flex-basis: 22px; width: 22px; height: 22px; }
+  .parcel-room-stage { padding: 28px 20px 48px; }
+  .registration-room-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .registration-room-card { min-height: 88px; padding: 16px; }
+  .parcel-registration-shell .courier-info-stage { padding: 28px 20px 48px; }
+  .parcel-registration-shell .courier-info-card { padding: 20px; }
+  .parcel-registration-shell .courier-colour-options button { flex-direction: column; justify-content: center; gap: 6px; padding: 8px 3px; overflow-wrap: anywhere; }
+  .parcel-registration-shell .parcel-entry-card { padding: 16px 20px 20px; }
+  .parcel-registration-shell .session-panel > header { padding: 12px 20px; }
+  .parcel-registration-shell .session-panel > footer { padding: 16px 20px; }
+  .parcel-registration-shell .session-parcel-list { padding-inline: 20px; }
+  .registration-summary-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .parcel-registration-shell .registration-summary-fields > div:not(:last-child) { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--workspace-border); }
+  .parcel-registration-shell .parcel-details-stage { padding: 32px 16px; }
+  .parcel-registration-exit-dialog { padding: 24px 20px; }
+  .parcel-registration-exit-actions { flex-direction: column; }
+  .parcel-registration-exit-actions > button { width: 100%; }
 }

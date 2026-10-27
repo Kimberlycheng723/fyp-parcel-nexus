@@ -25,7 +25,12 @@ const SAFE_BADGE_COLORS = new Set([
   "#2563EB",
   "#16A34A",
   "#7C3AED",
-  "#64748B"
+  "#64748B",
+  "#0F766E",
+  "#DB2777",
+  "#92400E",
+  "#374151",
+  "#4F46E5"
 ]);
 
 function isUuid(value) {

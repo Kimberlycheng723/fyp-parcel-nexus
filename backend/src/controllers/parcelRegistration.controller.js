@@ -1,11 +1,15 @@
 import { registerParcelSession } from "../services/parcelRegistration.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
+import { registrationDraft } from '../services/parcelRegistrationDraft.service.js';
 
 function registrationErrorResponse(error) {
   const responses = {
     ...PARCEL_ROOM_ERROR_RESPONSES,
+    INVALID_DRAFT_VERSION: [400, 'Reload the registration before saving your progress.'],
+    INVALID_REGISTRATION_DRAFT: [400, 'Registration progress contains invalid or oversized information.'],
+    REGISTRATION_DRAFT_CONFLICT: [409, 'This registration changed in another tab. Your saved progress was not overwritten. Reopen the registration to load the latest version.'],
     COURIER_REQUIRED: [400, "Courier company is required."],
-    DELIVERY_CONTACT_REQUIRED: [400, "Delivery person contact number is required."],
+    DELIVERY_CONTACT_REQUIRED: [400, "Please enter delivery person contact number"],
     PARCELS_REQUIRED: [400, "At least one parcel is required."],
     UNIT_REQUIRED: [400, "Unit is required for each parcel."],
     TRACKING_NUMBER_REQUIRED: [400, "Tracking number is required for each parcel."],
@@ -20,7 +24,14 @@ function registrationErrorResponse(error) {
   };
 
   const [status, message] = responses[error] || [500, "Unable to complete parcel registration."];
-  return { status, body: { message } };
+  return { status, body: { message, code: error } };
+}
+
+export async function handleRegistrationDraft(req, res) {
+  const result = await registrationDraft({ requester: req.user, action: req.method, input: req.body });
+  res.set('Cache-Control', 'private, no-store');
+  if (result.error) { const response = registrationErrorResponse(result.error); return res.status(response.status).json(response.body); }
+  return res.json(result);
 }
 
 export async function uploadParcelPhoto(req, res) {

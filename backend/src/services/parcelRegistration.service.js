@@ -9,6 +9,8 @@ import { normalizeRequiredString } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
+import { clearRegistrationDraft, lockRegistrationDraft } from './parcelRegistrationDraft.service.js';
+import { parseDraftVersion } from '../utils/parcelRegistrationDrafts.js';
 
 const PARCEL_DETAIL_COLUMNS = `
   p.parcel_id,
@@ -168,10 +170,17 @@ export async function registerParcelSession({ requester, input }) {
   }
 
   const data = validation.value;
+  const draftVersion = input.draft_version === undefined ? undefined : parseDraftVersion(input.draft_version);
+  if (draftVersion === null) return { error: 'INVALID_DRAFT_VERSION' };
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
+    if (draftVersion !== undefined) {
+      const draft = await lockRegistrationDraft(client, requester.user_id);
+      if (!draft) { await client.query('ROLLBACK'); return { error: 'FORBIDDEN' }; }
+      if (draft.version !== draftVersion) { await client.query('ROLLBACK'); return { error: 'REGISTRATION_DRAFT_CONFLICT' }; }
+    }
 
     const courier = await getActiveCourierById(data.courierId, client);
 
@@ -277,6 +286,7 @@ export async function registerParcelSession({ requester, input }) {
     }
 
     const parcels = await getParcelRowsByIds(createdParcelIds, client);
+    const nextDraftVersion = draftVersion === undefined ? undefined : await clearRegistrationDraft(client, requester.user_id);
 
     await client.query("COMMIT");
 
@@ -288,6 +298,7 @@ export async function registerParcelSession({ requester, input }) {
 
     return {
       message: "Parcels registered successfully.",
+      ...(nextDraftVersion === undefined ? {} : { draft_version: nextDraftVersion }),
       summary: {
         courier_id: data.courierId,
         delivery_person_contact: data.deliveryPersonContact,
