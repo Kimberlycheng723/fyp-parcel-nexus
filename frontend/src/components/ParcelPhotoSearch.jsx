@@ -9,6 +9,7 @@ import { EvidencePhoto, ParcelTraceEvidence } from './ParcelTraceEvidence.jsx';
 import { rankVisualCandidates } from '../utils/visualSimilarity.js';
 import { SimilarityBadge, SimilarityBreakdown } from './VisualSimilarity.jsx';
 import { Spinner } from './Spinner.jsx';
+import { PageNumberNavigation } from './CompactTablePagination.jsx';
 import { photoSearchProgress } from '../utils/photoSearchProgress.js';
 import { photoMatchSummary } from '../utils/photoMatchSummary.js';
 
@@ -117,7 +118,10 @@ export function ParcelPhotoSearch({ parcel, disputeId, onSelect, onReferenceChan
         <SimilarityBadge result={item} compact />
         <button className="trace-link" type="button" onClick={() => compare(item)} aria-label={`Compare photo ${item.evidence.tracking_number}`}><ImagePlus size={15} />Compare</button>
       </article>)}</div>
-      {otherResults.length > 10 && <footer className="trace-pagination"><span>Page {page} of {Math.ceil(otherResults.length / 10)}</span><div><button type="button" title="Previous matches" aria-label="Previous matches" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /></button><button type="button" title="Next matches" aria-label="Next matches" disabled={page * 10 >= otherResults.length} onClick={() => setPage((value) => value + 1)}><ChevronRight size={16} /></button></div></footer>}
+      {otherResults.length > 10 && <>
+        <footer className="trace-pagination is-desktop-pagination"><span>Page {page} of {Math.ceil(otherResults.length / 10)}</span><div><button type="button" title="Previous matches" aria-label="Previous matches" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} /></button><button type="button" title="Next matches" aria-label="Next matches" disabled={page * 10 >= otherResults.length} onClick={() => setPage((value) => value + 1)}><ChevronRight size={16} /></button></div></footer>
+        <PageNumberNavigation mobileOnly page={page} pages={Math.ceil(otherResults.length / 10)} onPage={setPage} label="Photo match pages" />
+      </>}
     </section>}
   </section>;
 }

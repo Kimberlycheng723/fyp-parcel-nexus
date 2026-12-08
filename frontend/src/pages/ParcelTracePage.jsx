@@ -4,6 +4,7 @@ import { ProtectedLayout } from '../components/ProtectedLayout.jsx';
 import { ParcelPhotoSearch } from '../components/ParcelPhotoSearch.jsx';
 import { CollectionBarcodeScanner } from '../components/CollectionBarcodeScanner.jsx';
 import { Spinner } from '../components/Spinner.jsx';
+import { PageNumberNavigation } from '../components/CompactTablePagination.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useParcelTraceRead } from '../hooks/useParcelTraceRead.js';
 import { getParcelTrace } from '../services/api.js';
@@ -17,11 +18,11 @@ function ReadState({ state, children }) {
 }
 function Pagination({ pagination, onPage, label }) {
   if (!pagination) return null;
-  return <footer className="trace-pagination" aria-label={label + ' pagination'}><span>{pagination.total} records</span><div>
+  return <><footer className="trace-pagination is-desktop-pagination" aria-label={label + ' pagination'}><span>{pagination.total} records</span><div>
     <button type="button" title="Previous page" aria-label={'Previous ' + label + ' page'} disabled={pagination.page <= 1} onClick={() => onPage(pagination.page - 1)}><ChevronLeft size={16} /></button>
     <span>Page {pagination.page} of {Math.max(1, pagination.total_pages)}</span>
     <button type="button" title="Next page" aria-label={'Next ' + label + ' page'} disabled={pagination.page >= pagination.total_pages} onClick={() => onPage(pagination.page + 1)}><ChevronRight size={16} /></button>
-  </div></footer>;
+  </div></footer><PageNumberNavigation mobileOnly page={Number(pagination.page)} pages={Math.max(1, pagination.total_pages)} onPage={onPage} label={label + ' pages'} /></>;
 }
 function Status({ value }) { return <span className={'trace-status trace-status-' + String(value).toLowerCase()}>{traceLabel(value)}</span>; }
 function BarcodeResult({ value }) {

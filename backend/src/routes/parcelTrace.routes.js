@@ -1,7 +1,9 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
 import * as controller from '../controllers/parcelTrace.controller.js';
+import { MAX_PHOTO_BYTES } from '../services/parcelTraceVision.service.js';
 
 const router = Router();
 const windows = new Map();
@@ -27,6 +29,17 @@ router.get('/parcels/:parcelId/registration-photos/:candidateId/photo', controll
 router.get('/parcels/:parcelId/timeline', controller.timeline);
 router.get('/parcels/:parcelId/registration-photo', controller.photo);
 router.get('/parcels/:parcelId/evidence/:evidenceId/photo', controller.photo);
+const referenceUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 8, fieldSize: 256 } }).single('reference');
+const reference = (req, res, next) => referenceUpload(req, res, error => {
+  if (error) return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ message: 'Choose one reference image up to 5 MB.' });
+  next();
+});
+router.post('/vision/search', reference, controller.visionSearch);
+router.post('/similar/search', reference, controller.similarSearch);
+router.post('/similar/references', reference, controller.uploadTraceReference);
+router.get('/similar/references/:id', controller.downloadTraceReference);
+router.delete('/similar/references/:id', controller.removeTraceReference);
+router.get('/vision/photos/:source/:id', controller.visionPhoto);
 router.post('/investigations', controller.start);
 router.get('/investigations/:investigationId/notes', controller.notes);
 router.post('/investigations/:investigationId/notes', controller.addNote);

@@ -5,7 +5,7 @@ import { traceQuery, traceTime } from '../utils/parcelTrace.js';
 import { SimilarityBadge } from './VisualSimilarity.jsx';
 import { photoMatchSummary } from '../utils/photoMatchSummary.js';
 
-export function EnlargedPhoto({ photo, onClose, className = '', imageOnly = false }) {
+export function EnlargedPhoto({ photo, onClose, className = '', imageOnly = false, children }) {
   const ref = useRef(null);
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
@@ -19,7 +19,7 @@ export function EnlargedPhoto({ photo, onClose, className = '', imageOnly = fals
   if (imageOnly) return <dialog className="issue-photo-lightbox" ref={ref} aria-label={photo.label}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <button type="button" title="Close preview" aria-label="Close preview" onClick={onClose}><X size={22} aria-hidden="true" /></button>
-    <img src={photo.url} alt={photo.label} />
+    {children || <img src={photo.url} alt={photo.label} />}
   </dialog>;
   return <dialog className={`trace-photo-dialog ${className}`} ref={ref} onCancel={onClose} aria-labelledby="trace-photo-title">
     <header><h2 id="trace-photo-title">{photo.label}</h2><button type="button" title="Close preview" aria-label="Close preview" onClick={onClose}><X size={20} /></button></header>

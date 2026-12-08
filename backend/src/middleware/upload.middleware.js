@@ -87,6 +87,12 @@ export const disputeEvidenceUpload = multer({
   }
 }).array("evidence", 3);
 
+export const disputeMessagePhotoUpload = multer({
+  storage: disputeEvidenceStorage,
+  fileFilter: disputeEvidenceFileFilter,
+  limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1, fields: 3, fieldSize: 16 * 1024, parts: 5 }
+}).array('photo', 1);
+
 function hasValidImageSignature(buffer, mimeType) {
   if (mimeType === "image/jpeg") {
     return buffer.length >= 3
@@ -121,7 +127,7 @@ export async function validateDisputeEvidenceContent(req, res, next) {
       if (!hasValidImageSignature(buffer, file.mimetype)) {
         await removeUploadedFiles(files);
         return res.status(400).json({
-          message: "Evidence files must contain valid JPG, JPEG, or PNG image data."
+          message: "Photos must contain valid JPG, JPEG, or PNG image data."
         });
       }
     }
@@ -155,7 +161,7 @@ export async function handleUploadError(error, req, res, next) {
 
   if (error.message === "INVALID_DISPUTE_IMAGE_TYPE") {
     return res.status(400).json({
-      message: "Invalid evidence type. Please upload JPG, JPEG, or PNG images."
+      message: "Please upload a JPG, JPEG, or PNG image."
     });
   }
 
@@ -167,7 +173,9 @@ export async function handleUploadError(error, req, res, next) {
 
   if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
     return res.status(400).json({
-      message: "A issue can include a maximum of 3 evidence images."
+      message: req.route?.path === '/:disputeId/messages'
+        ? 'You can attach one photo per message.'
+        : 'An issue can include a maximum of 3 evidence images.'
     });
   }
 

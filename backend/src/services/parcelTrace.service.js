@@ -5,6 +5,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
 import { INVESTIGATION_TRANSITIONS, traceDates, traceError, traceId, traceNote, tracePagination, traceTracking } from '../utils/parcelTrace.js';
 
 const PARCEL_SELECT = `p.parcel_id, p.tracking_number, p.status, p.created_at, p.collected_at,
+  (p.status IN ('PENDING', 'PENDING_COLLECTION') AND p.collection_deadline < NOW()) AS is_overdue,
   p.resident_user_id, (SELECT email FROM users WHERE user_id = p.resident_user_id) AS resident_email,
   p.deleted_at, p.parcel_room_id, r.name AS parcel_room_name, c.courier_name, u.full_unit_code AS unit_reference,
   (p.parcel_photo_url IS NOT NULL) AS registration_photo_present`;
