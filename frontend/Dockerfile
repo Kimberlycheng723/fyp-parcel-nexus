@@ -7,6 +7,7 @@ COPY frontend/package.json ./frontend/package.json
 RUN npm ci --workspace frontend --include-workspace-root
 
 COPY frontend ./frontend
+COPY backend/shared ./backend/shared
 
 EXPOSE 5173
 

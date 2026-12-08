@@ -22,6 +22,11 @@ frontend/.cert/
 # Logs
 *.log
 
+# Local backups and generated guide outputs
+*.backup
+*.before-docker-update
+/artifacts/
+
 # Uploaded files
 backend/private-uploads/
 backend/uploads/*
