@@ -1,15 +1,13 @@
-export function auditLabel(value) {
-  if (!value) return "Not available";
-  const label = !String(value).includes('_') && value !== String(value).toUpperCase()
-    ? String(value)[0].toUpperCase() + String(value).slice(1)
-    : String(value).toLowerCase().split('_').map(word => word[0]?.toUpperCase() + word.slice(1)).join(' ');
-  return label.replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue');
-}
+import { csvExportFilename } from './exportFilenames.js';
+import { assignmentRoom, auditDayKey, auditLabel, displayValue, malaysiaAuditDate, recordedRoomName } from '../../../backend/shared/auditPresentation.mjs';
+export { auditActionCategory, auditActionGroups, auditActorName, auditDayKey, auditEntityReference, auditLabel, auditSummary, malaysiaAuditDate, malaysiaAuditTime } from '../../../backend/shared/auditPresentation.mjs';
 
-export function auditQuery({ search = "", date = "", actions = [], role = "", page, limit } = {}) {
+export function auditQuery({ search = "", date = "", from = "", to = "", actions = [], role = "", page, limit } = {}) {
   const params = new URLSearchParams();
   if (search.trim()) params.set("search", search.trim());
   if (date) params.set("date", date);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
   [...new Set(actions)].forEach((action) => params.append("action", action));
   if (role) params.set("role", role);
   if (page !== undefined) params.set("page", String(page));
@@ -17,22 +15,11 @@ export function auditQuery({ search = "", date = "", actions = [], role = "", pa
   return params.toString();
 }
 
-export function malaysiaAuditDate(value, options = {}) {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "Not available";
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kuala_Lumpur", day: "2-digit", month: "short", year: "numeric", ...options
-  }).format(date);
+export function auditDateRange(preset, custom = {}, now = new Date()) {
+  if (preset === 'custom') return { from: custom.from || '', to: custom.to || '' };
+  const days = { today: 1, week: 7, month: 30 }[preset] || 30;
+  return { from: auditDayKey(new Date(now.getTime() - (days - 1) * 86400000)), to: auditDayKey(now) };
 }
-
-export function auditDayKey(value) {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "unknown";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit", day: "2-digit"
-  }).format(date);
-}
-
 export function auditDayHeading(value, now = new Date()) {
   const key = auditDayKey(value);
   const today = auditDayKey(now);
@@ -55,39 +42,22 @@ export function auditRelativeTime(value, now = Date.now()) {
 const SAFE_FIELDS = new Set([
   "tracking_number", "dispute_reference", "courier", "unit", "issue_type", "status",
   "previous_status", "new_status", "assigned_staff_user_id", "resolved_by_user_id",
+  "reported_on_behalf", "handler_added", "handler_removed", "assigned_handler", "closure_outcome",
+  "reported_delivery_date", "summary_updated", "attachment_change",
+  "courier_name", "courier_code", "contact_number", "badge_color",
+  "dataset", "format", "filename", "record_count",
+  "collection_days", "reminder_days", "enabled", "management_email", "applies_to",
   "sender_role", "account_role", "account_status", "collection_deadline",
-  "first_name", "last_name", "email", "description_updated", "evidence_count_changed"
+  "first_name", "last_name", "email", "phone_number", "description_updated", "evidence_count_changed",
+  "failure_reason", "device", "scope", "delivery_outcome", "reason", "session_id",
+  "scanned_tracking_number", "expected_tracking_number", "verified_by", "parcel_count", "scanned_count",
+  "ready_count", "parcels_uncollected", "parcel_photo", "delivery_contact_changed"
 ]);
 
-function displayValue(value, key) {
-  if (value === null || value === undefined || value === "") return "Not set";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (!["string", "number"].includes(typeof value)) return "Not available";
-  if (key === "collection_deadline") return malaysiaAuditDate(value, { hour: "2-digit", minute: "2-digit" });
-  return String(value);
-}
-
-const ROOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function recordedRoomName(value) {
-  return typeof value === "string" && value.trim() && !ROOM_UUID.test(value.trim()) ? value : "Room name not recorded";
-}
-
-function assignmentRoom(metadata, nameKey, idKey) {
-  if (typeof metadata[nameKey] === "string" && metadata[nameKey].trim()) return recordedRoomName(metadata[nameKey]);
-  if (metadata[idKey] === null || (metadata[nameKey] === null && !metadata[idKey])) return "Not Assigned";
-  return "Room name not recorded";
-}
-
-export function auditEntityReference(log) {
-  if (log.entity_type !== "PARCEL_ROOM") return log.entity_reference || log.entity_id || "Not available";
-  const reference = recordedRoomName(log.entity_reference);
-  return reference !== "Room name not recorded" ? reference : recordedRoomName(log.metadata?.name);
-}
 
 export function auditDescription(log) {
   const description = (log.description || 'No description available.').replace(/\bDisputes\b/g, 'Issues').replace(/\bDispute\b/g, 'Issue').replace(/\bdisputes\b/g, 'issues').replace(/\bdispute\b/g, 'issue');
-  if (log.entity_type !== "PARCEL_ROOM" && log.action !== "Parcel Room Assignment Changed") return description;
+  if (log.entity_type !== "PARCEL_ROOM" && !["Parcel Room Assignment Changed", "Parcel Room Changed"].includes(log.action)) return description;
   return description.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[room reference]");
 }
 
@@ -96,6 +66,11 @@ export function auditMetadataRows(metadata, { entityType = "" } = {}) {
   const rows = Object.entries(metadata)
     .filter(([key, value]) => SAFE_FIELDS.has(key) && (value === null || typeof value !== "object"))
     .map(([key, value]) => ({ label: auditLabel(key), value: displayValue(value, key) }));
+  if (entityType === 'DATA_EXPORT' && Array.isArray(metadata.filters)) {
+    rows.push({ label: 'Filters', value: metadata.filters.filter(value => typeof value === 'string').join(' · ') || 'None' });
+  }
+  if (Array.isArray(metadata.parcel_tracking_numbers)) rows.push({ label: "Parcels", value: metadata.parcel_tracking_numbers.filter(value => typeof value === 'string').join(', ') });
+  if (typeof metadata.previous_collection?.collection_id === 'string') rows.push({ label: 'Previous Collection', value: metadata.previous_collection.collection_id });
   if (Object.hasOwn(metadata, "previous_parcel_room_name") || Object.hasOwn(metadata, "previous_parcel_room_id")) {
     rows.push({ label: "Previous Room", value: assignmentRoom(metadata, "previous_parcel_room_name", "previous_parcel_room_id") });
     rows.push({ label: "New Room", value: assignmentRoom(metadata, "parcel_room_name", "parcel_room_id") });
@@ -104,11 +79,11 @@ export function auditMetadataRows(metadata, { entityType = "" } = {}) {
   }
   if (entityType === "PARCEL_ROOM") {
     if (Object.hasOwn(metadata, "name")) rows.push({ label: "Room", value: recordedRoomName(metadata.name) });
-    if (typeof metadata.is_active === "boolean") rows.push({ label: "Availability", value: metadata.is_active ? "Active" : "Inactive" });
+    if (typeof metadata.is_active === "boolean") rows.push({ label: "Availability", value: metadata.is_active ? "In Use" : "Out of Use" });
     for (const [key, label] of [["name", "Room name"], ["description", "Description"], ["is_active", "Availability"]]) {
       const change = metadata.changes?.[key];
       if (change && typeof change === "object" && "before" in change && "after" in change) {
-        const value = (item) => key === "name" ? recordedRoomName(item) : key === "is_active" && typeof item === "boolean" ? (item ? "Active" : "Inactive") : displayValue(item, key);
+        const value = (item) => key === "name" ? recordedRoomName(item) : key === "is_active" && typeof item === "boolean" ? (item ? "In Use" : "Out of Use") : displayValue(item, key);
         rows.push({ label: `${label} changed`, value: `${value(change.before)} -> ${value(change.after)}` });
       }
     }
@@ -119,7 +94,15 @@ export function auditMetadataRows(metadata, { entityType = "" } = {}) {
       const value = (item) => item === null ? "Not Assigned" : recordedRoomName(item);
       rows.push({ label: "Parcel Room changed", value: `${value(roomChange.before)} -> ${value(roomChange.after)}` });
     }
-    Object.entries(metadata.changes).filter(([key]) => SAFE_FIELDS.has(key)).forEach(([key, change]) => {
+    Object.entries(metadata.changes).filter(([key]) => SAFE_FIELDS.has(key) || (entityType === 'SYSTEM_CONFIGURATION' && key === 'name')).forEach(([key, change]) => {
+      if (key === 'delivery_contact_changed' && change === true) {
+        rows.push({ label: 'Delivery contact', value: 'Changed' });
+        return;
+      }
+      if (key === 'attachment_change' && ['Added', 'Removed', 'Replaced'].includes(change)) {
+        rows.push({ label: 'Evidence', value: change });
+        return;
+      }
       if (change && typeof change === "object" && "before" in change && "after" in change) {
         rows.push({ label: `${auditLabel(key)} changed`, value: `${displayValue(change.before, key)} -> ${displayValue(change.after, key)}` });
       } else if (typeof change === "boolean") {
@@ -138,9 +121,9 @@ export function auditMetadataRows(metadata, { entityType = "" } = {}) {
 export function auditExportFilename(disposition) {
   const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
   const plain = disposition.match(/filename="([^"]+)"|filename=([^;]+)/i);
-  let filename = plain?.[1] || plain?.[2] || "parcel-nexus-audit-trail.csv";
+  let filename = plain?.[1] || plain?.[2] || csvExportFilename('Audit Log');
   if (encoded) {
     try { filename = decodeURIComponent(encoded); } catch { /* Use the plain filename if malformed. */ }
   }
-  return filename.trim().split(/[\\/]/).pop().replace(/[\x00-\x1f]/g, "") || "parcel-nexus-audit-trail.csv";
+  return filename.trim().split(/[\\/]/).pop().replace(/[\x00-\x1f]/g, "") || csvExportFilename('Audit Log');
 }
