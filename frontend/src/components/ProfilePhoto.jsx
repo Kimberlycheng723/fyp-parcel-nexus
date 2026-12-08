@@ -28,6 +28,8 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
   const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(' ');
   const name = overview ? fullName || profile.unit?.full_unit_code || profile.unit_full_code || 'Account' : profile.role === 'RESIDENT' ? profile.unit?.full_unit_code || profile.unit_full_code || 'Resident' : fullName;
   const hasPhoto = Boolean((user?.user_id === profile.user_id ? user : profile)?.profile_photo_updated_at);
+  // Keep menu actions inside the owning dialog's outside-click boundary.
+  const menuHost = input.current?.closest('dialog, [aria-modal="true"]') || document.body;
   useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false); }, [busy, onBusyChange]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -99,7 +101,7 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
     }}>
       <button type="button" role="menuitem" onClick={() => { dismissMenu(); input.current?.click(); }}><ImagePlus size={16} aria-hidden="true" />Change photo</button>
       <button type="button" role="menuitem" className="profile-photo-menu-remove" onClick={removePhoto}><Trash2 size={16} aria-hidden="true" />Remove photo</button>
-    </div>, document.body)}
+    </div>, menuHost)}
     {selectedPhoto && <ProfilePhotoCropDialog file={selectedPhoto} busy={busy} uploadError={error} onCancel={() => { setSelectedPhoto(null); setError(''); }} onSave={save} />}
   </section>;
 }

@@ -148,24 +148,6 @@ export async function updateProfile({ requester, userId, updates }) {
   );
 
   const updatedProfile = await getProfileByUserId(userId);
-  const changes = {};
-  for (const [field, before, after] of [
-    ["phone_number", currentProfile.phone_number, updatedProfile.phone_number],
-    ["first_name", currentProfile.first_name, updatedProfile.first_name],
-    ["last_name", currentProfile.last_name, updatedProfile.last_name]
-  ]) {
-    if (String(before ?? "") !== String(after ?? "")) changes[field] = { before: before ?? null, after: after ?? null };
-  }
-  await recordAuditLogSafely({
-    actor: requester,
-    action: AUDIT_ACTIONS.ACCOUNT_UPDATED,
-    entityType: "USER_ACCOUNT",
-    entityId: userId,
-    entityReference: updatedProfile.email,
-    description: `${updatedProfile.role} account profile ${updatedProfile.email} was updated.`,
-    metadata: { account_role: updatedProfile.role, changes }
-  });
-
   return {
     profile: updatedProfile
   };

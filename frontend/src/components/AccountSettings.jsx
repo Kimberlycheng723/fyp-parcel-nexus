@@ -12,6 +12,7 @@ import { ProfilePhoto } from './ProfilePhoto.jsx';
 import { EmailVerificationDialog } from './EmailVerificationDialog.jsx';
 import { AuthFieldError } from './AuthFieldError.jsx';
 import { ModalBackdrop } from './ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 function SignOutAllDialog({ action, busy, error, onCancel, onConfirm }) {
   const root = useRef(null), cancel = useRef(null);
@@ -138,7 +139,7 @@ export function AccountSettings({ onClose, initialSection = 'profile', focusActi
   function ask(mode, session) { setRenamingId(null); setSignOutError(''); setConfirm({ mode, session }); }
   const others = sessions.filter(session => !session.is_current);
   const tabs = [{ key: 'profile', label: 'My Profile', icon: UserRound, description: 'Manage your personal information and contact details.' }, { key: 'security', label: 'Security', icon: ShieldCheck, description: 'Manage your password and signed-in devices.' }, { key: 'notifications', label: 'Notifications', icon: Bell, description: user?.role === 'SUPER_ADMIN' ? 'Choose how account and security updates reach you.' : 'Choose how parcel and issue updates reach you.' }];
-  function changeTab(key) { if (renameRequest.current) return; setRenamingId(null); setTab(key); if (isMobile) setMobilePage(true); pane.current?.scrollTo({ top: 0 }); }
+  function changeTab(key) { if (renameRequest.current || (key !== tab && blockUnsavedDismissal(pane.current))) return; setRenamingId(null); setTab(key); if (isMobile) setMobilePage(true); pane.current?.scrollTo({ top: 0 }); }
   function navigateTabs(event, index) {
     if (isMobile || !['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
     event.preventDefault();
@@ -153,7 +154,7 @@ export function AccountSettings({ onClose, initialSection = 'profile', focusActi
     <div role={isMobile ? 'navigation' : 'tablist'} aria-label="Account settings" aria-orientation={isMobile ? undefined : 'vertical'}>
     <div className="account-settings-tabs">{tabs.map(({ key, label, icon: Icon }, index) => <button key={key} ref={node => { tabRefs.current[index] = node; }} data-section={key} data-settings-entry type="button" role={isMobile ? undefined : 'tab'} id={`account-tab-${key}`} aria-controls={`account-panel-${key}`} aria-selected={isMobile ? undefined : tab === key} tabIndex={isMobile || tab === key ? 0 : -1}
       onClick={() => changeTab(key)} onKeyDown={event => navigateTabs(event, index)}><span className="account-settings-nav-symbol"><Icon size={19} aria-hidden="true" /></span><span>{label}</span>{isMobile && <ChevronRight className="account-settings-menu-chevron" size={18} aria-hidden="true" />}</button>)}</div></div></aside>
-    <div ref={pane} className="account-settings-pane" hidden={isMobile && !mobilePage}><header className={`account-settings-pane-header${tab === 'profile' ? ' is-profile-header' : ''}`}><div className="account-settings-page-title">{isMobile && <button type="button" className="account-settings-close" aria-label="Back to settings" title="Back to settings" disabled={busy || profileBusy || resetSending || renameSaving} onClick={() => { setRenamingId(null); setMobilePage(false); }}><ArrowLeft size={21} aria-hidden="true" /></button>}<div><h2 ref={pageTitle} tabIndex={-1}>{tabs.find(item => item.key === tab).label}</h2><p className="account-settings-profile-description">{tabs.find(item => item.key === tab).description}</p></div></div>{closeButton}</header>
+    <div ref={pane} className="account-settings-pane" hidden={isMobile && !mobilePage}><header className={`account-settings-pane-header${tab === 'profile' ? ' is-profile-header' : ''}`}><div className="account-settings-page-title">{isMobile && <button type="button" className="account-settings-close" aria-label="Back to settings" title="Back to settings" disabled={busy || profileBusy || resetSending || renameSaving} onClick={() => { if (blockUnsavedDismissal(pane.current)) return; setRenamingId(null); setMobilePage(false); }}><ArrowLeft size={21} aria-hidden="true" /></button>}<div><h2 ref={pageTitle} tabIndex={-1}>{tabs.find(item => item.key === tab).label}</h2><p className="account-settings-profile-description">{tabs.find(item => item.key === tab).description}</p></div></div>{closeButton}</header>
     <div className="account-settings-panels">
     <div role="tabpanel" id="account-panel-profile" aria-labelledby="account-tab-profile" hidden={tab !== 'profile'}><ProfilePage embedded active={tab === 'profile' && (!isMobile || mobilePage)} onCancel={isMobile ? () => setMobilePage(false) : undefined} onBusyChange={setProfileBusy} /></div>
     <section className="account-settings-section account-security-panel" id="account-panel-security" role="tabpanel" aria-labelledby="account-tab-security" hidden={tab !== 'security'}>
@@ -166,10 +167,10 @@ export function AccountSettings({ onClose, initialSection = 'profile', focusActi
           : sessions.length ? <ul className="account-device-list">{sessions.map(session => {
             const Icon = session.device_type === 'PHONE' ? Smartphone : session.device_type === 'TABLET' ? Tablet : Laptop;
             return <li key={session.session_id}><span className="account-device-symbol"><Icon size={23} aria-hidden="true" /></span><div>
-              {renamingId === session.session_id ? <form className="account-device-rename" onSubmit={event => saveDeviceName(event, session)} onKeyDown={event => {
+              {renamingId === session.session_id ? <form className="account-device-rename" data-unsaved-changes={deviceName !== accountDeviceTitle(session)} data-unsaved-busy={renameSaving} onSubmit={event => saveDeviceName(event, session)} onKeyDown={event => {
                 if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!renameSaving) finishRename(session.session_id); }
               }}><div className="account-device-rename-controls"><input ref={renameInput} aria-label="Device name" maxLength={60} value={deviceName} disabled={renameSaving} aria-invalid={Boolean(renameError)} aria-describedby={renameError ? `device-name-error-${session.session_id}` : undefined} onChange={event => { setDeviceName(event.target.value); setRenameError(''); }} />
-                <button type="submit" className="account-device-edit" aria-label="Save device name" title="Save device name" disabled={renameSaving}><Check size={16} aria-hidden="true" /></button>
+                <button data-unsaved-save type="submit" className="account-device-edit" aria-label="Save device name" title="Save device name" disabled={renameSaving}><Check size={16} aria-hidden="true" /></button>
                 <button type="button" className="account-device-edit" aria-label="Cancel renaming" title="Cancel renaming" disabled={renameSaving} onClick={() => finishRename(session.session_id)}><X size={16} aria-hidden="true" /></button></div>
                 <AuthFieldError id={`device-name-error-${session.session_id}`} message={renameError} /></form>
                 : <div className="account-device-title"><strong>{accountDeviceTitle(session)}</strong><button ref={node => { if (node) renameTriggers.current.set(session.session_id, node); else renameTriggers.current.delete(session.session_id); }} type="button" className="account-device-edit" aria-label={`Rename ${accountDeviceTitle(session)}`} title="Rename device" disabled={busy || renameSaving} onClick={() => startRename(session)}><Pencil size={14} aria-hidden="true" /></button>{session.is_current && !isMobile && <span className="account-current-device">This device</span>}</div>}

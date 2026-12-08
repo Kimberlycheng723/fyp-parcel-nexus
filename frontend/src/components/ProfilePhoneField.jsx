@@ -7,9 +7,10 @@ import { AuthFieldError } from './AuthFieldError.jsx';
 
 const countries = getCountries().sort((a, b) => labels[a].localeCompare(labels[b]));
 
-export function ProfilePhoneField({ country, number, onChange, readOnly, inputId, showLabel = true, error = '' }) {
+export function ProfilePhoneField({ country, number, onChange, readOnly, inputId, showLabel = true, error = '', errorId, placeholder }) {
   const id = useId(), root = useRef(null), trigger = useRef(null), searchInput = useRef(null);
   const numberId = inputId || `${id}-number`;
+  const errorMessageId = errorId || `${numberId}-error`;
   const [open, setOpen] = useState(false), [search, setSearch] = useState(''), [active, setActive] = useState(0);
   const options = useMemo(() => countries.filter(code => `${labels[code]} +${getCountryCallingCode(code)}`.toLowerCase().includes(search.toLowerCase())), [search]);
   useEffect(() => {
@@ -28,11 +29,11 @@ export function ProfilePhoneField({ country, number, onChange, readOnly, inputId
         onClick={() => { setSearch(''); setActive(0); setOpen(value => !value); }}>
         <span>+{getCountryCallingCode(country)}</span><ChevronDown size={13} aria-hidden="true" />
       </button>
-      <input id={numberId} type="tel" inputMode="tel" autoComplete="tel-national" maxLength={25} value={number} readOnly={readOnly}
-        aria-invalid={Boolean(error)} aria-describedby={error ? `${numberId}-error` : undefined}
+      <input id={numberId} type="tel" inputMode="tel" autoComplete="tel-national" maxLength={25} value={number} readOnly={readOnly} placeholder={placeholder}
+        aria-invalid={Boolean(error)} aria-describedby={error ? errorMessageId : undefined}
         onChange={event => { const value = event.target.value; if (value.trim().startsWith('+')) { const next = splitProfilePhone(value); onChange(next.country, next.national); } else onChange(country, value); }} />
     </div>
-    <AuthFieldError id={`${numberId}-error`} message={error} />
+    <AuthFieldError id={errorMessageId} message={error} />
     {open && <div className="profile-country-menu" role="dialog" aria-label="Choose phone country" onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
     }}><div className="profile-country-search"><Search size={15} aria-hidden="true" /><input ref={searchInput} type="search" aria-label="Search countries" placeholder="Search country or code" value={search}

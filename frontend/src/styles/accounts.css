@@ -60,12 +60,25 @@
   color: var(--navy);
 }
 
-.accounts-tabs span {
-  border: 1px solid #9eb2c8;
+:is(.accounts-tabs, .resident-tabs) > button > span {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 19px;
   border-radius: 999px;
-  padding: 0 6px;
+  padding-inline: 6px;
+  background: var(--workspace-search);
+  color: var(--workspace-muted);
   font-size: var(--font-size-caption);
-  line-height: 17px;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+:is(.accounts-tabs, .resident-tabs) > button.active > span {
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-nav-accent);
 }
 
 .accounts-toolbar {

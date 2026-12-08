@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AuthLayout } from "../components/AuthLayout.jsx";
 import { AuthFieldError } from "../components/AuthFieldError.jsx";
 import { Spinner } from "../components/Spinner.jsx";
-import { SESSION_EXPIRED_MESSAGE, useAuth } from "../context/AuthContext.jsx";
+import { OTHER_TAB_SIGNED_OUT_MESSAGE, SESSION_EXPIRED_MESSAGE, useAuth } from "../context/AuthContext.jsx";
 import { navigate } from "../utils/navigation.js";
 import { signInDestination } from '../utils/securityAlerts.js';
 import { ForgotPasswordPage } from "./ForgotPasswordPage.jsx";
@@ -28,7 +28,7 @@ export function LoginPage({ resetPassword = false }) {
     setError("");
     if (resetPassword) {setPassword("");setShowPassword(false);}
     const sessionNotice = sessionStorage.getItem(SESSION_NOTICE_KEY);
-    if (sessionNotice) {setNotice(SESSION_EXPIRED_MESSAGE);sessionStorage.removeItem(SESSION_NOTICE_KEY);}
+    if (sessionNotice) {setNotice(sessionNotice === OTHER_TAB_SIGNED_OUT_MESSAGE ? sessionNotice : SESSION_EXPIRED_MESSAGE);sessionStorage.removeItem(SESSION_NOTICE_KEY);}
   }, [resetPassword]);
 
   async function handleSubmit(event) {
@@ -60,12 +60,12 @@ export function LoginPage({ resetPassword = false }) {
       skipTarget={resetPassword ? "#forgot-email" : "#email"} transitionKey={resetPassword}>
               {resetPassword ? <ForgotPasswordPage /> : <>
               <h2 id="sign-in">Welcome Back !</h2>
-              <p className="pr-intro">Sign in to see what&apos;s waiting for you.</p>
+              <p className="pr-intro login-sign-in-intro">Sign in to see what&apos;s waiting for you.</p>
               <form onSubmit={handleSubmit} noValidate>
                 {notice && <p className="login-notice auth-form-error" role="status">{notice}</p>}
                 <div className="pr-field">
                   <label htmlFor="email">Email address</label>
-                  <input id="email" type="email" value={email} onChange={(event) => {setEmail(event.target.value);setFieldErrors((previous) => ({...previous, email: ""}));}}
+                  <input id="email" type="email" value={email} onChange={(event) => {setEmail(event.target.value);setNotice("");setError("");setFieldErrors((previous) => ({...previous, email: ""}));}}
                   placeholder="Enter your email address" autoComplete="username" required disabled={isLoading}
                   aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? "email-error" : undefined} />
                   <AuthFieldError id="email-error" message={fieldErrors.email} />
@@ -73,11 +73,11 @@ export function LoginPage({ resetPassword = false }) {
                 <div className="pr-field">
                   <div className="pr-field-label">
                     <label htmlFor="password">Password</label>
-                    <button className="pr-text-button" type="button" onClick={() => navigate("/forgot-password")}>Forgot password?</button>
+                    <button className="pr-text-button login-forgot-desktop" type="button" onClick={() => navigate("/forgot-password")}>Forgot password?</button>
                   </div>
                   <div className="pr-password-input">
                     <input id="password" type={showPassword ? "text" : "password"} value={password}
-                    onChange={(event) => {setPassword(event.target.value);setFieldErrors((previous) => ({...previous, password: ""}));}} placeholder="Enter your password"
+                    onChange={(event) => {setPassword(event.target.value);setNotice("");setError("");setFieldErrors((previous) => ({...previous, password: ""}));}} placeholder="Enter your password"
                     autoComplete="current-password" required disabled={isLoading}
                     aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? "password-error" : undefined} />
                     <button type="button" aria-label={showPassword ? "Hide password" : "Show password"}
@@ -87,10 +87,13 @@ export function LoginPage({ resetPassword = false }) {
                   </div>
                   <AuthFieldError id="password-error" message={fieldErrors.password} />
                 </div>
-                <label className="pr-remember">
-                  <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} disabled={isLoading} />
-                  <span>Remember me</span>
-                </label>
+                <div className="login-form-options">
+                  <label className="pr-remember">
+                    <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} disabled={isLoading} />
+                    <span>Remember me</span>
+                  </label>
+                  <button className="pr-text-button login-forgot-mobile" type="button" onClick={() => navigate("/forgot-password")}>Forgot password?</button>
+                </div>
                 {error && <p className="auth-form-error" role="alert">{error}</p>}
                 <button className="pr-primary" type="submit" disabled={isLoading}>
                   {isLoading ? <Spinner label="Signing in" /> : "Sign in"}

@@ -37,6 +37,14 @@ const NOTIFICATION_TYPE_DETAILS = {
     label: "Overdue Reminder",
     description: "Notifications when a parcel passes its collection deadline."
   },
+  PARCEL_UNIT_CHANGED: {
+    label: 'Parcel Unit Changes',
+    description: 'Notifications when staff correct a parcel assigned to your unit.'
+  },
+  PARCEL_ROOM_CHANGED: {
+    label: 'Parcel Room Changes',
+    description: 'Notifications when staff change the storage room for your parcel.'
+  },
   DISPUTE_UPDATED: {
     label: "Issue Updates",
     description: "Notifications about changes to your issues."
@@ -96,6 +104,9 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
   const separateSettings = embedded || ['RESIDENT', 'GUARD'].includes(profile?.role);
   const isSuperAdmin = profile?.role === "SUPER_ADMIN";
   const isNamedRole = profile && profile.role !== "RESIDENT";
+  const baseline = emptyProfileForm(profile, sentEmail);
+  const profileDirty = Boolean(profile && isEditing && (['email', 'full_name',
+    ...(separateSettings ? ['phone_country', 'phone_national'] : ['phone_number'])].some(key => form[key] !== baseline[key])));
 
   async function loadProfile() {
     setIsLoading(true);
@@ -255,7 +266,7 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
 
   return (
     <ProfileLayout embedded={embedded} profile={profile}>
-      <Content className={`profile-page animate-rise${separateSettings ? ' account-profile-page account-profile-redesign' : ''}`}>
+      <Content data-unsaved-changes={profileDirty} data-unsaved-busy={isSaving || photoBusy} className={`profile-page animate-rise${separateSettings ? ' account-profile-page account-profile-redesign' : ''}`}>
         <div className={separateSettings ? 'account-profile-editor' : undefined}>
         {separateSettings && <ProfilePhoto profile={profile} onUpdated={setProfile} onBusyChange={setPhotoBusy} panel />}
         <section className={`settings-card${separateSettings ? ' is-profile-summary' : ''}`}>
@@ -325,7 +336,7 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
               </button>
 
               {isEditing && (
-                <button className="save-button" type="submit" disabled={isSaving}>
+                <button data-unsaved-save className="save-button" type="submit" disabled={isSaving}>
                   {isSaving ? <Spinner label="Saving" /> : saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : <><Save size={16} /> Save changes</>}
                 </button>
               )}
@@ -335,7 +346,7 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
         </div>
 
         {separateSettings && <div className="profile-external-actions">
-          {isEditing && <button className="save-button settings-profile-save" type="submit" form="profile-contact-form" disabled={isSaving || photoBusy} aria-live="polite" data-saved={saveFeedback.saved}>
+          {isEditing && <button data-unsaved-save className="save-button settings-profile-save" type="submit" form="profile-contact-form" disabled={isSaving || photoBusy} aria-live="polite" data-saved={saveFeedback.saved}>
             {isSaving ? <Spinner label="Saving" /> : saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : 'Save Changes'}
           </button>}
           <button className="secondary-button profile-cancel-button" type="button" disabled={isSaving} onClick={() => { setForm(emptyProfileForm(profile, sentEmail)); setError(''); setEmailError(''); setFieldErrors({}); saveFeedback.clearSaved(); if (embedded) onCancel?.(); else setIsEditing(value => !value); }}>
@@ -552,7 +563,7 @@ export function NotificationPreferences({ role }) {
   }
 
   return (
-    <section className="settings-card">
+    <section className="settings-card" data-unsaved-changes={hasChanges} data-unsaved-busy={isSaving || Boolean(pendingPushType)}>
       <div className="card-heading">
         <div>
           <h2>Notifications</h2>
@@ -609,7 +620,10 @@ export function NotificationPreferences({ role }) {
 
       <div className="preference-card-action">
         <AuthFieldError id="notification-save-error" message={preferenceError} />
+        {hasChanges && <button type="button" className="secondary-button" disabled={isSaving || Boolean(pendingPushType)}
+          onClick={() => { setPreferences(savedPreferences); setPreferenceError(''); saveFeedback.clearSaved(); }}>Discard changes</button>}
         <button
+          data-unsaved-save
           className="save-preferences-button"
           data-saved={saveFeedback.saved} aria-live="polite"
           type="button"

@@ -59,7 +59,7 @@ export function ResetPasswordPage() {
 
   return (
     <AuthLayout titleId="reset-page-title" skipTarget="#new-password">
-      <form onSubmit={handleSubmit} noValidate>
+      <form className="auth-password-form" onSubmit={handleSubmit} noValidate>
         <h2 id="reset-page-title" tabIndex={-1}>Reset your password</h2>
         <p className="pr-intro">Enter a new password for your account.</p>
 
@@ -138,7 +138,7 @@ export function ActivateAccountPage() {
 
   return (
     <AuthLayout titleId="activate-page-title" skipTarget="#activation-password">
-      <form onSubmit={handleSubmit} noValidate>
+      <form className="auth-password-form" onSubmit={handleSubmit} noValidate>
         <h2 id="activate-page-title" tabIndex={-1}>Set your new password</h2>
         <p className="pr-intro">For your security, please set a new password before continuing to your account.</p>
 

@@ -4,6 +4,7 @@
 .accounts-compact-page .accounts-search > svg { flex-shrink: 0; }
 .accounts-compact-page .accounts-search input { height: 34px; padding: 4px 0; color: var(--workspace-ink); font-size: var(--font-size-label); }
 .accounts-filter-controls { display: flex; flex: 0 0 auto; align-items: center; margin-left: 0; color: var(--workspace-muted); }
+.accounts-filter-controls .account-status-dropdown { width: min(200px, 100%); }
 .accounts-compact-page .accounts-export-button { min-height: 36px; margin-left: auto; gap: 8px; padding: 0 12px; border-radius: 6px; font-size: var(--font-size-label); white-space: nowrap; }
 .accounts-compact-page .accounts-status-filter { width: 216px; min-width: 0; height: 36px; gap: 0; padding: 0; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); font-weight: var(--weight-regular); }
 .accounts-compact-page .accounts-status-filter select { width: 100%; min-width: 0; height: 34px; padding: 4px 30px 4px 12px; border: 0; border-radius: 6px; color: var(--workspace-ink); background: transparent; font-size: var(--font-size-label); font-weight: var(--weight-regular); cursor: pointer; }

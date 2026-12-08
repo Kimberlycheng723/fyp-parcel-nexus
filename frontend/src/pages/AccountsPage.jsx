@@ -3,7 +3,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
-  ChevronDown,
+  Filter,
   Clock,
   Download,
   Home,
@@ -20,7 +20,10 @@ import {
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
+import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/MobileFilters.jsx';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { useSearchQuery } from '../hooks/useSearchQuery.js';
@@ -31,6 +34,8 @@ import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js'
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
+import { csvExportFilename } from '../utils/exportFilenames.js';
+import { downloadAuditedFile } from '../utils/auditedDownload.js';
 
 const STATUS_OPTIONS = [
   { label: "All statuses", value: "" },
@@ -162,21 +167,13 @@ function buildCsvRows(role, rows) {
   ];
 }
 
-function exportAccountsCsv(role, rows) {
+function exportAccountsCsv(role, rows, filterLabels) {
   const csv = buildCsvRows(role, rows)
     .map((row) => row.map(csvEscape).join(","))
     .join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  const roleName = role === "ADMIN" ? "admin" : role === "GUARD" ? "guard" : "resident";
-
-  link.href = url;
-  link.download = `parcel-nexus-${roleName}-accounts.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  return downloadAuditedFile(blob, { dataset: 'Accounts', filename: csvExportFilename('Accounts', filterLabels),
+    filters: filterLabels, recordCount: rows.length });
 }
 
 function accountName(user) {
@@ -233,6 +230,7 @@ export function AccountsPage() {
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(10);
   const requestVersion = useRef(0);
   const [status, setStatus] = useState("");
+  const mobileFilters = useMobileFilters(status);
   const [sorting, setSorting] = useState(null);
   const sortKey = sorting?.role === activeRole ? sorting.key : activeRole === "RESIDENT" ? "unit" : "name";
   const sortDirection = sorting?.role === activeRole ? sorting.direction : "asc";
@@ -448,7 +446,8 @@ export function AccountsPage() {
         setError("No records available to export.");
         return;
       }
-      exportAccountsCsv(role, rows);
+      await exportAccountsCsv(role, rows, [ROLE_LABELS[role], STATUS_OPTIONS.find(option => option.value === status && status)?.label,
+        search.trim() && `Search ${search.trim()}`]);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -499,7 +498,7 @@ export function AccountsPage() {
         )}
 
         <section className="accounts-toolbar" aria-label="Filter accounts">
-          <label className="accounts-search">
+          <div className="accounts-search">
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
@@ -508,23 +507,17 @@ export function AccountsPage() {
               onChange={(event) => setSearch(event.target.value)}
               placeholder={activeRole === 'RESIDENT' ? 'Search by unit, email or phone...' : 'Search by name, email or phone...'}
             />
-          </label>
-
-          <div className="accounts-filter-controls">
-            <label className="accounts-status-filter">
-              <span className="sr-only">Account status</span>
-              <select aria-label="Account status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); setOpenMenuId(null); }}>
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option.label} value={option.value}>{option.label}</option>
-                ))}
-              </select>
-              <ChevronDown size={14} aria-hidden="true" />
-            </label>
+            <MobileFilterToggle {...mobileFilters.toggle} />
           </div>
 
+          <MobileFilterPanel {...mobileFilters.panel} onReset={() => { setStatus(''); setPage(1); setOpenMenuId(null); }}><div className="accounts-filter-controls">
+            <ParcelFilterDropdown id="account-status" className="account-status-dropdown" icon={Filter} label="Status:" ariaLabel="Account status"
+              options={STATUS_OPTIONS} value={status} onChange={value => { setStatus(value); setPage(1); setOpenMenuId(null); }} />
+          </div></MobileFilterPanel>
+
           <button className="secondary-button accounts-export-button" type="button" onClick={handleExport}
-            disabled={isLoading || isExporting} aria-busy={isExporting} title={`Export ${ROLE_LABELS[activeRole].toLowerCase()} accounts`}>
-            {isExporting ? <Spinner label="Exporting accounts" /> : <Download size={16} aria-hidden="true" />} Export
+            disabled={isLoading || isExporting} aria-busy={isExporting} title={`Export ${ROLE_LABELS[activeRole].toLowerCase()} accounts`} aria-label={`Export ${ROLE_LABELS[activeRole].toLowerCase()} accounts`}>
+            {isExporting ? <Spinner label="Exporting accounts" /> : <Download size={16} aria-hidden="true" />} <span className="export-label">Export</span>
           </button>
 
         </section>
@@ -794,6 +787,9 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
   const [error, setError] = useState("");
   const [phoneError, setPhoneError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const initialForm = useRef(form);
+  const dirty = ['fullName', 'email', 'phone_country', 'phone_national', 'full_unit_code']
+    .some(key => form[key] !== (mode === 'create' ? emptyCreateForm(form.role) : initialForm.current)[key]);
 
   const role = form.role;
   const isCreate = mode === "create";
@@ -893,7 +889,7 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
   }
 
   return (
-    <ModalShell title={title} subtitle={subtitle} onClose={onClose} className="account-form-modal" headerContent={
+    <ModalShell title={title} subtitle={subtitle} onClose={onClose} dirty={dirty} busy={isSaving} className="account-form-modal" headerContent={
         canChooseRole && <div className="account-role-picker" role="tablist" aria-label="Account type" onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || isSaving) return;
           event.preventDefault();
@@ -982,8 +978,8 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
             </label>
           )}
           <div className="modal-footer-actions">
-            <button className="secondary-button" type="button" onClick={onClose}>Cancel</button>
-            <button className="dark-action-button" type="submit" disabled={isSaving}>
+            <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving}>Cancel</button>
+            <button data-unsaved-save className="dark-action-button" type="submit" disabled={isSaving}>
               {isSaving ? <Spinner label="Saving" /> : <><Check size={16} /> {isCreate ? "Save & Send Activation" : "Save changes"}</>}
             </button>
           </div>
@@ -1050,7 +1046,7 @@ function StatusConfirmModal({ action, user, onClose, onSaved }) {
   );
 }
 
-function ModalShell({ title, subtitle, onClose, children, compact, headerContent, className = '' }) {
+function ModalShell({ title, subtitle, onClose, children, compact, headerContent, className = '', dirty = false, busy = false }) {
   const dialog = useRef(null);
 
   useEffect(() => {
@@ -1065,8 +1061,8 @@ function ModalShell({ title, subtitle, onClose, children, compact, headerContent
   }, []);
 
   return (
-    <ModalBackdrop className="modal-backdrop accounts-modal-backdrop" onClose={onClose}>
-      <section ref={dialog} className={`account-modal animate-modal ${compact ? "compact-modal" : ""} ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={event => {
+    <ModalBackdrop className="modal-backdrop accounts-modal-backdrop" onClose={onClose} disabled={busy}>
+      <section ref={dialog} data-unsaved-changes={dirty} data-unsaved-busy={busy} className={`account-modal animate-modal ${compact ? "compact-modal" : ""} ${className}`} role="dialog" aria-modal="true" aria-label={title} onKeyDown={event => {
         if (event.key !== 'Tab') return;
         const items = [...dialog.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]')]
           .filter(item => item.tabIndex >= 0 && item.getClientRects().length && !item.closest('[hidden]'));
@@ -1081,7 +1077,7 @@ function ModalShell({ title, subtitle, onClose, children, compact, headerContent
               <h2>{title}</h2>
               {subtitle && <p>{subtitle}</p>}
             </div>
-            <button className="icon-only-button" type="button" onClick={onClose} title="Close">
+            <button className="icon-only-button" type="button" onClick={() => { if (!blockUnsavedDismissal(dialog.current)) onClose(); }} disabled={busy} title="Close">
               <X size={18} />
             </button>
           </div>

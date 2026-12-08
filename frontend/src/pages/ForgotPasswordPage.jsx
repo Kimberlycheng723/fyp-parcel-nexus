@@ -52,8 +52,8 @@ export function ForgotPasswordPage() {
   return (
     <>
       <h2 id="reset-password-title">Reset your password</h2>
-      <p className="pr-intro">Enter your email address and we’ll send you instructions to reset your password.</p>
-      <form onSubmit={handleSubmit} noValidate>
+      <p className="pr-intro">Enter your email address<span className="forgot-password-desktop-detail"> and we’ll send you instructions to reset your password.</span><span className="forgot-password-mobile-period">.</span></p>
+      <form className="auth-recovery-form" onSubmit={handleSubmit} noValidate>
         <div className="pr-field">
           <label htmlFor="forgot-email">Email address</label>
             <input

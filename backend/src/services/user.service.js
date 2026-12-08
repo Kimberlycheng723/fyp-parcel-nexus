@@ -280,12 +280,14 @@ export async function createManagedUser({ requester, input }) {
     await recordAuditLog({
       client,
       actor: requester,
-      action: AUDIT_ACTIONS.ACCOUNT_CREATED,
+      action: data.role === 'ADMIN' ? AUDIT_ACTIONS.ADMIN_ACCOUNT_CREATED : AUDIT_ACTIONS.USER_ACCOUNT_CREATED,
       entityType: "USER_ACCOUNT",
       entityId: insertResult.rows[0].user_id,
       entityReference: data.email,
       description: `${data.role} account ${data.email} was created.`,
       metadata: {
+        first_name: data.firstName,
+        last_name: data.lastName,
         account_role: data.role,
         account_status: "PENDING_ACTIVATION",
         unit: data.role === "RESIDENT" ? data.fullUnitCode : null
@@ -537,15 +539,16 @@ export async function updateManagedUser({ requester, userId, updates }) {
     addChange("first_name", currentUser.first_name, updatedUser.first_name);
     addChange("last_name", currentUser.last_name, updatedUser.last_name);
     addChange("unit", currentUser.full_unit_code, updatedUser.full_unit_code);
-    await recordAuditLog({
+    if (Object.keys(changes).length) await recordAuditLog({
       client,
       actor: requester,
-      action: AUDIT_ACTIONS.ACCOUNT_UPDATED,
+      action: AUDIT_ACTIONS.USER_DETAILS_EDITED,
       entityType: "USER_ACCOUNT",
       entityId: userId,
       entityReference: updatedUser.email,
       description: `${updatedUser.role} account ${updatedUser.email} was updated.`,
-      metadata: { account_role: updatedUser.role, changes }
+      metadata: { account_name: [updatedUser.first_name, updatedUser.last_name].filter(Boolean).join(' '),
+        account_role: updatedUser.role, unit: updatedUser.full_unit_code, changes }
     });
 
     await client.query("COMMIT");
@@ -630,13 +633,15 @@ export async function updateManagedUserStatus({ requester, userId, status }) {
   const updatedUser = await getUserRowById(userId);
   await recordAuditLogSafely({
     actor: requester,
-    action: normalizedStatus === "ACTIVE" ? AUDIT_ACTIONS.ACCOUNT_ACTIVATED : AUDIT_ACTIONS.ACCOUNT_DEACTIVATED,
+    action: normalizedStatus === "ACTIVE" ? AUDIT_ACTIONS.ACCOUNT_REACTIVATED : AUDIT_ACTIONS.ACCOUNT_DEACTIVATED,
     entityType: "USER_ACCOUNT",
     entityId: userId,
     entityReference: updatedUser.email,
-    description: `${updatedUser.role} account ${updatedUser.email} was ${normalizedStatus === "ACTIVE" ? "activated" : "deactivated"}.`,
+    description: `${updatedUser.role} account ${updatedUser.email} was ${normalizedStatus === "ACTIVE" ? "reactivated" : "deactivated"}.`,
     metadata: {
+      account_name: [updatedUser.first_name, updatedUser.last_name].filter(Boolean).join(' '),
       account_role: updatedUser.role,
+      unit: updatedUser.full_unit_code,
       changes: { status: { before: currentUser.status, after: normalizedStatus } }
     }
   });
@@ -693,6 +698,13 @@ export async function resendManagedActivationEmail({ requester, userId }) {
       failed: true
     };
   }
+
+  await recordAuditLogSafely({ actor: requester, action: AUDIT_ACTIONS.ACTIVATION_EMAIL_RESENT,
+    entityType: 'USER_ACCOUNT', entityId: userId, entityReference: user.email,
+    description: 'Activation email resend requested.',
+    metadata: { account_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+      account_role: user.role, unit: user.full_unit_code, email: user.email,
+      delivery_outcome: emailResult.sent ? 'Sent' : emailResult.skipped ? 'Not sent (skipped)' : 'Failed' } });
 
   return {
     message: emailResult.failed
