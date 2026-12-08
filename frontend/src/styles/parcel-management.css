@@ -187,9 +187,14 @@
   font-size: var(--font-size-secondary);
   outline: 0;
 }
+.parcel-management-search.is-photo-drop-target {
+  border-color: var(--workspace-accent);
+  background: var(--workspace-accent-surface);
+}
 
 .parcel-filter-dropdown {
   position: relative;
+  min-width: 0;
 }
 
 .parcel-filter-trigger {
@@ -223,10 +228,11 @@
 .parcel-filter-trigger svg { flex: 0 0 auto; color: var(--workspace-dark-muted, #68727e); }
 
 .parcel-filter-trigger.open,
-.parcel-filter-trigger:hover {
-  border-color: #9aa9b8;
-  background: var(--workspace-dark-soft, #f7f7f8);
+.parcel-filter-trigger:not(:disabled):hover {
+  border-color: var(--workspace-filter-border);
+  background: var(--workspace-search);
 }
+.parcel-filter-trigger:disabled { opacity: .55; cursor: default; }
 
 .parcel-filter-menu {
   position: absolute;
@@ -238,11 +244,12 @@
   max-width: calc(100vw - 32px);
   max-height: min(320px, 60dvh);
   overflow-y: auto;
-  border: 1px solid var(--workspace-dark-border, #d8dde3);
+  border: 1px solid var(--workspace-border);
   border-radius: 6px;
-  background: var(--workspace-dark-surface, #fff);
+  background: var(--workspace-surface);
   box-shadow: 0 16px 34px rgba(8, 16, 28, 0.14);
   padding: 5px;
+  translate: var(--filter-menu-shift, 0px) 0;
 }
 
 .parcel-filter-menu button {
@@ -264,14 +271,14 @@
 }
 
 .parcel-filter-menu button:hover {
-  background: var(--workspace-dark-soft, #f4f7fa);
+  background: var(--workspace-search);
 }
 .parcel-filter-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parcel-filter-menu button > svg { flex: 0 0 auto; }
 
 .parcel-filter-menu button.active {
-  background: var(--workspace-accent-soft, #f0edff);
-  color: var(--workspace-dark-ink, #27313d);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-ink);
 }
 
 .parcel-toolbar-actions {
@@ -490,6 +497,7 @@
   overflow: hidden;
 }
 
+.parcel-courier-badge.is-generic { background: var(--workspace-accent-soft); color: var(--workspace-sidebar-focus); }
 .parcel-courier-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .parcel-mobile-details .parcel-courier-identity { display: flex; grid-template-columns: none; gap: 8px; }
 
@@ -524,6 +532,11 @@
 .parcel-status-badge.collected {
   background: #dcf7e8;
   color: #126a36;
+}
+
+.parcel-status-badge.in-review {
+  background: var(--workspace-accent-surface);
+  color: var(--workspace-nav-accent);
 }
 
 .parcel-row-actions {
@@ -1123,23 +1136,6 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   font-weight: var(--weight-bold);
 }
 
-.parcel-edit-photo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-
-.parcel-edit-photo-actions .secondary-button {
-  min-height: 38px;
-  gap: 7px;
-  padding: 0 13px;
-  font-size: var(--font-size-label);
-}
-
-.parcel-edit-photo-actions .danger-lite {
-  color: #ba2d25;
-}
-
 .parcel-edit-modal footer {
   display: flex;
   flex: 0 0 auto;
@@ -1501,16 +1497,15 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-management-page { container: parcel-page / inline-size; }
 .parcel-management-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 420px) minmax(0, 464px);
+  grid-template-columns: minmax(220px, 420px) minmax(0, 1fr) auto;
+  grid-template-areas: 'search filters actions';
   align-items: center;
   justify-content: start;
   gap: 12px;
 }
-.parcel-management-toolbar .parcel-management-search { width: 100%; margin: 0; }
-.parcel-management-toolbar.has-export { grid-template-columns: minmax(220px, 420px) minmax(0, 1fr) auto; }
-.parcel-management-toolbar .parcel-export-button {
-  min-height: 36px;
-  margin-left: auto;
+.parcel-management-toolbar .parcel-management-search { grid-area: search; width: 100%; min-width: 0; margin: 0; }
+.parcel-search-actions { grid-area: actions; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.parcel-search-actions :is(.parcel-lens-button, .parcel-export-button) {
   gap: 8px;
   padding: 0 12px;
   border-radius: 6px;
@@ -1518,6 +1513,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   white-space: nowrap;
 }
 .parcel-filter-controls {
+  grid-area: filters;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) 40px;
   gap: 10px;
@@ -1552,13 +1548,16 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-filter-feedback:empty { display: none; }
 .parcel-filter-feedback [role="alert"] { color: var(--danger); overflow-wrap: anywhere; }
 @container parcel-page (max-width: 980px) {
-  .parcel-management-toolbar { grid-template-columns: minmax(0, 1fr); }
-  .parcel-management-toolbar.has-export { grid-template-columns: minmax(0, 1fr) auto; }
-  .parcel-management-toolbar.has-export .parcel-management-search { grid-column: 1 / -1; }
+  .parcel-management-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'search actions' 'filters filters';
+  }
 }
 @container parcel-page (max-width: 600px) {
-  .parcel-management-toolbar.has-export .parcel-filter-controls { grid-column: 1 / -1; }
-  .parcel-management-toolbar .parcel-export-button { grid-column: -2 / -1; min-height: 40px; }
+  .parcel-management-toolbar.has-export {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'actions';
+  }
   .parcel-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; gap: 10px; max-width: none; }
   .parcel-filter-controls .parcel-reset-button { width: 44px; height: 44px; min-height: 44px; }
   .parcel-management-toolbar :is(.parcel-management-search, .parcel-filter-trigger) { height: 44px; }
@@ -1592,7 +1591,14 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-sort-header svg { flex-shrink: 0; }
 .parcel-sort-header:hover, .parcel-sort-header.is-active { color: var(--workspace-ink); }
 .parcel-sort-header:focus-visible { outline: 2px solid var(--field-focus, #808080); outline-offset: 3px; }
-.parcel-mobile-date-sort { display: flex; gap: 24px; color: var(--workspace-muted); font-size: var(--font-size-label); }
+
+@media (max-width: 760px) {
+  .parcel-management-toolbar:has(> .parcel-search-actions) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'filters' 'actions';
+  }
+  .parcel-management-toolbar:has(> .parcel-search-actions) .parcel-filter-controls:not(:has(.parcel-reset-button)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 @media (min-width: 761px) and (max-width: 1100px) {
   .parcel-table-footer { padding: 14px 16px; }

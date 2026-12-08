@@ -1813,10 +1813,11 @@
 .registration-room-option > input:checked + .registration-room-card { border-color: var(--workspace-accent); background: color-mix(in srgb, var(--workspace-accent-soft) 60%, var(--workspace-surface)); }
 .registration-room-option > input:focus-visible + .registration-room-card { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
 .registration-room-choices:disabled .registration-room-option { cursor: wait; opacity: .6; }
-/* Display the supplied icon directly from its reference image, without redrawing it. */
-.registration-room-art { display: block; flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; background-image: url('../assets/registration-room-reference.png'); background-size: 551px 112px; background-position: -292px -35px; background-repeat: no-repeat; }
-.registration-room-option > input:checked + .registration-room-card .registration-room-art { background-position: -34px -35px; }
-:root[data-workspace-theme=dark] .parcel-registration-shell .registration-room-card .registration-room-art { background-color: #493f59; background-image: url('../assets/registration-room-dark-cutout.png'); background-size: 76px 76px; background-position: center; }
+/* Keep the supplied room artwork; theme its circle separately from the image. */
+.registration-room-art { position: relative; display: block; flex: 0 0 48px; width: 48px; height: 48px; overflow: hidden; border-radius: 50%; background: var(--workspace-search); }
+.registration-room-art::before { content: ''; position: absolute; inset: 0; background: url('../assets/registration-room-dark-cutout.png') center / 76px 76px no-repeat; filter: url('../assets/issues/blue-accents.svg#blue-accents'); }
+.registration-room-option > input:checked + .registration-room-card .registration-room-art { background-color: var(--workspace-accent-soft); }
+:root[data-workspace-theme=dark] .parcel-registration-shell .registration-room-card .registration-room-art { background-color: var(--workspace-avatar-surface); }
 .registration-room-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-body); font-weight: var(--weight-medium); line-height: 1.5; }
 .registration-room-radio { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; margin-left: auto; border: 2px solid var(--workspace-border-hover); border-radius: 50%; }
 .registration-room-option > input:checked + .registration-room-card .registration-room-radio { border-color: var(--workspace-accent); }
@@ -1844,6 +1845,16 @@
 .registration-room-retry { align-self: flex-start; margin-top: 8px; padding: 4px 0; border: 0; background: transparent; color: var(--workspace-nav-accent); font-size: var(--font-size-secondary); text-decoration: underline; text-underline-offset: 3px; }
 .parcel-registration-shell .courier-info-stage { display: flex; flex-direction: column; align-items: center; flex: 1; width: 100%; margin-inline: auto; padding: 72px 24px 48px; }
 .parcel-registration-shell .courier-info-card { width: min(100%, 704px); min-height: 0; padding: 28px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
+.registration-delivery-phone .profile-phone-shell { min-height: 46px; background: var(--workspace-surface); }
+.registration-delivery-phone .profile-phone-code { flex-basis: 88px; width: 88px; background: var(--workspace-surface); font-size: 14px; }
+.registration-delivery-phone .profile-phone-shell input { flex: 1; width: 100%; min-width: 0; height: 44px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 0 6px 6px 0; background: transparent; color: var(--workspace-ink); font: 400 14px/1.5 var(--font-body); }
+.registration-delivery-phone .profile-phone-shell input:focus { outline: none; box-shadow: none; }
+.registration-delivery-phone .profile-country-menu { z-index: 40; }
+.parcel-registration-shell .registration-delivery-phone :is(.profile-phone-code, .profile-country-menu button, .profile-country-search input) { color: var(--workspace-ink); }
+.parcel-registration-shell .registration-delivery-phone :is(.profile-phone-code, .profile-country-menu) span { color: inherit; font: 400 14px/1.5 var(--font-body); text-transform: none; letter-spacing: 0; }
+.registration-delivery-phone .profile-country-search input { min-width: 0; min-height: 32px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.registration-delivery-phone .profile-phone-shell.is-invalid { border-color: var(--registration-error-border); }
+@media (max-width: 700px) { .registration-delivery-phone .profile-phone-shell input { font-size: 16px; } }
 .parcel-registration-shell .courier-select-field > .parcel-field { margin-bottom: 24px; }
 .parcel-registration-shell :is(.registration-field-label, .parcel-field > span, .registration-room-picker > label) { margin-bottom: 8px; font-size: var(--font-size-control); font-weight: var(--weight-semibold); line-height: 1.5; }
 .parcel-registration-shell .parcel-entry-card { padding: 16px 20px 20px; }

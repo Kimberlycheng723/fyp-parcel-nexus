@@ -1,10 +1,13 @@
 import { pool } from "../db/pool.js";
+import { readCollectionPolicy } from './collectionPolicy.service.js';
 import { normalizeOptionalString, normalizeRequiredString } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { validateCollectionDateFilter } from "../utils/parcelCollectionDateFilter.js";
 import { parcelSorting } from '../utils/parcelSorting.js';
+import { correctParcelCollection, validateCollectionCorrection } from './parcelCollectionCorrection.service.js';
+import { deliverPersistedNotification, persistParcelRoomChangeNotification, persistParcelUnitChangeNotifications } from './notification.service.js';
 
 const MANAGEMENT_ROLES = ["ADMIN", "GUARD"];
 const EXPORT_ROLES = ["ADMIN"];
@@ -19,6 +22,7 @@ const PARCEL_DETAIL_COLUMNS = `
   p.tracking_number,
   p.courier_id,
   p.unit_id,
+  p.resident_user_id,
   p.registered_by,
   p.delivery_person_contact,
   p.parcel_photo_url,
@@ -104,18 +108,6 @@ function toPositiveInteger(value, fallback, max) {
 
 function isUuid(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
-
-function normalizeDateTimeInput(value) {
-  if (value === null) {
-    return null;
-  }
-
-  if (value instanceof Date) {
-    return value;
-  }
-
-  return normalizeOptionalString(value);
 }
 
 function toSafeUser(row, prefix) {
@@ -212,6 +204,15 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
 
   if (!includeDeleted) {
     whereClauses.push("p.deleted_at IS NULL");
+  }
+  if (filters.overdue_bucket !== undefined && filters.overdue_bucket !== '') {
+    const buckets = { '1-7': [0,7], '8-30': [8,30], '31-60': [31,60], '61-plus': [61,null] };
+    if (typeof filters.overdue_bucket !== 'string' || !Object.hasOwn(buckets, filters.overdue_bucket)) return { error: 'INVALID_OVERDUE_BUCKET' };
+    const [from,to] = buckets[filters.overdue_bucket];
+    whereClauses.push("p.status IN ('PENDING','PENDING_COLLECTION') AND p.collection_deadline < NOW()");
+    const age = 'FLOOR(EXTRACT(EPOCH FROM (NOW()-p.collection_deadline))/86400)';
+    params.push(from); whereClauses.push(`${age} >= $${params.length}`);
+    if (to !== null) { params.push(to); whereClauses.push(`${age} <= $${params.length}`); }
   }
 
   if (search) {
@@ -503,6 +504,11 @@ export async function updateParcel({ requester, parcelId, updates }) {
   }
 
   if (!updates || typeof updates !== "object" || Array.isArray(updates)) return { error: "INVALID_PARCEL_UPDATES" };
+  if (['registered_by', 'registered_by_user', 'created_at', 'registered_at', 'collected_at', 'collection_deadline', 'updated_at']
+    .some(field => Object.hasOwn(updates, field))) return { error: 'PARCEL_READ_ONLY_FIELDS' };
+  if (Object.hasOwn(updates, 'status') && Object.keys(updates).every(key => ['status', 'reason'].includes(key))) {
+    return updateParcelStatus({ requester, parcelId, status: updates.status, reason: updates.reason });
+  }
   const hasRoomUpdate = Object.hasOwn(updates, "parcel_room_id");
   const roomValidation = hasRoomUpdate ? validateParcelRoomId(updates.parcel_room_id) : {};
   if (roomValidation.error) return roomValidation;
@@ -512,26 +518,42 @@ export async function updateParcel({ requester, parcelId, updates }) {
     const reject = async (error) => { await client.query("ROLLBACK"); return { error }; };
     const currentParcel = await getParcelRowById(parcelId, { lock: true }, client);
     if (!currentParcel) return await reject("PARCEL_NOT_FOUND");
+    const correctCollection = Object.hasOwn(updates, 'status');
+    const correction = correctCollection ? validateCollectionCorrection(currentParcel, updates.status, updates.reason) : null;
+    if (correction?.error) return await reject(correction.error);
 
     const trackingNumber = normalizeRequiredString(updates.tracking_number ?? currentParcel.tracking_number);
+    if (trackingNumber !== currentParcel.tracking_number && currentParcel.status === 'COLLECTED') {
+      return await reject('COLLECTED_PARCEL_TRACKING_LOCKED');
+    }
     const courierId = normalizeRequiredString(updates.courier_id ?? currentParcel.courier_id);
     const unitId = normalizeRequiredString(updates.unit_id ?? currentParcel.unit_id);
-    if (unitId !== currentParcel.unit_id && currentParcel.status === 'COLLECTED') {
-      return await reject('COLLECTED_PARCEL_UNIT_LOCKED');
+    const unitChanged = unitId !== currentParcel.unit_id;
+    const resetCollectionDeadline = unitChanged && ['PENDING', 'PENDING_COLLECTION'].includes(currentParcel.status);
+    const unitChangeReason = typeof updates.unit_change_reason === 'string' ? updates.unit_change_reason.trim() : '';
+    if (unitChanged && !unitChangeReason) return await reject('UNIT_CHANGE_REASON_REQUIRED');
+    if (unitChanged && unitChangeReason.length > 500) return await reject('UNIT_CHANGE_REASON_TOO_LONG');
+    if (unitChanged) {
+      const reservation = await client.query(`SELECT 1 FROM collection_verification_reservations r
+        JOIN collection_verification_sessions s USING(session_id) WHERE r.parcel_id=$1
+          AND s.status='AWAITING_VERIFICATION' AND s.expires_at>clock_timestamp()`, [parcelId]);
+      if (reservation.rowCount) return await reject('PARCEL_COLLECTION_IN_PROGRESS');
     }
     const deliveryPersonContact = normalizeRequiredString(
       updates.delivery_person_contact ?? currentParcel.delivery_person_contact
     );
     const parcelPhotoUrl = updates.parcel_photo_url === null
       ? null : normalizeOptionalString(updates.parcel_photo_url ?? currentParcel.parcel_photo_url);
-    const collectionDeadline = updates.collection_deadline === null
-      ? null : normalizeDateTimeInput(updates.collection_deadline ?? currentParcel.collection_deadline);
+    if (currentParcel.parcel_photo_url && !parcelPhotoUrl) return await reject('REGISTRATION_PHOTO_REMOVAL_NOT_ALLOWED');
     const roomId = hasRoomUpdate ? roomValidation.parcelRoomId : currentParcel.parcel_room_id;
+    const roomChanged = roomId !== currentParcel.parcel_room_id;
+    const roomChangeReason = typeof updates.room_change_reason === 'string' ? updates.room_change_reason.trim() : '';
+    if (roomChanged && !roomChangeReason) return await reject('ROOM_CHANGE_REASON_REQUIRED');
+    if (roomChanged && roomChangeReason.length > 500) return await reject('ROOM_CHANGE_REASON_TOO_LONG');
     if (!trackingNumber) return await reject("TRACKING_NUMBER_REQUIRED");
     if (!courierId || !isUuid(courierId)) return await reject("COURIER_REQUIRED");
     if (!unitId || !isUuid(unitId)) return await reject("UNIT_REQUIRED");
     if (!deliveryPersonContact) return await reject("DELIVERY_CONTACT_REQUIRED");
-    if (collectionDeadline && Number.isNaN(Date.parse(collectionDeadline))) return await reject("INVALID_COLLECTION_DEADLINE");
     if (hasRoomUpdate) {
       const room = await getActiveParcelRoomForAssignment(roomId, client);
       if (room.error) return await reject(room.error);
@@ -552,6 +574,7 @@ export async function updateParcel({ requester, parcelId, updates }) {
       return { error: "UNIT_NOT_FOUND" };
     }
 
+    const collectionPolicy = resetCollectionDeadline ? await readCollectionPolicy(client) : null;
     await client.query(
       `
         UPDATE parcels
@@ -561,16 +584,20 @@ export async function updateParcel({ requester, parcelId, updates }) {
           unit_id = $3,
           delivery_person_contact = $4,
           parcel_photo_url = $5,
-          collection_deadline = $6,
-          parcel_room_id = $8,
+          parcel_room_id = $7,
+          collection_deadline = CASE WHEN $8 THEN NOW() + $9::int * INTERVAL '1 day' ELSE collection_deadline END,
+          overdue_reminder_days = CASE WHEN $8 THEN $10::jsonb ELSE overdue_reminder_days END,
+          status = CASE WHEN $8 THEN 'PENDING_COLLECTION' ELSE status END,
           updated_at = NOW()
-        WHERE parcel_id = $7
+        WHERE parcel_id = $6
           AND deleted_at IS NULL
       `,
-      [trackingNumber, courierId, unitId, deliveryPersonContact, parcelPhotoUrl, collectionDeadline, parcelId, roomId]
+      [trackingNumber, courierId, unitId, deliveryPersonContact, parcelPhotoUrl, parcelId, roomId, resetCollectionDeadline,
+        collectionPolicy?.collection_days || 7, collectionPolicy ? JSON.stringify(collectionPolicy.reminder_days) : null]
     );
 
     const updatedRow = await getParcelRowById(parcelId, {}, client);
+    if (unitChanged && !updatedRow.resident_user_id) return await reject('UNIT_RESIDENT_REQUIRED');
     const changes = {};
     const addChange = (key, before, after) => {
       const beforeValue = before instanceof Date ? before.toISOString() : before ?? null;
@@ -580,28 +607,44 @@ export async function updateParcel({ requester, parcelId, updates }) {
     addChange("tracking_number", currentParcel.tracking_number, updatedRow.tracking_number);
     addChange("courier", currentParcel.courier_name, updatedRow.courier_name);
     addChange("unit", currentParcel.full_unit_code, updatedRow.full_unit_code);
-    addChange("delivery_person_contact", currentParcel.delivery_person_contact, updatedRow.delivery_person_contact);
+    if (resetCollectionDeadline) {
+      addChange('collection_deadline', currentParcel.collection_deadline, updatedRow.collection_deadline);
+      addChange('status', currentParcel.is_overdue ? 'Overdue' : 'Awaiting Collection', 'Awaiting Collection');
+    }
+    if (currentParcel.delivery_person_contact !== updatedRow.delivery_person_contact) changes.delivery_contact_changed = true;
     if (currentParcel.parcel_photo_url !== updatedRow.parcel_photo_url) {
       changes.parcel_photo = {
         before: currentParcel.parcel_photo_url ? 'Photo uploaded' : 'No photo',
-        after: updatedRow.parcel_photo_url ? (currentParcel.parcel_photo_url ? 'Photo replaced' : 'Photo uploaded') : 'Photo removed'
+        after: currentParcel.parcel_photo_url ? 'Photo replaced' : 'Photo added'
       };
     }
-    addChange("collection_deadline", currentParcel.collection_deadline, updatedRow.collection_deadline);
     addChange("parcel_room", currentParcel.parcel_room_name, updatedRow.parcel_room_name);
+    const parcelAudit = { client, actor: requester, entityType: 'PARCEL', entityId: parcelId, entityReference: updatedRow.tracking_number };
+    const parcelContext = { tracking_number: updatedRow.tracking_number, unit: updatedRow.full_unit_code };
+    if (changes.tracking_number) await recordAuditLog({ ...parcelAudit, action: AUDIT_ACTIONS.PARCEL_TRACKING_CHANGED,
+      description: 'Parcel tracking number changed.', metadata: { ...parcelContext, changes: { tracking_number: changes.tracking_number } } });
+    if (unitChanged) await recordAuditLog({ ...parcelAudit, action: AUDIT_ACTIONS.PARCEL_UNIT_REASSIGNED,
+      description: 'Parcel unit reassigned.', metadata: { ...parcelContext, reason: unitChangeReason,
+        changes: { unit: changes.unit, collection_deadline: changes.collection_deadline } } });
+    const detailChanges = Object.fromEntries(['courier', 'delivery_contact_changed', 'parcel_photo']
+      .filter(field => Object.hasOwn(changes, field)).map(field => [field, changes[field]]));
+    if (Object.keys(detailChanges).length) await recordAuditLog({ ...parcelAudit, action: AUDIT_ACTIONS.PARCEL_DETAILS_EDITED,
+      description: 'Parcel details edited.', metadata: { ...parcelContext, changes: detailChanges } });
     if (currentParcel.parcel_room_id !== updatedRow.parcel_room_id) {
       await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.PARCEL_ROOM_ASSIGNMENT_CHANGED,
         entityType: "PARCEL", entityId: parcelId, entityReference: updatedRow.tracking_number,
         description: `Parcel ${updatedRow.tracking_number} room changed from ${currentParcel.parcel_room_name || "Unassigned"} to ${updatedRow.parcel_room_name}.`,
         metadata: {
           tracking_number: updatedRow.tracking_number,
+          unit: updatedRow.full_unit_code,
           previous_parcel_room_id: currentParcel.parcel_room_id,
           previous_parcel_room_name: currentParcel.parcel_room_name,
           parcel_room_id: updatedRow.parcel_room_id,
-          parcel_room_name: updatedRow.parcel_room_name
+          parcel_room_name: updatedRow.parcel_room_name,
+          reason: roomChangeReason
         } });
     }
-    await recordAuditLog({
+    const editAudit = Object.keys(changes).length || roomChanged || unitChanged ? await recordAuditLog({
       client,
       actor: requester,
       action: AUDIT_ACTIONS.PARCEL_EDITED,
@@ -613,13 +656,31 @@ export async function updateParcel({ requester, parcelId, updates }) {
         tracking_number: updatedRow.tracking_number,
         courier: updatedRow.courier_name,
         unit: updatedRow.full_unit_code,
-        changes
+        changes,
+        main_trail: false,
+        ...(roomChanged ? { room_change_reason: roomChangeReason } : {}),
+        ...(currentParcel.parcel_photo_url !== updatedRow.parcel_photo_url ? {
+          registration_photo: { before: currentParcel.parcel_photo_url, after: updatedRow.parcel_photo_url }
+        } : {}),
+        ...(unitChanged ? { reason: unitChangeReason, previous_resident_user_id: currentParcel.resident_user_id,
+          resident_user_id: updatedRow.resident_user_id } : {})
       }
-    });
+    }) : null;
+    const notifications = unitChanged ? await persistParcelUnitChangeNotifications({ client, previous: currentParcel,
+      parcel: updatedRow, auditId: editAudit.auditLog.audit_log_id }) : [];
+    if (roomChanged) {
+      const notification = await persistParcelRoomChangeNotification({ client, previous: currentParcel,
+        parcel: updatedRow, auditId: editAudit.auditLog.audit_log_id });
+      if (notification) notifications.push(notification);
+    }
+    if (correctCollection) await correctParcelCollection(client, requester, currentParcel, correction.reason);
+    const finalRow = correctCollection ? await getParcelRowById(parcelId, {}, client) : updatedRow;
     await client.query("COMMIT");
 
+    await Promise.all(notifications.map(envelope => deliverPersistedNotification(envelope)));
+
     return {
-      parcel: toSafeParcel(updatedRow)
+      parcel: toSafeParcel(finalRow)
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -634,7 +695,7 @@ export async function updateParcel({ requester, parcelId, updates }) {
   }
 }
 
-export async function updateParcelStatus({ requester, parcelId, status }) {
+export async function updateParcelStatus({ requester, parcelId, status, reason }) {
   if (!canManageParcels(requester.role)) {
     return { error: "FORBIDDEN" };
   }
@@ -649,16 +710,20 @@ export async function updateParcelStatus({ requester, parcelId, status }) {
     return { error: "COLLECTION_STATUS_RESTRICTED" };
   }
 
-  const currentParcel = await getParcelRowById(parcelId);
-
-  if (!currentParcel) {
-    return { error: "PARCEL_NOT_FOUND" };
-  }
-
-  if (currentParcel.status === 'COLLECTED') return { error: 'COLLECTION_STATUS_RESTRICTED' };
-  if (currentParcel.status !== 'PENDING_COLLECTION') return { error: 'INVALID_STORED_STATUS' };
-  // Only verified collection changes lifecycle state; same-status requests are a no-op.
-  return { parcel: toSafeParcel(currentParcel) };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const current = await getParcelRowById(parcelId, { lock: true }, client);
+    const validation = current ? validateCollectionCorrection(current, normalizedStatus, reason) : { error: 'PARCEL_NOT_FOUND' };
+    if (validation.error) { await client.query('ROLLBACK'); return validation; }
+    await correctParcelCollection(client, requester, current, validation.reason);
+    const row = await getParcelRowById(parcelId, {}, client);
+    await client.query('COMMIT');
+    return { parcel: toSafeParcel(row) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
 export async function softDeleteParcel({ requester, parcelId }) {
@@ -700,7 +765,9 @@ export async function softDeleteParcel({ requester, parcelId }) {
       metadata: {
         tracking_number: currentParcel.tracking_number,
         courier: currentParcel.courier_name,
-        unit: currentParcel.full_unit_code
+        unit: currentParcel.full_unit_code,
+        parcel_room_name: currentParcel.parcel_room_name,
+        status: currentParcel.display_status
       }
     });
 

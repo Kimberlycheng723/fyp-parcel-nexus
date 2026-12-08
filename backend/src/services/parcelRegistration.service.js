@@ -7,6 +7,7 @@ import {
 } from "./notification.service.js";
 import { normalizeRequiredString } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
+import { readCollectionPolicy } from './collectionPolicy.service.js';
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { clearRegistrationDraft, lockRegistrationDraft } from './parcelRegistrationDraft.service.js';
@@ -190,6 +191,7 @@ export async function registerParcelSession({ requester, input }) {
     }
 
     const createdParcelIds = [];
+    const collectionPolicy = await readCollectionPolicy(client);
     const pendingNotificationDeliveries = [];
     const rooms = new Map();
     // Consistent lock order avoids conflicts between concurrent multi-room batches.
@@ -235,9 +237,10 @@ export async function registerParcelSession({ requester, input }) {
             parcel_photo_url,
             parcel_room_id,
             status,
-            collection_deadline
+            collection_deadline,
+            overdue_reminder_days
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + INTERVAL '7 days')
+          VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + $8::int * INTERVAL '1 day', $9::jsonb)
           RETURNING parcel_id
         `,
         [
@@ -247,7 +250,9 @@ export async function registerParcelSession({ requester, input }) {
           requester.user_id,
           data.deliveryPersonContact,
           parcel.parcel_photo_url,
-          parcel.parcel_room_id
+          parcel.parcel_room_id,
+          collectionPolicy.collection_days,
+          JSON.stringify(collectionPolicy.reminder_days)
         ]
       );
 
@@ -276,6 +281,7 @@ export async function registerParcelSession({ requester, input }) {
         entityReference: parcel.tracking_number,
         description: `Parcel ${parcel.tracking_number} was registered for unit ${unit.full_unit_code}.`,
         metadata: {
+          registration_photo: { photo: parcel.parcel_photo_url },
           tracking_number: parcel.tracking_number,
           courier: courier.courier_name,
           unit: unit.full_unit_code,

@@ -1,4 +1,5 @@
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import {
   ArrowLeft,
   Camera,
@@ -23,6 +24,7 @@ import { GuidedParcelCamera } from "../components/GuidedParcelCamera.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getActiveParcelRooms } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
+import { createClientId } from '../utils/clientId.js';
 import { sessionHasActiveRooms } from "../utils/parcelRooms.js";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
 import { useParcelRegistrationDraft } from '../hooks/useParcelRegistrationDraft.js';
@@ -30,6 +32,9 @@ import { ParcelRegistrationExitDialog } from '../components/ParcelRegistrationEx
 import { RegistrationRoomPicker } from '../components/RegistrationRoomPicker.jsx';
 import { AuthFieldError } from '../components/AuthFieldError.jsx';
 import { courierBadgeStyle as sharedCourierBadgeStyle } from '../utils/courierBadges.js';
+import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
+import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
+import { getCountries, getCountryCallingCode } from 'react-phone-number-input';
 
 function RegistrationShell({ children }) {
   return <main className="parcel-registration-shell workspace-theme-surface">{children}</main>;
@@ -37,31 +42,6 @@ function RegistrationShell({ children }) {
 
 const SCAN_MAX_GAP_MS = 80;
 const SCAN_MIN_LENGTH = 5;
-const PHONE_COUNTRIES = [
-  { code: "+60", flag: "🇲🇾", label: "Malaysia" },
-  { code: "+65", flag: "🇸🇬", label: "Singapore" },
-  { code: "+86", flag: "🇨🇳", label: "China" },
-  { code: "+62", flag: "🇮🇩", label: "Indonesia" },
-  { code: "+66", flag: "🇹🇭", label: "Thailand" },
-  { code: "+63", flag: "🇵🇭", label: "Philippines" },
-  { code: "+84", flag: "🇻🇳", label: "Vietnam" },
-  { code: "+95", flag: "🇲🇲", label: "Myanmar" },
-  { code: "+855", flag: "🇰🇭", label: "Cambodia" },
-  { code: "+856", flag: "🇱🇦", label: "Laos" },
-  { code: "+673", flag: "🇧🇳", label: "Brunei" },
-  { code: "+880", flag: "🇧🇩", label: "Bangladesh" },
-  { code: "+94", flag: "🇱🇰", label: "Sri Lanka" },
-  { code: "+92", flag: "🇵🇰", label: "Pakistan" },
-  { code: "+91", flag: "🇮🇳", label: "India" },
-  { code: "+81", flag: "🇯🇵", label: "Japan" },
-  { code: "+82", flag: "🇰🇷", label: "South Korea" },
-  { code: "+886", flag: "🇹🇼", label: "Taiwan" },
-  { code: "+852", flag: "🇭🇰", label: "Hong Kong" },
-  { code: "+971", flag: "🇦🇪", label: "United Arab Emirates" },
-  { code: "+61", flag: "🇦🇺", label: "Australia" },
-  { code: "+44", flag: "🇬🇧", label: "United Kingdom" },
-  { code: "+1", flag: "🇺🇸", label: "United States" }
-];
 
 const COURIER_BADGE_COLORS = [
   { label: "Red", value: "#EF4444" },
@@ -167,8 +147,8 @@ export function ParcelRegistrationPage() {
   const [isLoadingCouriers, setIsLoadingCouriers] = useState(true);
   const [isCourierDropdownOpen, setIsCourierDropdownOpen] = useState(false);
   const [selectedCourierId, setSelectedCourierId] = useState("");
-  const [deliveryCountryCode, setDeliveryCountryCode] = useState("+60");
-  const [isPhoneDropdownOpen, setIsPhoneDropdownOpen] = useState(false);
+  const [deliveryCountry, setDeliveryCountry] = useState('MY');
+  const deliveryCountryCode = `+${getCountryCallingCode(deliveryCountry)}`;
   const [deliveryPhoneNumber, setDeliveryPhoneNumber] = useState("");
   const [courierErrors, setCourierErrors] = useState({});
   const [toast, setToast] = useState(null);
@@ -180,6 +160,7 @@ export function ParcelRegistrationPage() {
   const [courierModalCode, setCourierModalCode] = useState("");
   const [courierModalContact, setCourierModalContact] = useState("");
   const [courierModalColor, setCourierModalColor] = useState(DEFAULT_COURIER_BADGE_COLOR);
+  const courierBaseline = useRef(['', '', '', DEFAULT_COURIER_BADGE_COLOR]);
   const [courierModalError, setCourierModalError] = useState("");
   const [isSavingCourier, setIsSavingCourier] = useState(false);
   const courierPreviewIsExample = !courierModalName.trim() && !courierModalCode.trim();
@@ -223,7 +204,9 @@ export function ParcelRegistrationPage() {
   const draft = useParcelRegistrationDraft(saved => {
     const p = saved.payload, units = new Map((saved.units || []).map(unit=>[unit.unit_id,unit])), rooms = new Map((saved.rooms || []).map(room=>[room.id,room]));
     setStep(p.step); setSelectedRoomId(p.selectedRoomId); setSelectedCourierId(p.selectedCourierId);
-    setDeliveryCountryCode(p.deliveryCountryCode); setDeliveryPhoneNumber(p.deliveryPhoneNumber);
+    const restoredPhone = p.deliveryPhoneNumber.trim() ? splitProfilePhone(`${p.deliveryCountryCode}${p.deliveryPhoneNumber}`)
+      : { country: getCountries().find(country => `+${getCountryCallingCode(country)}` === p.deliveryCountryCode) || 'MY', national: '' };
+    setDeliveryCountry(restoredPhone.country); setDeliveryPhoneNumber(restoredPhone.national);
     setUnitSearch(p.unitSearch); setSelectedUnit(units.get(p.selectedUnitId) || null); setTrackingNumber(p.trackingNumber);
     setUploadedPhoto(p.photoUrl ? { parcel_photo_url:p.photoUrl } : null); setPhotoPreviewUrl(p.photoUrl || '');
     setSessionStartedAt(p.sessionStartedAt ? new Date(p.sessionStartedAt) : new Date());
@@ -235,14 +218,7 @@ export function ParcelRegistrationPage() {
     () => couriers.find((courier) => courier.courier_id === selectedCourierId),
     [couriers, selectedCourierId]
   );
-  const deliveryContact = useMemo(() => {
-    const normalizedNumber = deliveryPhoneNumber.replace(/[^\d]/g, "");
-    return normalizedNumber ? `${deliveryCountryCode}${normalizedNumber}` : "";
-  }, [deliveryCountryCode, deliveryPhoneNumber]);
-  const selectedPhoneCountry = useMemo(
-    () => PHONE_COUNTRIES.find((country) => country.code === deliveryCountryCode) || PHONE_COUNTRIES[0],
-    [deliveryCountryCode]
-  );
+  const deliveryContact = useMemo(() => profilePhoneNumber(deliveryCountry, deliveryPhoneNumber), [deliveryCountry, deliveryPhoneNumber]);
   const dateTimeParts = useMemo(() => formatDateTimeParts(sessionStartedAt), [sessionStartedAt]);
   const selectedRoom = activeRooms.find(room => room.id === selectedRoomId);
   const canFinishWithRooms = !isLoadingRooms && !roomLoadError && sessionHasActiveRooms(sessionParcels, activeRooms);
@@ -349,10 +325,6 @@ export function ParcelRegistrationPage() {
         setIsCourierDropdownOpen(false);
       }
 
-      if (phoneDropdownRef.current && !phoneDropdownRef.current.contains(event.target)) {
-        setIsPhoneDropdownOpen(false);
-      }
-
       if (unitDropdownRef.current && !unitDropdownRef.current.contains(event.target)) {
         setIsUnitDropdownOpen(false);
       }
@@ -446,6 +418,7 @@ export function ParcelRegistrationPage() {
   }, []);
 
   function openCourierModal() {
+    courierBaseline.current = ['', '', '', DEFAULT_COURIER_BADGE_COLOR];
     setCourierModalMode("add");
     setEditingCourierId("");
     setCourierModalName("");
@@ -457,6 +430,7 @@ export function ParcelRegistrationPage() {
   }
 
   function openEditCourierModal(courier) {
+    courierBaseline.current = [courier.courier_name || '', courier.courier_code || '', courier.contact_number || '', courier.badge_color || DEFAULT_COURIER_BADGE_COLOR];
     setCourierModalMode("edit");
     setEditingCourierId(courier.courier_id);
     setCourierModalName(courier.courier_name || "");
@@ -527,6 +501,7 @@ export function ParcelRegistrationPage() {
     const errors = {};
     if (!selectedCourier) errors.courier = 'Please select a courier company.';
     if (!deliveryPhoneNumber.trim()) errors.contact = 'Please enter delivery person contact number';
+    else if (!deliveryContact) errors.contact = 'Please enter a valid delivery person contact number';
     setCourierErrors(errors);
     if (Object.keys(errors).length) {
       if (errors.courier) courierDropdownRef.current?.querySelector('.courier-select-button')?.focus();
@@ -544,7 +519,7 @@ export function ParcelRegistrationPage() {
     if (target === 1) { setStep(1); return; }
     if (!selectedRoom || isLoadingRooms || roomLoadError) { setRoomSelectionError('Please select a parcel room.'); setStep(1); return; }
     if (target === 2) { continueToCourier(); return; }
-    if (!selectedCourier || !deliveryPhoneNumber.trim()) { setStep(2); continueToParcelDetails(); return; }
+    if (!selectedCourier || !deliveryContact) { setStep(2); continueToParcelDetails(); return; }
     setSessionParcels(current => current.map(parcel=>({...parcel,parcel_room_id:selectedRoom.id,parcel_room_name:selectedRoom.name})));
     setStep(3);
   }
@@ -673,7 +648,7 @@ export function ParcelRegistrationPage() {
     }
 
     const nextParcel = {
-      localId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${normalizedTrackingNumber}`,
+      localId: createClientId(),
       unit: selectedUnit,
       unit_id: selectedUnit.unit_id,
       tracking_number: normalizedTrackingNumber,
@@ -747,7 +722,7 @@ export function ParcelRegistrationPage() {
 
       setSessionParcels([]);
       setSelectedCourierId("");
-      setDeliveryCountryCode("+60");
+      setDeliveryCountry('MY');
       setDeliveryPhoneNumber("");
       setSelectedRoomId('');
       setSelectedUnit(null);
@@ -910,45 +885,14 @@ export function ParcelRegistrationPage() {
                 <label className="registration-field-label" htmlFor="registration-delivery-contact">
                   Delivery person contact number <em>*</em>
                 </label>
-                <div className="parcel-phone-row" ref={phoneDropdownRef} data-invalid={Boolean(courierErrors.contact)}>
-                  <button
-                    className={`phone-code-button ${isPhoneDropdownOpen ? "open" : ""}`}
-                    type="button"
-                    onClick={() => setIsPhoneDropdownOpen((current) => !current)}
-                    aria-label="Select country calling code"
-                  >
-                    <span>{selectedPhoneCountry.flag}</span>
-                    <strong>{selectedPhoneCountry.code}</strong>
-                    <ChevronDown size={14} />
-                  </button>
-                  {isPhoneDropdownOpen && (
-                    <div className="phone-code-menu">
-                      {PHONE_COUNTRIES.map((country) => (
-                        <button
-                          key={`${country.code}-${country.label}`}
-                          type="button"
-                          onClick={() => {
-                            setDeliveryCountryCode(country.code);
-                            setIsPhoneDropdownOpen(false);
-                          }}
-                        >
-                          <span>{country.flag}</span>
-                          <strong>{country.code}</strong>
-                          <small>{country.label}</small>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <input
-                    id="registration-delivery-contact" type="tel" autoComplete="tel-national"
-                    value={deliveryPhoneNumber}
-                    maxLength={40}
-                    aria-invalid={Boolean(courierErrors.contact)} aria-describedby={courierErrors.contact ? 'registration-contact-error' : undefined}
-                    onChange={(event) => { setDeliveryPhoneNumber(event.target.value); setCourierErrors(current => ({ ...current, contact: '' })); }}
-                    placeholder="12 345 6789"
-                  />
+                <div className="registration-delivery-phone" ref={phoneDropdownRef}>
+                  <ProfilePhoneField inputId="registration-delivery-contact" showLabel={false} country={deliveryCountry} number={deliveryPhoneNumber}
+                    placeholder="12 345 6789" errorId="registration-contact-error" error={courierErrors.contact || ''}
+                    onChange={(country, number) => {
+                      setDeliveryCountry(country); setDeliveryPhoneNumber(number);
+                      setCourierErrors(current => ({ ...current, contact: '' }));
+                    }} />
                 </div>
-                <AuthFieldError id="registration-contact-error" message={courierErrors.contact} />
               </div>
               <div className="registration-step-actions">
                 <button className="plain-cancel-button" type="button" onClick={() => setStep(1)}>
@@ -1167,7 +1111,7 @@ export function ParcelRegistrationPage() {
 
         {isCourierModalOpen && (
           <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsCourierModalOpen(false)} disabled={isSavingCourier}>
-            <form className="parcel-small-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="courier-modal-title" onSubmit={saveCourier}>
+            <form className="parcel-small-modal animate-modal" data-unsaved-changes={[courierModalName, courierModalCode, courierModalContact, courierModalColor].some((value, index) => value !== courierBaseline.current[index])} data-unsaved-busy={isSavingCourier} role="dialog" aria-modal="true" aria-labelledby="courier-modal-title" onSubmit={saveCourier}>
               <header>
                 <div>
                   <h2 id="courier-modal-title">{courierModalMode === "edit" ? "Edit Courier Company" : "Add New Courier Company"}</h2>
@@ -1177,7 +1121,7 @@ export function ParcelRegistrationPage() {
                       : "Create a new courier company if it is not in the list."}
                   </p>
                 </div>
-                <button type="button" onClick={() => setIsCourierModalOpen(false)} aria-label="Close modal">
+                <button type="button" onClick={event => { if (!blockUnsavedDismissal(event.currentTarget.closest('form'))) setIsCourierModalOpen(false); }} aria-label="Close modal">
                   <X size={18} />
                 </button>
               </header>
@@ -1231,7 +1175,7 @@ export function ParcelRegistrationPage() {
                 <button className="parcel-secondary-button" type="button" onClick={() => setIsCourierModalOpen(false)}>
                   Cancel
                 </button>
-                <button className="parcel-primary-button compact" type="submit" disabled={isSavingCourier}>
+                <button data-unsaved-save className="parcel-primary-button compact" type="submit" disabled={isSavingCourier}>
                   {isSavingCourier ? (
                     <Spinner label="Saving" />
                   ) : (

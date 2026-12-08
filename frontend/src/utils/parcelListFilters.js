@@ -8,6 +8,7 @@ export const PARCEL_SORT_OPTIONS = [
   { value: 'collected_oldest', label: 'Oldest collected', by: 'collected_at', order: 'asc' }
 ];
 export const PARCEL_STATUSES = ['ALL', 'UNCOLLECTED', 'PENDING_COLLECTION', 'OVERDUE', 'COLLECTED'];
+const overdueBuckets = ['1-7','8-30','31-60','61-plus'];
 const dateKeys = ['date_from', 'date_to', 'collected_from', 'collected_to'];
 export function defaultParcelSort(status) {
   return ({ UNCOLLECTED: 'registered_oldest', PENDING_COLLECTION: 'registered_oldest', OVERDUE: 'deadline_earliest',
@@ -19,6 +20,7 @@ export function readParcelFilters(query = '') {
   const status = PARCEL_STATUSES.includes(requestedStatus) ? requestedStatus : 'ALL';
   const sort = PARCEL_SORT_OPTIONS.find(option => option.by === params.get('sort_by') && option.order === params.get('sort_order'))?.value || defaultParcelSort(status);
   return { status, sort, search: (params.get('search') || '').slice(0, 120), room: params.get('parcel_room_id') || '',
+    overdue_bucket: status === 'OVERDUE' && overdueBuckets.includes(params.get('overdue_bucket')) ? params.get('overdue_bucket') : '',
     ...Object.fromEntries(dateKeys.map(key => [key, params.get(key) || ''])) };
 }
 export function parcelFilterQuery(filters, { api = false } = {}) {
@@ -26,6 +28,7 @@ export function parcelFilterQuery(filters, { api = false } = {}) {
   if (api || filters.status !== 'ALL') query.set('status', filters.status);
   if (filters.search.trim()) query.set('search', filters.search.trim());
   if (filters.room) query.set('parcel_room_id', filters.room);
+  if (filters.status === 'OVERDUE' && overdueBuckets.includes(filters.overdue_bucket)) query.set('overdue_bucket', filters.overdue_bucket);
   const sort = PARCEL_SORT_OPTIONS.find(option => option.value === filters.sort) || PARCEL_SORT_OPTIONS[0];
   if (api || filters.sort !== defaultParcelSort(filters.status)) {
     query.set('sort_by', sort.by); query.set('sort_order', sort.order);
@@ -35,7 +38,7 @@ export function parcelFilterQuery(filters, { api = false } = {}) {
   return query;
 }
 export function hasParcelFilters(filters) {
-  return !!(filters.search.trim() || filters.room || filters.status !== 'ALL' || filters.sort !== 'registered_newest' || dateKeys.some(key => filters[key]));
+  return !!(filters.search.trim() || filters.room || filters.status !== 'ALL' || filters.sort !== 'registered_newest' || filters.overdue_bucket || dateKeys.some(key => filters[key]));
 }
 export function dashboardParcelLink(kind, room = '', day = malaysiaToday()) {
   const filters = readParcelFilters();

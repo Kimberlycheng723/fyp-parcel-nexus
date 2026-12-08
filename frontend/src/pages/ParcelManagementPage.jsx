@@ -1,8 +1,9 @@
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import {
   Building2,
+  Barcode,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
   ArrowUpDown,
   CalendarDays,
@@ -10,32 +11,41 @@ import {
   ChevronDown,
   Download,
   Filter,
-  ImagePlus,
   MoreVertical,
   Package,
   Pencil,
+  Phone,
   PackagePlus,
   QrCode,
   Search,
+  Tag,
+  Truck,
   Trash2,
   X,
   XCircle
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from 'react-dom';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { useParcelListFilters } from '../hooks/useParcelListFilters.js';
 import { defaultParcelSort, hasParcelFilters, PARCEL_SORT_OPTIONS, parcelDateLabel, parcelFilterQuery, readParcelFilters } from '../utils/parcelListFilters.js';
 import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
-import { ParcelCollectionPhoto, ParcelHistoryLog, ParcelIssueLinks, ParcelPhotoCard, useParcelHistory } from '../components/ParcelDetailSections.jsx';
+import { ParcelCollectionPhoto, ParcelDetailStatusBadge, parcelDetailStatusLabel, ParcelDetailRow, ParcelHistoryLog, ParcelRecordHeading, ParcelPhotoCard, useParcelHistory } from '../components/ParcelDetailSections.jsx';
 import { Spinner } from "../components/Spinner.jsx";
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
+import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilters } from '../components/MobileFilters.jsx';
+import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
+import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getParcelRooms, getActiveParcelRooms, getParcelRegistrationPhoto } from "../services/api.js";
 import { parcelRoomCsvValue, parcelRoomLabel, parcelRoomUpdate } from "../utils/parcelRooms.js";
 import { navigate } from "../utils/navigation.js";
-import { courierBadgeStyle } from '../utils/courierBadges.js';
+import { ParcelCourier } from '../components/ParcelCourier.jsx';
+import { formatParcelTableDateTime as formatDatetime } from '../utils/parcelTableDateTime.js';
+import { csvExportFilename } from '../utils/exportFilenames.js';
+import { downloadAuditedFile } from '../utils/auditedDownload.js';
 
 const STATUS_OPTIONS = [
   { label: "All", value: "ALL" },
@@ -61,52 +71,6 @@ function statusMeta(parcel) {
   }
 
   return { label: "Pending Collection", className: "pending" };
-}
-
-function formatDate(value) {
-  if (!value) {
-    return "-";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "-";
-  }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  }).format(date);
-}
-
-function formatTime(value) {
-  if (!value) {
-    return "";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  return new Intl.DateTimeFormat("en-MY", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).format(date);
-}
-
-function formatDatetime(value) {
-  if (!value) return '\u2014';
-  const time = formatTime(value);
-  return `${formatDate(value)}${time ? ` · ${time}` : ''}`;
-}
-
-function courierCode(courier) {
-  return (courier?.courier_code || courier?.short_name || courier?.courier_name?.slice(0, 3) || "COU").toUpperCase();
 }
 
 function searchText(value) {
@@ -153,37 +117,15 @@ function csvEscape(value) {
   return text;
 }
 
-function exportCsv(rows) {
+function exportCsv(rows, filterLabels) {
   const headers = rows.length ? Object.keys(rows[0]) : [];
   const csv = [headers.map((header) => header === "parcel_room_name" ? "Parcel Room" : header),
     ...rows.map((row) => headers.map((header) => header === "parcel_room_name" ? parcelRoomCsvValue(row[header]) : row[header]))]
     .map((row) => row.map(csvEscape).join(","))
     .join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = "parcel-nexus-parcels.csv";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
-function toDatetimeLocal(value) {
-  if (!value) {
-    return "";
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return offsetDate.toISOString().slice(0, 16);
+  return downloadAuditedFile(blob, { dataset: 'Parcels', filename: csvExportFilename('Parcels', filterLabels),
+    filters: filterLabels, recordCount: rows.length });
 }
 
 export function ParcelManagementPage() {
@@ -200,8 +142,14 @@ export function ParcelManagementPage() {
   const [page, setPage] = useState(1);
   const [filters, updateFilters] = useParcelListFilters(setPage);
   const { status, search, room: roomFilter, sort } = filters;
+  const mobileFilters = useMobileFilters(hasParcelFilters({ ...filters, search: '' }));
   const filterQuery = parcelFilterQuery(filters, { api: true }).toString();
   const dateLabel = parcelDateLabel(filters);
+  function handleSort(column) {
+    const current = PARCEL_SORT_OPTIONS.find(option => option.value === sort);
+    const order = current?.by === column && current.order === 'desc' ? 'asc' : 'desc';
+    updateFilters({ sort: PARCEL_SORT_OPTIONS.find(option => option.by === column && option.order === order).value });
+  }
   const roomOptions = [{ value: '', label: 'All' },
     ...rooms.map(room => ({ value: room.id, label: room.name }))];
   const [limit, setLimit] = useState(10);
@@ -210,9 +158,37 @@ export function ParcelManagementPage() {
   const [toast, setToast] = useState(null);
   const [openFilter, setOpenFilter] = useState(null);
   const [detailsParcel, setDetailsParcel] = useState(null);
+  const [linkedParcelId, setLinkedParcelId] = useState(() => new URLSearchParams(window.location.search).get('parcel_id') || '');
   const [editingParcel, setEditingParcel] = useState(null);
   const [deletingParcel, setDeletingParcel] = useState(null);
-  const deleteReturnRef = useRef(false);
+  const deleteReturnParcel = useRef(null);
+
+  useEffect(() => {
+    const sync = () => setLinkedParcelId(new URLSearchParams(window.location.search).get('parcel_id') || '');
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  useEffect(() => {
+    if (!canAccess || !linkedParcelId) return;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linkedParcelId)) {
+      showToast('This parcel link is invalid.', 'error');
+      return;
+    }
+    const controller = new AbortController();
+    apiRequest(`/parcels/${encodeURIComponent(linkedParcelId)}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setDetailsParcel(data.parcel); })
+      .catch(error => { if (!controller.signal.aborted) showToast(error.message || 'Unable to open this parcel.', 'error'); });
+    return () => controller.abort();
+  }, [canAccess, linkedParcelId]);
+
+  function closeParcelDetails() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('parcel_id');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    setLinkedParcelId('');
+    setDetailsParcel(null);
+  }
 
   async function loadRooms() {
     setRoomsLoading(true);
@@ -291,32 +267,6 @@ export function ParcelManagementPage() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    if (!openFilter) {
-      return undefined;
-    }
-
-    function handlePointerDown(event) {
-      if (!event.target.closest(".parcel-filter-dropdown")) {
-        setOpenFilter(null);
-      }
-    }
-
-    function handleKeyDown(event) {
-      if (event.key === "Escape") {
-        setOpenFilter(null);
-      }
-    }
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [openFilter]);
-
   function resetFilters() {
     updateFilters(() => readParcelFilters());
     setOpenFilter(null);
@@ -353,7 +303,11 @@ export function ParcelManagementPage() {
         return;
       }
 
-      exportCsv(exportRows);
+      await exportCsv(exportRows, [status !== 'ALL' && STATUS_OPTIONS.find(option => option.value === status)?.label,
+        roomFilter && (roomOptions.find(option => option.value === roomFilter)?.label || 'Selected Room'),
+        search.trim() && `Search ${search.trim()}`, parcelDateLabel({ ...filters, collected_from: '', collected_to: '' }),
+        (filters.collected_from || filters.collected_to) && parcelDateLabel({ ...filters, date_from: '', date_to: '' }),
+        filters.overdue_bucket && `Overdue ${filters.overdue_bucket === '61-plus' ? 'over 60' : filters.overdue_bucket} days`]);
     } catch (error) {
       showToast(error.message || "Unable to export parcel records.", "error");
     } finally {
@@ -391,8 +345,8 @@ export function ParcelManagementPage() {
       <main className="parcel-management-page compact-data-page animate-rise">
 
         <section className={`parcel-management-toolbar${isAdmin ? ' has-export' : ''}`} aria-label="Parcel search and filters">
-          <label className="parcel-management-search">
-            <Search size={16} />
+          <div className="parcel-management-search">
+            <Search size={16} aria-hidden="true" />
             <input
               value={search}
               aria-label="Search parcels"
@@ -401,10 +355,11 @@ export function ParcelManagementPage() {
               }}
               placeholder="Search by tracking number, unit number or courier"
             />
-          </label>
+            <MobileFilterToggle {...mobileFilters.toggle} />
+          </div>
 
-          <div className="parcel-filter-controls">
-          <FilterDropdown
+          <MobileFilterPanel {...mobileFilters.panel} onReset={() => { updateFilters({ ...readParcelFilters(), search }); setOpenFilter(null); }}><div className="parcel-filter-controls">
+          <ParcelFilterDropdown
             id="status"
             icon={Filter}
             label="Status:"
@@ -418,23 +373,26 @@ export function ParcelManagementPage() {
             }}
           />
 
-          <FilterDropdown id="room" icon={Building2} label="Room:" ariaLabel="Parcel Room" options={roomOptions} value={roomFilter}
+          <ParcelFilterDropdown id="room" icon={Building2} label="Room:" ariaLabel="Parcel Room" options={roomOptions} value={roomFilter}
             openFilter={openFilter} setOpenFilter={setOpenFilter} onChange={value => updateFilters({ room: value })} />
 
-          {hasParcelFilters(filters) && <button className="parcel-reset-button" type="button" onClick={resetFilters} title="Clear filters" aria-label="Clear filters">
+          {hasParcelFilters(filters) && <button className="parcel-reset-button desktop-filter-reset" type="button" onClick={resetFilters} title="Clear filters" aria-label="Clear filters">
             <X size={16} aria-hidden="true" />
           </button>}
+          <MobileSortOptions legend="Sort parcels by date" options={PARCEL_SORT_OPTIONS} value={sort} onChange={value => updateFilters({ sort: value })} />
+          </div></MobileFilterPanel>
 
+          <div className="parcel-search-actions">
+            {isAdmin && <button className="secondary-button parcel-export-button" type="button" onClick={handleExport}
+              disabled={isLoadingParcels || isExporting} aria-busy={isExporting} title="Export filtered parcels" aria-label="Export filtered parcels">
+              {isExporting ? <Spinner label="Exporting parcels" /> : <Download size={16} aria-hidden="true" />} <span className="export-label">Export</span>
+            </button>}
           </div>
-
-          {isAdmin && <button className="secondary-button parcel-export-button" type="button" onClick={handleExport}
-            disabled={isLoadingParcels || isExporting} aria-busy={isExporting} title="Export filtered parcels">
-            {isExporting ? <Spinner label="Exporting parcels" /> : <Download size={16} aria-hidden="true" />} Export
-          </button>}
 
         </section>
 
         <div className="parcel-filter-feedback">
+          {filters.overdue_bucket && status === 'OVERDUE' && <span className="parcel-date-filter">Overdue: {filters.overdue_bucket === '61-plus' ? 'over 60 days' : filters.overdue_bucket + ' days'}<button type="button" aria-label="Clear overdue age filter" onClick={() => updateFilters({ overdue_bucket: '' })}><X size={14} /></button></span>}
           {dateLabel && <span className="parcel-date-filter"><CalendarDays size={14} aria-hidden="true" />{dateLabel}</span>}
           {roomsLoading && <span role="status">Loading rooms...</span>}
           {roomsError && <><span role="alert">{roomsError}</span><button className="secondary-button" type="button" onClick={loadRooms}>Retry</button></>}
@@ -447,14 +405,10 @@ export function ParcelManagementPage() {
           isLoading={isLoadingParcels}
           isAdmin={isAdmin}
           sort={sort}
-          onSort={column => {
-            const current = PARCEL_SORT_OPTIONS.find(option => option.value === sort);
-            const order = current?.by === column && current.order === 'desc' ? 'asc' : 'desc';
-            updateFilters({ sort: PARCEL_SORT_OPTIONS.find(option => option.by === column && option.order === order).value });
-          }}
+          onSort={handleSort}
           onView={handleView}
           onEdit={setEditingParcel}
-          onDelete={parcel => { deleteReturnRef.current = false; setDeletingParcel(parcel); }}
+          onDelete={parcel => setDeletingParcel(parcel)}
           onPageChange={setPage}
           onLimitChange={(nextLimit) => {
             setLimit(nextLimit);
@@ -472,15 +426,19 @@ export function ParcelManagementPage() {
       </main>
 
       {detailsParcel && (
-        <ParcelDetailsDialog parcel={detailsParcel} onClose={() => setDetailsParcel(null)}
-          renderEditor={({ onCancel, onDone, onBusyChange }) => <ParcelEditModal embedded parcel={detailsParcel}
-            onClose={() => setDetailsParcel(null)} onCancel={onCancel} onBusyChange={onBusyChange}
+        <ParcelDetailsDialog parcel={detailsParcel} onClose={closeParcelDetails}
+          renderEditor={({ editing, history, onEdit, onCancel, onDone, onBusyChange }) => <ParcelEditModal embedded parcel={detailsParcel}
+            editing={editing} sharedHistory={history} onEdit={onEdit}
+            onDelete={isAdmin ? () => {
+              deleteReturnParcel.current = detailsParcel;
+              setDeletingParcel(detailsParcel);
+            } : undefined}
+            onClose={closeParcelDetails} onCancel={onCancel} onBusyChange={onBusyChange}
             onSaved={async () => {
               await handleView(detailsParcel);
               onDone();
               await refreshAfterAction('Parcel record updated successfully.');
-            }} onError={message => showToast(message, 'error')} />}
-          onDelete={isAdmin ? parcel => { deleteReturnRef.current = true; setDetailsParcel(null); setDeletingParcel(parcel); } : undefined} />
+            }} onError={message => showToast(message, 'error')} />} />
       )}
 
       {editingParcel && (
@@ -498,9 +456,15 @@ export function ParcelManagementPage() {
       {deletingParcel && (
         <DeleteParcelModal
           parcel={deletingParcel}
-          onClose={() => { if (deleteReturnRef.current) setDetailsParcel(deletingParcel); setDeletingParcel(null); }}
+          layered={Boolean(deleteReturnParcel.current)}
+          onClose={() => {
+            setDeletingParcel(null);
+            deleteReturnParcel.current = null;
+          }}
           onDeleted={async () => {
             setDeletingParcel(null);
+            if (deleteReturnParcel.current) closeParcelDetails();
+            deleteReturnParcel.current = null;
             await refreshAfterAction("Parcel record removed from the active list.");
           }}
           onError={(message) => showToast(message, "error")}
@@ -599,10 +563,6 @@ function ParcelTable({
       </div>
 
       <div className="parcel-mobile-card-list" aria-label="Parcel records">
-        <div className="parcel-mobile-date-sort" role="group" aria-label="Sort parcels by date">
-          <ParcelSortButton label="Register" column="created_at" sort={sort} onSort={onSort} />
-          <ParcelSortButton label="Collected" column="collected_at" sort={sort} onSort={onSort} />
-        </div>
         {isLoading && (
           <div className="parcel-mobile-empty">
             <Spinner label="Loading parcels" />
@@ -652,16 +612,6 @@ function ParcelTable({
         onPage={onPageChange} onPageSize={onLimitChange} label="Parcel pages" />
     </section>
   );
-}
-
-function ParcelCourier({ courier }) {
-  const name = courier?.courier_name || 'Unknown courier';
-  return <div className="parcel-courier-identity">
-    <span className="parcel-courier-badge" style={courierBadgeStyle(courier)} aria-hidden="true">
-      {courierCode(courier)}
-    </span>
-    <span className="parcel-courier-name">{name}</span>
-  </div>;
 }
 
 function ParcelSortButton({ label, column, sort, onSort }) {
@@ -748,89 +698,6 @@ function ParcelRowActions({ parcel, isAdmin, onEdit, onDelete }) {
   </div>;
 }
 
-function FilterDropdown({
-  id,
-  icon: Icon,
-  label,
-  ariaLabel,
-  options,
-  value,
-  openFilter,
-  setOpenFilter,
-  onChange
-}) {
-  const isOpen = openFilter === id;
-  const selectedOption = options.find((option) => option.value === value) || options[0];
-
-  return (
-    <div className="parcel-filter-dropdown" data-filter={id}>
-      <button
-        className={`parcel-filter-trigger ${isOpen ? "open" : ""}`}
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        aria-label={ariaLabel ? `${ariaLabel}: ${selectedOption.label}` : undefined}
-        title={`${ariaLabel || label.replace(':', '')}: ${selectedOption.label}`}
-        aria-controls={`${id}-options`}
-        onKeyDown={event => {
-          if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
-            event.preventDefault();
-            setOpenFilter(id);
-            window.requestAnimationFrame(() => {
-              const choices = document.querySelectorAll(`#${id}-options [role="option"]`);
-              choices[event.key === 'ArrowUp' ? choices.length - 1 : 0]?.focus();
-            });
-          }
-        }}
-        onClick={() => setOpenFilter(isOpen ? null : id)}
-      >
-        <Icon size={15} />
-        {label && <span className="parcel-filter-context">{label}</span>}
-        <strong>{selectedOption.label}</strong>
-        <ChevronDown size={14} />
-      </button>
-
-      {isOpen && (
-        <div className="parcel-filter-menu" id={`${id}-options`} role="listbox" aria-label={ariaLabel || label.replace(':', '')}
-          onKeyDown={event => {
-            const choices = [...event.currentTarget.querySelectorAll('[role="option"]')];
-            const index = choices.indexOf(document.activeElement);
-            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-              event.preventDefault();
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? choices.length - 1
-                : (index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
-              choices[next]?.focus();
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              event.currentTarget.previousElementSibling?.focus();
-              setOpenFilter(null);
-            }
-          }}>
-          {options.map((option) => (
-            <button
-              className={option.value === value ? "active" : ""}
-              key={option.value}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              title={option.label}
-              onClick={() => {
-                onChange(option.value);
-                setOpenFilter(null);
-                document.getElementById(`${id}-options`)?.previousElementSibling?.focus();
-              }}
-            >
-              <span>{option.label}</span>
-              {option.value === value && <Check size={14} />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ParcelStatusBadge({ parcel }) {
   const meta = statusMeta(parcel);
   return <span className={`parcel-status-badge ${meta.className}`}>{meta.label}</span>;
@@ -846,27 +713,36 @@ function ParcelToast({ type = "success", message, onClose }) {
     </div>
   );
 }
-function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError, embedded = false, onBusyChange }) {
-  const history = useParcelHistory(parcel.parcel_id);
-  const unitLocked = parcel.status === 'COLLECTED';
+function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError, embedded = false, onBusyChange, editing = true, sharedHistory, onEdit, onDelete }) {
+  const { user } = useAuth();
+  const localHistory = useParcelHistory(parcel.parcel_id, !sharedHistory);
+  const history = sharedHistory || localHistory;
+  const fieldId = useId();
+  const isCollected = parcel.status === 'COLLECTED';
   const [activeRooms, setActiveRooms] = useState([]);
-  const [selectedRoomId, setSelectedRoomId] = useState("");
+  const [selectedRoomId, setSelectedRoomId] = useState(parcel.parcel_room_id || '');
+  const roomChanged = selectedRoomId !== (parcel.parcel_room_id || '');
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
   const roomRequestRef = useRef(0);
   const savingRef = useRef(false);
   const [trackingNumber, setTrackingNumber] = useState(parcel.tracking_number || "");
-  const [deliveryContact, setDeliveryContact] = useState(parcel.delivery_person_contact || "");
+  const initialDeliveryPhone = useMemo(() => splitProfilePhone(parcel.delivery_person_contact), [parcel.delivery_person_contact]);
+  const [deliveryPhone, setDeliveryPhone] = useState(initialDeliveryPhone);
+  const [deliveryPhoneError, setDeliveryPhoneError] = useState('');
   const [selectedCourierId, setSelectedCourierId] = useState(parcel.courier?.courier_id || parcel.courier_id || "");
   const [selectedUnit, setSelectedUnit] = useState(parcel.unit || null);
   const [unitSearch, setUnitSearch] = useState(parcel.unit?.full_unit_code || "");
   const [couriers, setCouriers] = useState([]);
   const [unitResults, setUnitResults] = useState([]);
   const [isCourierOpen, setIsCourierOpen] = useState(false);
+  const [isRoomOpen, setIsRoomOpen] = useState(false);
+  const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [isUnitOpen, setIsUnitOpen] = useState(false);
   const [isLoadingCouriers, setIsLoadingCouriers] = useState(false);
   const [isSearchingUnits, setIsSearchingUnits] = useState(false);
-  const [collectionDeadline, setCollectionDeadline] = useState(toDatetimeLocal(parcel.collection_deadline));
+  const [unitSearchError, setUnitSearchError] = useState('');
+  const [unitSearchRetry, setUnitSearchRetry] = useState(0);
   const [photoValue, setPhotoValue] = useState(parcel.parcel_photo_url || null);
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
@@ -874,17 +750,92 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [collectionStatus, setCollectionStatus] = useState(parcel.status);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [unitChangeReason, setUnitChangeReason] = useState('');
+  const [roomChangeReason, setRoomChangeReason] = useState('');
+  const roomReasonError = roomChanged && formError === 'Please give a reason for changing the parcel room.';
+  const unitChanged = Boolean(selectedUnit?.unit_id && selectedUnit.unit_id !== parcel.unit_id);
+  const unitReasonError = unitChanged && formError === 'Please give a reason for changing the unit.';
+  const reasonError = collectionStatus !== parcel.status && formError === 'Please give a reason for changing the collection status.';
+  const missingChangeReason = (collectionStatus !== parcel.status && !correctionReason.trim())
+    || (unitChanged && !unitChangeReason.trim()) || (roomChanged && !roomChangeReason.trim());
+  const parcelDirty = editing && (trackingNumber !== (parcel.tracking_number || '')
+    || unitSearch !== (parcel.unit?.full_unit_code || '') || unitChanged || roomChanged
+    || selectedCourierId !== (parcel.courier?.courier_id || parcel.courier_id || '')
+    || deliveryPhone.country !== initialDeliveryPhone.country || deliveryPhone.national !== initialDeliveryPhone.national
+    || (photoValue || null) !== (parcel.parcel_photo_url || null) || collectionStatus !== parcel.status
+    || Boolean(correctionReason || unitChangeReason || roomChangeReason));
   const fileInputRef = useRef(null);
   const objectUrlRef = useRef("");
   const formRef = useRef(null);
   useEffect(() => { onBusyChange?.(isSaving || isUploadingPhoto); }, [isSaving, isUploadingPhoto, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-  useEffect(() => { if (embedded) formRef.current?.querySelector('[data-edit-cancel]')?.focus({ preventScroll: true }); }, [embedded]);
+  useEffect(() => { if (embedded && editing) formRef.current?.querySelector('[data-edit-cancel]')?.focus({ preventScroll: true }); }, [embedded, editing]);
+  useLayoutEffect(() => {
+    if (editing) return;
+    setTrackingNumber(parcel.tracking_number || '');
+    setSelectedUnit(parcel.unit || null);
+    setUnitSearch(parcel.unit?.full_unit_code || '');
+    setSelectedRoomId(parcel.parcel_room_id || '');
+    setSelectedCourierId(parcel.courier?.courier_id || parcel.courier_id || '');
+    setDeliveryPhone(splitProfilePhone(parcel.delivery_person_contact));
+    setPhotoValue(parcel.parcel_photo_url || null);
+    setCollectionStatus(parcel.status);
+    setCorrectionReason(''); setUnitChangeReason(''); setRoomChangeReason(''); setFormError(''); setDeliveryPhoneError('');
+    setIsUnitOpen(false); setIsCourierOpen(false); setIsRoomOpen(false); setIsStatusOpen(false);
+  }, [editing, parcel]);
+
+  useEffect(() => {
+    if (!isCourierOpen && !isRoomOpen && !isUnitOpen && !isStatusOpen) return;
+    function closeOutside(event) {
+      const form = formRef.current;
+      if (!form?.querySelector('.courier-edit-field')?.contains(event.target)) setIsCourierOpen(false);
+      if (!form?.querySelector('.parcel-room-edit-field')?.contains(event.target)) setIsRoomOpen(false);
+      if (!form?.querySelector('.unit-edit-field')?.contains(event.target)) setIsUnitOpen(false);
+      if (!form?.querySelector('.parcel-edit-status')?.contains(event.target)) setIsStatusOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, [isCourierOpen, isRoomOpen, isUnitOpen, isStatusOpen]);
+
+  function dropdownKeys(event) {
+    const field = event.target.closest('.courier-edit-field, .parcel-room-edit-field, .unit-edit-field, .parcel-edit-status');
+    if (!field) return;
+    const open = field.matches('.courier-edit-field') ? isCourierOpen : field.matches('.parcel-room-edit-field') ? isRoomOpen
+      : field.matches('.parcel-edit-status') ? isStatusOpen : isUnitOpen;
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation();
+      field.querySelector('.parcel-modal-select, input')?.focus({ preventScroll: true });
+      setIsCourierOpen(false); setIsRoomOpen(false); setIsUnitOpen(false); setIsStatusOpen(false);
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && !field.matches('.unit-edit-field')) {
+      event.preventDefault();
+      const options = [...field.querySelectorAll('.parcel-modal-dropdown button:not(:disabled)')];
+      if (!options.length) return;
+      const current = options.indexOf(document.activeElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+        : current < 0 ? event.key === 'ArrowUp' ? options.length - 1 : 0
+          : (current + (event.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length;
+      options[next].focus({ preventScroll: true });
+      options[next].scrollIntoView({ block: 'nearest' });
+    }
+  }
 
   const selectedCourier = useMemo(
     () => couriers.find((courier) => courier.courier_id === selectedCourierId) || parcel.courier,
     [couriers, selectedCourierId, parcel.courier]
   );
+  const roomOptions = [...new Map([
+    ...(parcel.parcel_room_id && !activeRooms.some(room => room.id === parcel.parcel_room_id)
+      ? [{ id: parcel.parcel_room_id, name: parcelRoomLabel(parcel) }] : []),
+    ...activeRooms
+  ].map(room => [room.id, room])).values()];
+  const selectedRoom = roomOptions.find(room => room.id === selectedRoomId);
   const hasPhoto = Boolean(String(photoValue || "").trim());
 
   async function loadActiveRooms() {
@@ -993,19 +944,25 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
     };
   }, [parcel.parcel_id, photoValue]);
 
-  async function loadUnitSuggestions(searchText = "-") {
+  useEffect(() => {
+    if (!isUnitOpen) return;
+    const controller = new AbortController();
+    const searchText = selectedUnit?.full_unit_code === unitSearch.trim() ? '-' : unitSearch.trim() || '-';
     setIsSearchingUnits(true);
-
-    try {
-      const data = await apiRequest(`/units/search?search=${encodeURIComponent(searchText)}`);
-      setUnitResults(data.units || data.data || []);
-    } catch (error) {
-      setUnitResults([]);
-      setFormError(error.message || "Unable to search units.");
-    } finally {
-      setIsSearchingUnits(false);
-    }
-  }
+    setUnitSearchError('');
+    setUnitResults([]);
+    const timeout = window.setTimeout(async () => {
+      try {
+        const data = await apiRequest(`/units/search?search=${encodeURIComponent(searchText)}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setUnitResults(data.units || data.data || []);
+      } catch (error) {
+        if (!controller.signal.aborted) setUnitSearchError(error.message || 'Unable to search units.');
+      } finally {
+        if (!controller.signal.aborted) setIsSearchingUnits(false);
+      }
+    }, 150);
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [isUnitOpen, unitSearch, selectedUnit?.full_unit_code, unitSearchRetry]);
 
   function selectUnit(unit) {
     setSelectedUnit(unit);
@@ -1060,25 +1017,25 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
     }
   }
 
-  function removePhoto() {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = "";
-    }
-
-    setPhotoValue(null);
-    setPhotoPreview("");
-    setPhotoLoadFailed(false);
-    setIsLoadingExistingPhoto(false);
-  }
-
   async function handleSubmit(event) {
     event.preventDefault();
+    if (!editing) return;
     if (savingRef.current || isUploadingPhoto) return;
     setFormError("");
+    setDeliveryPhoneError('');
+    if (collectionStatus !== parcel.status && !correctionReason.trim()) {
+      setFormError('Please give a reason for changing the collection status.');
+      formRef.current?.querySelector('[data-correction-reason]')?.focus();
+      return;
+    }
     const roomResult = parcelRoomUpdate(parcel, selectedRoomId, activeRooms);
-    if (roomResult.error || (selectedRoomId && (roomsLoading || roomsError))) {
-      setFormError(roomResult.error || "Wait for active rooms to load, or keep the current assignment.");
+    if (roomResult.error || (roomChanged && (roomsLoading || roomsError))) {
+      setFormError(roomResult.error || "Wait for active rooms to load before changing the parcel room.");
+      return;
+    }
+    if (roomChanged && !roomChangeReason.trim()) {
+      setFormError('Please give a reason for changing the parcel room.');
+      formRef.current?.querySelector('[data-room-change-reason]')?.focus();
       return;
     }
 
@@ -1091,14 +1048,22 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
       setFormError("Please select a valid existing unit.");
       return;
     }
+    if (unitChanged && !unitChangeReason.trim()) {
+      setFormError('Please give a reason for changing the unit.');
+      formRef.current?.querySelector('[data-unit-change-reason]')?.focus();
+      return;
+    }
 
     if (!selectedCourierId) {
       setFormError("Please select a courier company.");
       return;
     }
 
-    if (!deliveryContact.trim()) {
-      setFormError("Delivery contact is required.");
+    const phoneChanged = deliveryPhone.country !== initialDeliveryPhone.country || deliveryPhone.national !== initialDeliveryPhone.national;
+    const deliveryContact = phoneChanged ? profilePhoneNumber(deliveryPhone.country, deliveryPhone.national) : parcel.delivery_person_contact || '';
+    if (!deliveryContact) {
+      setDeliveryPhoneError(deliveryPhone.national.trim() ? 'Please enter a valid delivery contact number.' : 'Delivery contact is required.');
+      formRef.current?.querySelector(`[id="${CSS.escape(`${fieldId}-contact`)}"]`)?.focus();
       return;
     }
 
@@ -1108,11 +1073,15 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
     try {
       // Only changed fields are sent: a room-only edit must not rewrite stale parcel data.
       const body = { ...roomResult.updates };
+      if (roomChanged) body.room_change_reason = roomChangeReason.trim();
+      if (collectionStatus !== parcel.status) {
+        body.status = 'PENDING_COLLECTION';
+        body.reason = correctionReason.trim();
+      }
       if (trackingNumber.trim() !== parcel.tracking_number) body.tracking_number = trackingNumber.trim();
-      if (selectedUnit.unit_id !== parcel.unit_id) body.unit_id = selectedUnit.unit_id;
+      if (unitChanged) { body.unit_id = selectedUnit.unit_id; body.unit_change_reason = unitChangeReason.trim(); }
       if (selectedCourierId !== parcel.courier_id) body.courier_id = selectedCourierId;
-      if (deliveryContact.trim() !== parcel.delivery_person_contact) body.delivery_person_contact = deliveryContact.trim();
-      if (collectionDeadline !== toDatetimeLocal(parcel.collection_deadline)) body.collection_deadline = collectionDeadline ? new Date(collectionDeadline).toISOString() : null;
+      if (deliveryContact !== parcel.delivery_person_contact) body.delivery_person_contact = deliveryContact;
       if ((photoValue || null) !== (parcel.parcel_photo_url || null)) body.parcel_photo_url = photoValue || null;
       if (Object.keys(body).length) await apiRequest(`/parcels/${parcel.parcel_id}`, { method: "PATCH", body });
       await onSaved();
@@ -1120,7 +1089,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
       const message = error.message || "Unable to update parcel.";
       setFormError(message);
       onError(message);
-      if (selectedRoomId) await loadActiveRooms();
+      if (roomChanged) await loadActiveRooms();
     } finally {
       savingRef.current = false;
       setIsSaving(false);
@@ -1129,165 +1098,163 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
 
   const actions = <>
     <button data-edit-cancel className="secondary-button" type="button" onClick={onCancel} disabled={isSaving || isUploadingPhoto} aria-label="Cancel" title="Cancel editing">
-      {embedded && <ArrowLeft size={16} />}<span className="parcel-record-action-label">Cancel</span>
+      <X size={16} /><span className="parcel-record-action-label">Cancel</span>
     </button>
-    <button className="dark-action-button" type="submit" disabled={isSaving || isUploadingPhoto || Boolean(selectedRoomId && (roomsLoading || roomsError))}
+    <button data-unsaved-save className="dark-action-button" type="submit" disabled={isSaving || isUploadingPhoto || missingChangeReason || Boolean(roomChanged && (roomsLoading || roomsError))}
       aria-label={isSaving ? 'Saving...' : 'Save changes'} title="Save changes">
-      {embedded && <Check size={16} />}<span className="parcel-record-action-label">{isSaving ? 'Saving...' : 'Save changes'}</span>
+      <Check size={16} /><span className="parcel-record-action-label">{isSaving ? 'Saving...' : 'Save changes'}</span>
     </button>
   </>;
-  const form = <form ref={formRef} className={embedded ? 'parcel-record-edit-form parcel-record-panel' : 'parcel-management-modal parcel-edit-modal parcel-side-panel parcel-record-panel'}
-        role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : 'Edit parcel'} onSubmit={handleSubmit}>
+  const form = <form ref={formRef} data-unsaved-changes={parcelDirty} data-unsaved-busy={isSaving || isUploadingPhoto} className={`${embedded ? '' : 'parcel-management-modal parcel-edit-modal parcel-side-panel '}parcel-record-edit-form parcel-record-panel${editing ? ' is-editing' : ''}`}
+        role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : 'Edit parcel'} onSubmit={handleSubmit} onKeyDown={dropdownKeys}>
         <header>
-          <div>
-            <h2 id="parcel-edit-title">{parcel.tracking_number}</h2>
-            <ParcelIssueLinks issues={history.data?.related_issues} />
-          </div>
-          {embedded && <div className="parcel-record-actions parcel-record-heading-actions">{actions}</div>}
-          <button type="button" onClick={onClose} disabled={isSaving || isUploadingPhoto} aria-label="Close edit modal">
+          <ParcelRecordHeading parcel={parcel} issues={history.data?.related_issues} />
+          <div className="parcel-record-header-actions">
+          {user?.role === 'ADMIN' && onDelete && <button className="parcel-record-header-delete" type="button" onClick={onDelete}
+            disabled={isSaving || isUploadingPhoto} aria-label="Delete parcel" title="Delete parcel"><Trash2 size={18} aria-hidden="true" /></button>}
+          <button type="button" onClick={() => { if (!blockUnsavedDismissal(formRef.current)) onClose(); }} disabled={isSaving || isUploadingPhoto} aria-label="Close edit modal">
             <X size={19} />
           </button>
+          </div>
         </header>
 
-        {!embedded && <div className="parcel-record-actions parcel-record-toolbar">{actions}</div>}
         <fieldset className="parcel-edit-body" disabled={isSaving || isUploadingPhoto}>
-          {formError && <p className="form-error compact" role="alert">{formError}</p>}
+          <div className="parcel-record-main">
+          <div className="parcel-record-fields parcel-record-edit-fields">
+          <div className="parcel-record-section-header"><h3 className="parcel-record-section-title">Parcel Details</h3>
+            {editing ? <div className="parcel-record-actions parcel-record-section-actions">{actions}</div> :
+              <button className="parcel-record-section-edit" type="button" aria-label="Edit" title="Edit parcel details" onClick={onEdit}><Pencil size={15} aria-hidden="true" /><span>Edit</span></button>}
+          </div>
+          {formError && !reasonError && !unitReasonError && !roomReasonError && <p className="form-error compact" role="alert">{formError}</p>}
+          <ParcelDetailRow icon={Barcode} label="Tracking Number" htmlFor={editing ? `${fieldId}-tracking` : undefined} required={editing} value={parcel.tracking_number}>
+            {editing && <input id={`${fieldId}-tracking`} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)}
+              disabled={isCollected} title={isCollected ? 'The tracking number of a collected parcel cannot be changed.' : undefined} />}
+          </ParcelDetailRow>
+          <ParcelDetailRow icon={Building2} label="Unit Number" htmlFor={editing ? `${fieldId}-unit` : undefined} required={editing} className="unit-edit-field" value={parcel.unit?.full_unit_code || parcel.unit_full_code || 'Not recorded'}>
+            {editing && <input id={`${fieldId}-unit`} aria-label="Unit Number" value={unitSearch}
+              onFocus={() => {
+                setIsUnitOpen(true);
+              }}
+              onChange={event => {
+                setUnitSearch(event.target.value); setIsUnitOpen(true); setIsSearchingUnits(true); setUnitResults([]);
+                if (selectedUnit?.full_unit_code !== event.target.value) setSelectedUnit(null);
+              }} placeholder="Search by unit number" />}
+            {isUnitOpen && <div className="parcel-modal-dropdown unit">
+              {isSearchingUnits ? <span role="status">Searching units...</span> : unitSearchError ? <>
+                <span role="alert">{unitSearchError}</span>
+                <button type="button" onClick={() => setUnitSearchRetry(value => value + 1)}>Try again</button>
+              </> : unitResults.length ? unitResults.map(unit =>
+                <button type="button" key={unit.unit_id} onClick={() => selectUnit(unit)}>
+                  <strong>{unit.full_unit_code}</strong><small>{unit.resident_status ? unit.resident_status.replaceAll('_', ' ').toLowerCase() : 'unit record'}</small>
+                </button>) : <span>Unit not found. Please ask Admin to create the resident/unit account first.</span>}
+            </div>}
+          </ParcelDetailRow>
+          {unitChanged && <div className="parcel-collection-correction">
+            <label htmlFor={`${fieldId}-unit-reason`}>Reason for changing unit <em>*</em></label>
+            <textarea id={`${fieldId}-unit-reason`} data-unit-change-reason rows={2} maxLength={500}
+              value={unitChangeReason} onChange={event => { setUnitChangeReason(event.target.value); if (unitReasonError) setFormError(''); }}
+              aria-required="true" aria-invalid={unitReasonError} aria-describedby={`${fieldId}-unit-help${unitReasonError ? ` ${fieldId}-unit-error` : ''}`} />
+            {unitReasonError && <p id={`${fieldId}-unit-error`} className="parcel-correction-error" role="alert">{formError}</p>}
+            <p id={`${fieldId}-unit-help`}>The parcel will be reassigned from {parcel.unit?.full_unit_code} to {selectedUnit.full_unit_code}. Both residents will be notified, and the change and reason will be recorded in the Activity Log.</p>
+          </div>}
+          <ParcelDetailRow icon={Truck} label="Courier" htmlFor={editing ? `${fieldId}-courier` : undefined} required={editing} className="courier-edit-field" value={parcel.courier?.courier_name || parcel.courier_name || 'Not recorded'}>
+            {editing && <button id={`${fieldId}-courier`} className="parcel-modal-select" type="button" aria-haspopup="listbox"
+              aria-expanded={isCourierOpen} onClick={() => setIsCourierOpen(current => !current)}>
+              {selectedCourier ? <strong>{selectedCourier.courier_name}</strong> : <small>{isLoadingCouriers ? 'Loading couriers...' : 'Select courier'}</small>}
+              <ChevronDown size={15} />
+            </button>}
+            {isCourierOpen && <div className="parcel-modal-dropdown courier">{couriers.map(courier =>
+              <button type="button" key={courier.courier_id} onClick={() => { setSelectedCourierId(courier.courier_id); setIsCourierOpen(false); }}>
+                <strong>{courier.courier_name}</strong>
+              </button>)}</div>}
+          </ParcelDetailRow>
+          <ParcelDetailRow icon={Phone} label="Delivery Person Contact" htmlFor={editing ? `${fieldId}-contact` : undefined} required={editing} className="parcel-delivery-contact" value={parcel.delivery_person_contact || 'Not recorded'}>
+            {editing && <ProfilePhoneField inputId={`${fieldId}-contact`} showLabel={false} country={deliveryPhone.country} number={deliveryPhone.national}
+              readOnly={isSaving || isUploadingPhoto} error={deliveryPhoneError} onChange={(country, national) => {
+                setDeliveryPhone({ country, national }); setDeliveryPhoneError('');
+              }} />}
+          </ParcelDetailRow>
+          <ParcelDetailRow icon={Package} label="Parcel Room" htmlFor={editing ? 'edit-parcel-room' : undefined} className="parcel-room-edit-field" value={parcelRoomLabel(parcel)}>
+            {editing && <button id="edit-parcel-room" className="parcel-modal-select" type="button" disabled={roomsLoading || Boolean(roomsError)}
+              aria-haspopup="listbox" aria-expanded={isRoomOpen} aria-controls={`${fieldId}-rooms`}
+              onClick={() => setIsRoomOpen(current => !current)}>
+              <strong>{selectedRoom?.name || (selectedRoomId ? 'Selected room is no longer available' : 'Select parcel room')}</strong>
+              <ChevronDown size={15} aria-hidden="true" />
+            </button>}
+            {editing && isRoomOpen && <div id={`${fieldId}-rooms`} className="parcel-modal-dropdown room" role="listbox" aria-label="Parcel rooms">
+              {roomOptions.map(room => <button type="button" role="option" aria-selected={room.id === selectedRoomId} key={room.id}
+                onClick={() => {
+                  setSelectedRoomId(room.id); setFormError(''); setIsRoomOpen(false);
+                  formRef.current?.querySelector('#edit-parcel-room')?.focus({ preventScroll: true });
+                }}><strong>{room.name}</strong>{room.id === selectedRoomId && <Check size={15} aria-hidden="true" />}</button>)}
+              {!roomOptions.length && <span>No active rooms available.</span>}
+            </div>}
+            {editing && roomsError && <small role="alert">{roomsError}</small>}
+            {editing && roomsError && <button className="secondary-button parcel-room-refresh" type="button" disabled={roomsLoading} onClick={loadActiveRooms}>Retry loading rooms</button>}
+          </ParcelDetailRow>
+          {editing && roomChanged && <div className="parcel-collection-correction">
+            <label htmlFor={`${fieldId}-room-reason`}>Reason for changing parcel room <em>*</em></label>
+            <textarea id={`${fieldId}-room-reason`} data-room-change-reason rows={2} maxLength={500}
+              value={roomChangeReason} onChange={event => { setRoomChangeReason(event.target.value); if (roomReasonError) setFormError(''); }}
+              aria-required="true" aria-invalid={roomReasonError} aria-describedby={`${fieldId}-room-help${roomReasonError ? ` ${fieldId}-room-error` : ''}`} />
+            {roomReasonError && <p id={`${fieldId}-room-error`} className="parcel-correction-error" role="alert">{formError}</p>}
+            <p id={`${fieldId}-room-help`}>The resident will be notified of the room change. The change and reason will be recorded in the Activity Log.</p>
+          </div>}
+          <ParcelDetailRow icon={Tag} label="Status" className="parcel-edit-status" htmlFor={editing ? `${fieldId}-status` : undefined}
+            value={<ParcelDetailStatusBadge parcel={parcel} />}>
+            {editing && isCollected && <button id={`${fieldId}-status`} className="parcel-modal-select" type="button"
+              aria-haspopup="listbox" aria-expanded={isStatusOpen} aria-controls={`${fieldId}-status-options`}
+              onClick={() => setIsStatusOpen(current => !current)}>
+              <strong>{collectionStatus === 'COLLECTED' ? 'Collected' : 'Awaiting Collection'}</strong><ChevronDown size={15} aria-hidden="true" />
+            </button>}
+            {editing && isCollected && isStatusOpen && <div id={`${fieldId}-status-options`} className="parcel-modal-dropdown status" role="listbox" aria-label="Parcel status">
+              {[{ value: 'COLLECTED', label: 'Collected' }, { value: 'PENDING_COLLECTION', label: 'Awaiting Collection' }].map(option =>
+                <button type="button" key={option.value} role="option" aria-selected={collectionStatus === option.value}
+                  onClick={() => {
+                    setCollectionStatus(option.value); setFormError(''); setIsStatusOpen(false);
+                    formRef.current?.querySelector(`[id="${CSS.escape(`${fieldId}-status`)}"]`)?.focus({ preventScroll: true });
+                  }}><strong>{option.label}</strong>{collectionStatus === option.value && <Check size={15} aria-hidden="true" />}</button>)}
+            </div>}
+            {editing && !isCollected && <input id={`${fieldId}-status`} value={parcelDetailStatusLabel(parcel)} disabled
+              title="This status is managed automatically through collection verification." />}
+          </ParcelDetailRow>
+          {collectionStatus !== parcel.status && <div className="parcel-collection-correction">
+            <label htmlFor={`${fieldId}-correction-reason`}>Reason for Reversing Collection <em>*</em></label>
+            <textarea id={`${fieldId}-correction-reason`} data-correction-reason rows={2} maxLength={500}
+              value={correctionReason} onChange={event => { setCorrectionReason(event.target.value); if (reasonError) setFormError(''); }}
+              aria-required="true" aria-invalid={reasonError} aria-describedby={`${fieldId}-correction-help${reasonError ? ` ${fieldId}-correction-error` : ''}`} />
+            {reasonError && <p id={`${fieldId}-correction-error`} className="parcel-correction-error" role="alert">{formError}</p>}
+            <p id={`${fieldId}-correction-help`}>The parcel will be returned to Awaiting Collection, and the resident will be notified. Previous collection details and photos will be preserved in the Activity Log.</p>
+          </div>}
           <div className="parcel-record-photos">
             <ParcelPhotoCard title="Registration Photo" date={parcel.registered_at || parcel.created_at}
+              hideEmptyStatus onReplace={editing ? () => fileInputRef.current?.click() : undefined} uploading={isUploadingPhoto}
               src={photoPreview} error={photoLoadFailed} loading={isLoadingExistingPhoto || Boolean(hasPhoto && !photoPreview)} onError={() => setPhotoLoadFailed(true)}>
               <input ref={fileInputRef} className="hidden-file-input" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" onChange={handlePhotoChange} />
-              <div className="parcel-edit-photo-actions">
-                <button className="secondary-button" type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploadingPhoto}>
-                  <ImagePlus size={15} />{isUploadingPhoto ? 'Uploading...' : hasPhoto ? 'Replace photo' : 'Add photo'}
-                </button>
-                {hasPhoto && <button className="secondary-button danger-lite" type="button" onClick={removePhoto} disabled={isUploadingPhoto} aria-label="Remove registration photo" title="Remove photo"><Trash2 size={15} /></button>}
-              </div>
             </ParcelPhotoCard>
             <ParcelCollectionPhoto parcel={parcel} history={history} />
           </div>
-          <div className="parcel-edit-status">
-            <span>Status</span>
-            <ParcelStatusBadge parcel={parcel} />
-            <small>Collection status is managed through collection verification.</small>
           </div>
-          <label className="parcel-modal-field">
-            <span>Tracking number <em>*</em></span>
-            <input value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} />
-          </label>
-
-          <label className="parcel-modal-field unit-edit-field">
-            <span>Unit number <em>*</em></span>
-            <div className="parcel-modal-input-icon">
-              <Search size={15} />
-              <input
-                disabled={unitLocked}
-                value={unitSearch}
-                onFocus={() => {
-                  setIsUnitOpen(true);
-                  if (unitResults.length === 0) {
-                    loadUnitSuggestions(unitSearch.trim() || "-");
-                  }
-                }}
-                onChange={(event) => {
-                  setUnitSearch(event.target.value);
-                  setIsUnitOpen(true);
-                  if (selectedUnit?.full_unit_code !== event.target.value) {
-                    setSelectedUnit(null);
-                  }
-                }}
-                placeholder="Search by unit number"
-              />
-            </div>
-            {unitLocked && <small>The unit of a collected parcel cannot be changed.</small>}
-            {isUnitOpen && (
-              <div className="parcel-modal-dropdown unit">
-                {isSearchingUnits ? (
-                  <span>Searching units...</span>
-                ) : unitResults.length > 0 ? (
-                  unitResults.map((unit) => (
-                    <button type="button" key={unit.unit_id} onClick={() => selectUnit(unit)}>
-                      <strong>{unit.full_unit_code}</strong>
-                      <small>{unit.resident_status ? unit.resident_status.replaceAll("_", " ").toLowerCase() : "unit record"}</small>
-                    </button>
-                  ))
-                ) : (
-                  <span>Unit not found. Please ask Admin to create the resident/unit account first.</span>
-                )}
-              </div>
-            )}
-          </label>
-
-          <div className="parcel-modal-field courier-edit-field">
-            <span>Courier <em>*</em></span>
-            <button
-              className="parcel-modal-select"
-              type="button"
-              onClick={() => setIsCourierOpen((current) => !current)}
-            >
-              {selectedCourier ? (
-                <>
-                  <strong>{selectedCourier.courier_name}</strong>
-                </>
-              ) : (
-                <small>{isLoadingCouriers ? "Loading couriers..." : "Select courier"}</small>
-              )}
-              <ChevronDown size={15} />
-            </button>
-            {isCourierOpen && (
-              <div className="parcel-modal-dropdown courier">
-                {couriers.map((courier) => (
-                  <button
-                    type="button"
-                    key={courier.courier_id}
-                    onClick={() => {
-                      setSelectedCourierId(courier.courier_id);
-                      setIsCourierOpen(false);
-                    }}
-                  >
-                    <strong>{courier.courier_name}</strong>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-
-          <label className="parcel-modal-field">
-            <span>Delivery contact <em>*</em></span>
-            <input value={deliveryContact} onChange={(event) => setDeliveryContact(event.target.value)} />
-          </label>
-
-          <div className="parcel-modal-field parcel-room-edit-field">
-            <label htmlFor="edit-parcel-room">Parcel Room</label>
-            <small>Current: {parcelRoomLabel(parcel)}</small>
-            <select id="edit-parcel-room" value={selectedRoomId} disabled={roomsLoading || Boolean(roomsError)}
-              onChange={(event) => { setSelectedRoomId(event.target.value); setFormError(""); }}>
-              <option value="">Keep current assignment</option>
-              {selectedRoomId && !activeRooms.some((room) => room.id === selectedRoomId) && <option value={selectedRoomId} disabled>Selected room is no longer available</option>}
-              {activeRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
-            </select>
-            {roomsLoading && <small role="status">Loading active rooms...</small>}
-            {!roomsLoading && !roomsError && activeRooms.length === 0 && <small>No active rooms available. The current assignment will be kept.</small>}
-            {roomsError && <small role="alert">{roomsError}</small>}
-            {selectedRoomId && <button className="secondary-button parcel-room-refresh" type="button" onClick={() => { setSelectedRoomId(""); setFormError(""); }}>
-              <X size={14} /> Keep current assignment
-            </button>}
-            <button className="secondary-button parcel-room-refresh" type="button" disabled={roomsLoading} onClick={loadActiveRooms}>{roomsError ? "Retry loading rooms" : "Refresh rooms"}</button>
-          </div>
-
-          <label className="parcel-modal-field">
-            <span>Collection deadline</span>
-            <input className="parcel-deadline-input" type="datetime-local" value={collectionDeadline} onChange={(event) => setCollectionDeadline(event.target.value)} />
-            <small>Overdue is calculated automatically from this deadline.</small>
-          </label>
-
           <ParcelHistoryLog history={history} />
         </fieldset>
       </form>;
   return embedded ? form : <ModalBackdrop className="modal-backdrop parcel-management-modal-backdrop parcel-edit-modal-backdrop parcel-side-panel-backdrop workspace-theme-surface" onClose={onClose} disabled={isSaving || isUploadingPhoto}>{form}</ModalBackdrop>;
 }
 
-function DeleteParcelModal({ parcel, onClose, onDeleted, onError }) {
+function DeleteParcelModal({ parcel, onClose, onDeleted, onError, layered = false }) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!layered) return;
+    const previous = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [layered]);
 
   async function handleDelete() {
     setIsDeleting(true);
@@ -1304,19 +1271,25 @@ function DeleteParcelModal({ parcel, onClose, onDeleted, onError }) {
     }
   }
 
-  return (
-    <ModalBackdrop className="modal-backdrop parcel-management-modal-backdrop" onClose={onClose} disabled={isDeleting}>
-      <section className="parcel-management-modal parcel-confirm-modal animate-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-parcel-title">
+  const content = <>
         <span className="parcel-confirm-icon"><XCircle size={30} /></span>
         <h2 id="delete-parcel-title">Delete parcel record?</h2>
         <p>This parcel record will be removed from the parcel list.</p>
         <div>
-          <button className="secondary-button" type="button" onClick={onClose}>Cancel</button>
+          <button className="secondary-button" type="button" onClick={onClose} disabled={isDeleting}>Cancel</button>
           <button className="danger-confirm-button" type="button" onClick={handleDelete} disabled={isDeleting}>
             {isDeleting ? "Deleting..." : "Delete parcel"}
           </button>
         </div>
-      </section>
+  </>;
+  if (layered) return <dialog ref={dialogRef} className="parcel-management-modal parcel-confirm-modal parcel-delete-confirm-dialog workspace-theme-surface"
+    role="alertdialog" aria-labelledby="delete-parcel-title" onCancel={event => {
+      event.preventDefault(); event.stopPropagation();
+      if (!isDeleting) onClose();
+    }}>{content}</dialog>;
+  return (
+    <ModalBackdrop className="modal-backdrop parcel-management-modal-backdrop" onClose={onClose} disabled={isDeleting}>
+      <section className="parcel-management-modal parcel-confirm-modal animate-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-parcel-title">{content}</section>
     </ModalBackdrop>
   );
 }
