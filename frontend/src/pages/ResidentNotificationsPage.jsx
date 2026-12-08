@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
+import { PageNumberNavigation } from '../components/CompactTablePagination.jsx';
 import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useResidentNotifications } from "../context/ResidentNotificationContext.jsx";
@@ -30,6 +31,8 @@ const PAGE_LIMIT = 10;
 const PARCEL_NOTIFICATION_TYPES = new Set([
   "PARCEL_ARRIVAL",
   "PARCEL_OVERDUE",
+  "PARCEL_UNIT_CHANGED",
+  "PARCEL_ROOM_CHANGED",
   "PARCEL_COMMUNITY_ALERT"
 ]);
 const RESIDENT_TABS = [
@@ -63,6 +66,8 @@ function typeBadge(type) {
     NEW_DEVICE_SIGN_IN: 'Security',
     PARCEL_ARRIVAL: "Parcel",
     PARCEL_OVERDUE: "Overdue",
+    PARCEL_UNIT_CHANGED: 'Unit changed',
+    PARCEL_ROOM_CHANGED: 'Room changed',
     DISPUTE_UPDATED: "Update",
     PARCEL_COMMUNITY_ALERT: "Community Alert"
   }[type] || "Notification";
@@ -415,7 +420,7 @@ export function ResidentNotificationsPage() {
         )}
 
         {!isLoading && Number(pagination.total_pages || 0) > 1 && (
-          <nav className="notification-pagination" aria-label="Notification pages">
+          <><nav className="notification-pagination is-desktop-pagination" aria-label="Notification pages">
             <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
               <ChevronLeft size={16} /> Previous
             </button>
@@ -427,7 +432,7 @@ export function ResidentNotificationsPage() {
             >
               Next <ChevronRight size={16} />
             </button>
-          </nav>
+          </nav><PageNumberNavigation mobileOnly page={page} pages={Number(pagination.total_pages)} onPage={setPage} label="Notification pages" /></>
         )}
       </section>
     </ProtectedLayout>

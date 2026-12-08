@@ -12,6 +12,8 @@ const ResidentNotificationContext = createContext(null);
 const PARCEL_NOTIFICATION_TYPES = new Set([
   "PARCEL_ARRIVAL",
   "PARCEL_OVERDUE",
+  "PARCEL_UNIT_CHANGED",
+  "PARCEL_ROOM_CHANGED",
   "PARCEL_COMMUNITY_ALERT"
 ]);
 

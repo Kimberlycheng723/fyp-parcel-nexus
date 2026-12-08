@@ -32,21 +32,8 @@ self.addEventListener("push", (event) => {
       : undefined
   };
 
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((windowClients) => {
-        const hasFocusedParcelNexusWindow = windowClients.some(
-          (client) => client.visibilityState === "visible" && client.focused === true
-        );
-
-        if (hasFocusedParcelNexusWindow) {
-          return undefined;
-        }
-
-        return self.registration.showNotification(title, options);
-      })
-  );
+  // Show the banner even in the foreground for the demo screenshot.
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {

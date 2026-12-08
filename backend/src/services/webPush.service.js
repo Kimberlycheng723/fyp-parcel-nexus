@@ -46,6 +46,8 @@ function safePushBody(type) {
   const messages = {
     PARCEL_ARRIVAL: "Your parcel has arrived and is ready for collection.",
     PARCEL_OVERDUE: "Your parcel has passed its collection deadline.",
+    PARCEL_UNIT_CHANGED: "A parcel assignment for your unit has been updated.",
+    PARCEL_ROOM_CHANGED: "The storage room for your parcel has been updated.",
     DISPUTE_UPDATED: "Your issue has been updated."
   };
 

@@ -7,6 +7,8 @@ import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 export const NOTIFICATION_TYPES = Object.freeze([
   "PARCEL_ARRIVAL",
   "PARCEL_OVERDUE",
+  "PARCEL_UNIT_CHANGED",
+  "PARCEL_ROOM_CHANGED",
   "DISPUTE_UPDATED",
   "PARCEL_COMMUNITY_ALERT",
   "NEW_DEVICE_SIGN_IN"
@@ -422,6 +424,42 @@ export async function persistParcelArrivalNotification({
   });
 }
 
+export async function persistParcelUnitChangeNotifications({ client, previous, parcel, auditId }) {
+  const recipients = [
+    { userId: previous.resident_user_id, oldUnit: true },
+    { userId: parcel.resident_user_id, oldUnit: false }
+  ];
+  const envelopes = [];
+  for (const { userId, oldUnit } of recipients) {
+    if (!userId) continue;
+    const envelope = await persistNotification({ client, recipientUserId: userId, type: 'PARCEL_UNIT_CHANGED',
+      title: oldUnit ? 'Parcel removed from your unit' : 'Parcel assigned to your unit',
+      message: oldUnit
+        ? `Parcel ${previous.tracking_number} is no longer assigned to your unit (${previous.full_unit_code}). Staff have corrected its unit assignment.`
+        : `Parcel ${parcel.tracking_number} has been assigned to your unit (${parcel.full_unit_code}) after a correction by staff.`,
+      relatedParcelId: oldUnit ? null : parcel.parcel_id,
+      deduplicationKey: `parcel-unit-change:${auditId}:${userId}`,
+      emailSubject: 'Parcel unit assignment updated' });
+    if (envelope) envelopes.push(envelope);
+  }
+  return envelopes;
+}
+
+export async function persistParcelRoomChangeNotification({ client, previous, parcel, auditId }) {
+  if (!parcel.resident_user_id) return null;
+  const previousRoom = previous.parcel_room_name || 'Unassigned';
+  return persistNotification({
+    client,
+    recipientUserId: parcel.resident_user_id,
+    type: 'PARCEL_ROOM_CHANGED',
+    title: 'Parcel room updated',
+    message: `The parcel room for your parcel ${parcel.tracking_number} has changed from ${previousRoom} to ${parcel.parcel_room_name}.`,
+    relatedParcelId: parcel.parcel_id,
+    deduplicationKey: `parcel-room-change:${auditId}:${parcel.resident_user_id}`,
+    emailSubject: 'Your parcel room has changed'
+  });
+}
+
 export async function listNotifications({ requester, filters = {} }) {
   if (!requester?.user_id) {
     return { error: "FORBIDDEN" };
@@ -749,8 +787,14 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
         p.parcel_id,
         p.tracking_number,
         c.courier_name,
+        p.collection_deadline::text AS collection_deadline,
+        reminder.ordinality::int AS reminder_number,
+        (reminder.days #>> '{}')::int AS reminder_days,
+        'parcel-overdue:' || p.parcel_id::text || ':' || (EXTRACT(EPOCH FROM p.collection_deadline)*1000)::bigint::text
+          || CASE WHEN reminder.ordinality=1 THEN '' ELSE ':reminder-' || reminder.ordinality::text END AS deduplication_key,
         resident.user_id AS recipient_user_id
       FROM parcels p
+      CROSS JOIN LATERAL jsonb_array_elements(p.overdue_reminder_days) WITH ORDINALITY AS reminder(days, ordinality)
       INNER JOIN courier_companies c ON c.courier_id = p.courier_id
       INNER JOIN users resident
         ON resident.user_id = p.resident_user_id
@@ -759,13 +803,22 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
       WHERE p.status = 'PENDING_COLLECTION'
         AND p.deleted_at IS NULL
         AND p.collection_deadline IS NOT NULL
-        AND p.collection_deadline < NOW()
+        AND reminder.days <> 'null'::jsonb
+        AND p.collection_deadline + (reminder.days #>> '{}')::int * INTERVAL '1 day' <= NOW()
         AND NOT EXISTS (
           SELECT 1
           FROM notifications existing_notification
-          WHERE existing_notification.deduplication_key = 'parcel-overdue:' || p.parcel_id::text
+            WHERE existing_notification.deduplication_key = 'parcel-overdue:' || p.parcel_id::text || ':' || (EXTRACT(EPOCH FROM p.collection_deadline)*1000)::bigint::text
+              || CASE WHEN reminder.ordinality=1 THEN '' ELSE ':reminder-' || reminder.ordinality::text END
+            OR (reminder.ordinality=1 AND existing_notification.deduplication_key = 'parcel-overdue:' || p.parcel_id::text
+              AND existing_notification.recipient_user_id=resident.user_id
+              AND existing_notification.created_at>=p.collection_deadline
+              AND NOT EXISTS (SELECT 1 FROM audit_logs reassignment
+                WHERE reassignment.entity_type='PARCEL' AND reassignment.entity_id=p.parcel_id
+                  AND reassignment.action='Parcel Edited' AND reassignment.metadata->'changes' ? 'collection_deadline'
+                  AND reassignment.created_at>existing_notification.created_at))
         )
-      ORDER BY p.collection_deadline ASC, p.parcel_id ASC
+      ORDER BY p.collection_deadline ASC, p.parcel_id ASC, reminder.ordinality ASC
       LIMIT $1
     `,
     [safeLimit]
@@ -775,12 +828,32 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
 }
 
 export async function createOverdueNotification(candidate) {
-  return createAndDeliverNotification({
+  const client = await pool.connect();
+  let envelope;
+  try {
+    await client.query('BEGIN');
+    // Serialize with collection, deletion and reassignment before persisting a reminder.
+    const { rows } = await client.query(`SELECT parcel_id FROM parcels
+      WHERE parcel_id=$1 AND resident_user_id=$2 AND status='PENDING_COLLECTION' AND deleted_at IS NULL
+        AND collection_deadline=$3::timestamptz
+        AND overdue_reminder_days->($4::int-1) <> 'null'::jsonb
+        AND (overdue_reminder_days->>($4::int-1))::int=$5
+        AND collection_deadline + $5::int * INTERVAL '1 day' <= clock_timestamp()
+      FOR UPDATE`, [candidate.parcel_id, candidate.recipient_user_id, candidate.collection_deadline,
+      candidate.reminder_number, candidate.reminder_days]);
+    if (rows.length) envelope = await persistNotification({
+    client,
     recipientUserId: candidate.recipient_user_id,
     type: "PARCEL_OVERDUE",
     title: "Parcel overdue",
     message: `Your ${candidate.courier_name} parcel (${candidate.tracking_number}) is overdue for collection.`,
     relatedParcelId: candidate.parcel_id,
-    deduplicationKey: `parcel-overdue:${candidate.parcel_id}`
+    deduplicationKey: candidate.deduplication_key
   });
+    await client.query('COMMIT');
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+  if (!envelope) return { created: false };
+  const delivery = await deliverPersistedNotification(envelope);
+  return { created: true, notification: envelope.notification, delivery };
 }

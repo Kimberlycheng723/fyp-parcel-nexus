@@ -1,9 +1,17 @@
 import { io } from "socket.io-client";
 
 import { getAccessToken } from "./tokenStorage.js";
+import { assertCurrentAuthAccount } from './authTabSync.js';
 
 let realtimeSocket = null;
 let activeConsumers = 0;
+let paused = false;
+
+export function pauseRealtimeSocket(value) {
+  paused = value;
+  if (paused) realtimeSocket?.disconnect();
+  else if (activeConsumers && realtimeSocket && !realtimeSocket.connected) realtimeSocket.connect();
+}
 
 function createRealtimeSocket() {
   return io({
@@ -15,7 +23,8 @@ function createRealtimeSocket() {
     reconnectionDelayMax: 5000,
     timeout: 10000,
     auth: (callback) => {
-      callback({ token: getAccessToken() });
+      try { assertCurrentAuthAccount(); callback({ token: getAccessToken() }); }
+      catch { callback({ token: null }); }
     }
   });
 }
@@ -27,7 +36,7 @@ export function acquireRealtimeSocket() {
 
   activeConsumers += 1;
 
-  if (!realtimeSocket.connected) {
+  if (!paused && !realtimeSocket.connected) {
     realtimeSocket.connect();
   }
 
