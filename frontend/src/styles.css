@@ -1,6 +1,7 @@
 @import "./styles/typography-tokens.css";
 @import "./styles/base.css";
 @import "./styles/parcel-trace.css";
+@import "./styles/parcel-trace-3.css";
 @import "./styles/photo-analysis.css";
 @import "./styles/auth.css";
 @import "./styles/layout.css";
@@ -39,3 +40,6 @@
 @import "./styles/parcel-record-panel.css";
 @import "./styles/field-focus.css";
 @import "./styles/modal-overlays.css";
+@import "./styles/workspace-palette.css";
+@import "./styles/alerts.css";
+@import "./styles/scroll-regions.css";

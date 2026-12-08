@@ -8,6 +8,27 @@
   z-index: 120;
 }
 
+.account-changed-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  margin: auto;
+  padding: 28px;
+  border: 1px solid var(--workspace-dark-border, #ddd);
+  border-radius: 8px;
+  background: var(--workspace-dark-surface, #fff);
+  color: var(--workspace-dark-ink, #141b24);
+}
+.account-changed-dialog h2 { margin: 0; font: 600 20px/1.4 var(--font-body); overflow-wrap: anywhere; }
+.account-changed-dialog > p { margin: 12px 0 0; font-size: 14px; color: var(--workspace-dark-muted, #65717f); }
+.account-changed-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.account-changed-actions button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; padding: 10px 16px; }
+.account-changed-actions .primary-button { background: var(--workspace-accent, #493bff); border-color: var(--workspace-accent, #493bff); color: #fff; font-weight: 500; }
+.account-changed-actions .secondary-button { font-weight: 500; background: var(--workspace-dark-surface, #fff); color: var(--workspace-dark-ink, #141b24); border-color: var(--workspace-dark-border, #ddd); }
+
+.unsaved-dismiss-announcement { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+[data-unsaved-save][data-unsaved-attention="true"] { box-shadow: inset 0 0 0 2px #e9b668; }
+
 .modal-backdrop > * {
   position: relative;
   z-index: 1;

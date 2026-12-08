@@ -52,12 +52,13 @@
   line-height: 1.5;
 }
 .parcel-workspace-shell {
+  --workspace-content-gutter: 28px;
   grid-template-columns: 226px minmax(0, 1fr);
   background: var(--workspace-canvas);
 }
 .parcel-workspace-shell .workspace { padding: 0 0 32px; }
 .parcel-workspace-shell .workspace :is(h1, h2, h3, h4) { color: var(--workspace-ink); }
-.workspace-page-content { min-width: 0; padding: 24px 28px 0; background: transparent; }
+.workspace-page-content { min-width: 0; padding: 24px var(--workspace-content-gutter) 0; background: transparent; }
 .workspace-page-content.is-dashboard { padding: 0; }
 .workspace-page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; min-height: 40px; margin: 0 0 20px; }
 .workspace-page-heading h1 { min-width: 0; margin: 0; color: var(--workspace-ink); overflow-wrap: anywhere; font: var(--type-page); }
@@ -80,6 +81,9 @@
 .dashboard-greeting-artwork.afternoon { background-position: 50% center; }
 .dashboard-greeting-artwork.evening { background-position: 100% center; }
 .dashboard-welcome-row .dashboard-malaysia-clock { flex: 0 1 auto; max-width: 100%; margin: 0 0 0 auto; text-align: right; color: var(--workspace-muted); font: var(--weight-regular) var(--font-size-label)/1.5 var(--font-body); overflow-wrap: anywhere; }
+@media (max-width: 767px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .dashboard-welcome-row .dashboard-malaysia-clock { display: none; }
+}
 .workspace-menu-button { display: none; }
 .workspace-search { grid-area: search; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 12px; border-radius: 24px; background: var(--workspace-search); color: var(--workspace-muted); }
 .workspace-search:focus-within { outline: 2px solid #7188e7; }
@@ -151,7 +155,7 @@
 .parcel-workspace-shell.workspace-rail-collapsed .nav-item { font-size: 0; padding: 0; gap: 0; justify-content: center; }
 .parcel-workspace-shell.workspace-rail-collapsed .sidebar-footer { justify-content: center; }
 /* Outline existing cards and framed tools without framing their parent sections. */
-.parcel-workspace-shell :is(.dashboard-kpi-card, .dashboard-card, .guard-summary-card, .guard-table-card, .guard-dispute-card, .resident-summary-card, .resident-mobile-card, .settings-card, .staff-dispute-card, .parcel-table-card, .parcel-mobile-card, .accounts-table-card, .resident-dispute-card, .resident-disputes-table-wrap, .resident-dispute-detail-grid, .parcel-rooms-table-wrap, .trace-table-wrap, .audit-log-region) {
+.parcel-workspace-shell :is(.dashboard-kpi-card, .dashboard-card, .guard-summary-card, .guard-table-card, .guard-dispute-card, .resident-summary-card, .resident-mobile-card, .settings-card, .staff-dispute-card, .parcel-table-card, .parcel-mobile-card, .accounts-table-card, .resident-dispute-card, .parcel-rooms-table-wrap, .trace-table-wrap, .audit-log-region) {
   background: var(--workspace-surface);
   box-shadow: var(--workspace-card-shadow);
 }
@@ -186,16 +190,16 @@
   border-color: var(--workspace-border);
   box-shadow: var(--workspace-card-shadow);
 }
-.parcel-workspace-shell :is(.dashboard-card, .guard-table-card, .settings-card, .parcel-table-card, .accounts-table-card, .resident-disputes-table-wrap, .parcel-rooms-table-wrap, .trace-table-wrap, .audit-log-region, .staff-dispute-card, .resident-dispute-card, .parcel-mobile-card) { border-color: var(--workspace-border); }
+.parcel-workspace-shell :is(.dashboard-card, .guard-table-card, .settings-card, .parcel-table-card, .accounts-table-card, .parcel-rooms-table-wrap, .trace-table-wrap, .audit-log-region, .staff-dispute-card, .resident-dispute-card, .parcel-mobile-card) { border-color: var(--workspace-border); }
 .parcel-workspace-shell table thead th { background: var(--workspace-header); color: var(--workspace-muted); border-color: var(--workspace-border); }
 .parcel-workspace-shell :is(.audit-list-summary, .audit-pagination, .parcel-step-bar, .staff-dispute-status-strip, .chatbot-message:not(.user) .chatbot-message-text) { background: var(--workspace-canvas); }
 .parcel-workspace-shell :is(.parcel-session-header, .resident-dispute-status-panel) { background: var(--workspace-surface); border-color: var(--workspace-border); }
-:is(.parcel-workspace-shell, .workspace-theme-surface) :is(.primary-button, .dark-action-button, .save-button, .save-preferences-button, .dispute-primary-button, .parcel-primary-button, .guard-action-button, .staff-note-save-button, .staff-transition-button:not(.warning), .staff-conversation-form button, .dispute-conversation-form button, .chatbot-send-button, .adm-primary, .analytics-primary):not(:disabled) {
+:is(.parcel-workspace-shell, .workspace-theme-surface) :is(.primary-button, .dark-action-button, .save-button, .save-preferences-button, .dispute-primary-button, .parcel-primary-button, .guard-action-button, .staff-note-save-button, .staff-transition-button:not(.warning), .issue-chat-send, .issue-mention-trigger, .chatbot-send-button, .adm-primary, .analytics-primary):not(:disabled) {
   background: var(--workspace-accent);
   border-color: var(--workspace-accent);
   color: #fff;
 }
-:is(.parcel-workspace-shell, .workspace-theme-surface) :is(.primary-button, .dark-action-button, .save-button, .save-preferences-button, .dispute-primary-button, .parcel-primary-button, .guard-action-button, .staff-note-save-button, .staff-transition-button:not(.warning), .staff-conversation-form button, .dispute-conversation-form button, .chatbot-send-button, .adm-primary, .analytics-primary):hover:not(:disabled) {
+:is(.parcel-workspace-shell, .workspace-theme-surface) :is(.primary-button, .dark-action-button, .save-button, .save-preferences-button, .dispute-primary-button, .parcel-primary-button, .guard-action-button, .staff-note-save-button, .staff-transition-button:not(.warning), .issue-chat-send, .issue-mention-trigger, .chatbot-send-button, .adm-primary, .analytics-primary):hover:not(:disabled) {
   background: var(--workspace-accent-hover);
   border-color: var(--workspace-accent-hover);
   color: #fff;
@@ -205,7 +209,7 @@
 .parcel-workspace-shell :is(.dispute-tabs button.active, .notification-tabs button.active) { color: var(--workspace-accent); }
 .parcel-workspace-shell .dispute-tabs button.active::after,
 .parcel-workspace-shell .notification-tabs button.active::after { background: var(--workspace-accent); }
-.parcel-workspace-shell :is(.dispute-list-footer nav > strong, .audit-current-page, .audit-filter-count) { background: var(--workspace-accent); border-color: var(--workspace-accent); color: #fff; }
+.parcel-workspace-shell :is(.audit-current-page, .audit-filter-count) { background: var(--workspace-accent); border-color: var(--workspace-accent); color: #fff; }
 .parcel-workspace-shell :is(.parcel-filter-menu button.active, .accounts-table tbody tr.selected, .audit-table .audit-date-group th) { background: var(--workspace-accent-soft); color: var(--workspace-ink); }
 .parcel-workspace-shell :is(.analytics-segmented, .adm-period, .ops-segmented) { background: var(--workspace-sidebar-hover); }
 .parcel-workspace-shell .notification-row.unread { background: var(--workspace-accent-soft); }
@@ -249,7 +253,7 @@
   .parcel-workspace-shell .mobile-topbar { margin: 0 0 12px; }
   .parcel-workspace-shell .sidebar-brand { padding-right: 30px; }
   .parcel-workspace-shell .workspace { padding: 0 0 24px; }
-  .workspace-page-content { padding-inline: 14px; }
+  .parcel-workspace-shell { --workspace-content-gutter: 14px; }
   .workspace-topbar { grid-template-columns: 38px minmax(0, 1fr) auto; grid-template-areas: 'menu identity actions' 'search search search'; gap: 8px; padding: 10px 14px; }
   .workspace-topbar::after { inset-inline: 14px; }
   .workspace-menu-button { display: inline-flex; grid-area: menu; }
@@ -257,7 +261,22 @@
 @media (max-width: 700px) {
   .dashboard-welcome-row { margin-bottom: 20px; }
   .parcel-workspace-shell .workspace { padding: 0 0 24px; }
-  .workspace-page-content { padding-inline: 12px; }
+  .parcel-workspace-shell { --workspace-content-gutter: 12px; }
+}
+@media (max-width: 767px) {
+  .parcel-workspace-shell {
+    --workspace-content-gutter: 20px;
+    --workspace-gutter-start: max(var(--workspace-content-gutter), env(safe-area-inset-left));
+    --workspace-gutter-end: max(var(--workspace-content-gutter), env(safe-area-inset-right));
+  }
+  .parcel-workspace-shell .workspace-topbar,
+  .parcel-workspace-shell .workspace-page-content {
+    padding-inline: var(--workspace-gutter-start) var(--workspace-gutter-end);
+  }
+  .parcel-workspace-shell .workspace-topbar::after {
+    inset-inline: var(--workspace-gutter-start) var(--workspace-gutter-end);
+  }
+  .parcel-workspace-shell .workspace-page-content.is-dashboard .adm-content { padding-inline: 0; }
 }
 @media (max-width: 560px) {
   .workspace-page-identity { gap: 6px; }

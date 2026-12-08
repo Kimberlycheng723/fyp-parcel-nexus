@@ -58,7 +58,7 @@
 :root[data-workspace-theme=dark] .workspace-search:focus-within { outline-color: #b4adff; }
 :root[data-workspace-theme=dark] .parcel-workspace-shell .nav-item.danger { color: #ff9b9b; }
 :root[data-workspace-theme=dark] .workspace-profile-menu > button.danger { color: #ff9b9b; }
-:root[data-workspace-theme=dark] .workspace-theme-toggle[aria-checked=true] > svg { color: #c2bcff; }
+:root[data-workspace-theme=dark] .workspace-theme-toggle[aria-checked=true] > svg { color: var(--workspace-icon-accent); }
 :root[data-workspace-theme=dark] dialog.workspace-theme-surface { background: var(--workspace-surface); }
 :root[data-workspace-theme=dark] .ops-attention-strip { --attention-accent: #c2bcff; --attention-icon-background: #b6a6ed; --attention-icon-ink: #211a38; background: color-mix(in srgb, var(--workspace-accent-soft) 55%, var(--workspace-surface)); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric { --summary-glow: var(--workspace-accent-soft); --workspace-summary-border: var(--workspace-border); }
@@ -88,9 +88,9 @@
 :root[data-workspace-theme=dark] .ops-attention-icon.blue { background: #25334d; }
 :root[data-workspace-theme=dark] .ops-attention-icon.teal { color: #80d5bf; background: #203d36; }
 :root[data-workspace-theme=dark] .ops-attention-item.teal .ops-attention-keyword { color: #80d5bf; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.pending { background: #463a21; color: #f0c36c; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.overdue { background: #462a34; color: #ff9baa; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.collected { background: #203d36; color: #80d5bf; }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.pending, .parcel-status-badge.pending) { background: #463a21; color: #f0c36c; }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.overdue, .parcel-status-badge.overdue) { background: #462a34; color: #ff9baa; }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.collected, .parcel-status-badge.collected) { background: #203d36; color: #80d5bf; }
 
 /* Keep scannable codes and original evidence images unaltered. */
 :root[data-workspace-theme=dark] .collection-qr-image { background: #fff; }

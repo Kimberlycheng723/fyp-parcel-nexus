@@ -1,4 +1,5 @@
 import { getAccessToken } from "./tokenStorage.js";
+import { assertCurrentAuthAccount } from './authTabSync.js';
 import { auditQuery } from "../utils/audit.js";
 import { readChatbotReply } from "../utils/chatbot.js";
 import { traceQuery } from "../utils/parcelTrace.js";
@@ -29,7 +30,9 @@ function buildHeaders(options = {}, isFormData = false) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const { accessToken, ...requestOptions } = options;
+  assertCurrentAuthAccount();
+  const { accessToken, readResponse, ...requestOptions } = options;
+  const requestToken = accessToken ?? getAccessToken();
   const isFormData = options.body instanceof FormData;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -38,10 +41,13 @@ export async function apiRequest(path, options = {}) {
     body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
   });
 
+  if (response.ok && readResponse && response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+    return readResponse(response);
+  }
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken() && (!accessToken || accessToken === getAccessToken())) {
+    if (response.status === 401 && requestToken && requestToken === getAccessToken()) {
       notifySessionExpired();
     }
 
@@ -66,18 +72,24 @@ export async function sendChatbotMessage({ message, history = [] }, options = {}
   return { reply: readChatbotReply(data) };
 }
 
+export function getChatbotAvailability(options = {}) {
+  return apiRequest('/chatbot/availability', options);
+}
+
 export async function apiDownload(path, options = {}) {
   return authenticatedDownload(`${API_BASE_URL}${path}`, options);
 }
 
 async function authenticatedDownload(url, options = {}) {
+  assertCurrentAuthAccount();
+  const requestToken = options.accessToken ?? getAccessToken();
   const response = await fetch(url, {
     ...options,
     headers: buildHeaders(options, true)
   });
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken() && (!options.accessToken || options.accessToken === getAccessToken())) {
+    if (response.status === 401 && requestToken && requestToken === getAccessToken()) {
       notifySessionExpired();
     }
 
@@ -109,6 +121,52 @@ export function getAuditLogs(filters, options = {}) {
 export function getParcelTrace(path, filters = {}, options = {}) {
   return apiRequest(`/parcel-trace/${path}?${traceQuery(filters)}`, options);
 }
+export function searchParcelTraceVision(body, options = {}) {
+  return apiRequest('/parcel-trace/vision/search', { ...options, method: 'POST', body });
+}
+export function searchSimilarParcelPhotos(body, { onProgress, ...options } = {}) {
+  return apiRequest('/parcel-trace/similar/search', {
+    ...options, method: 'POST', body,
+    ...(onProgress && {
+      headers: { ...options.headers, Accept: 'application/x-ndjson' },
+      readResponse: async response => {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = '';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) throw new Error('The photo search ended before results arrived.');
+            pending += decoder.decode(value, { stream: true });
+            const lines = pending.split('\n');
+            pending = lines.pop();
+            for (const line of lines) {
+              if (!line) continue;
+              const event = JSON.parse(line);
+              if (event.error) throw new Error(event.error);
+              if (event.result) return event.result;
+              if (event.progress) onProgress(event.progress);
+            }
+          }
+        } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+      }
+    })
+  });
+}
+export function uploadParcelTraceReference(file, options = {}) {
+  const body = new FormData();
+  body.set('reference', file);
+  return apiRequest('/parcel-trace/similar/references', { ...options, method: 'POST', body });
+}
+export function getParcelTraceReference(id, options = {}) {
+  return apiDownload(`/parcel-trace/similar/references/${encodeURIComponent(id)}`, options);
+}
+export function manageParcelTraceReference(id, method) {
+  return apiRequest(`/parcel-trace/similar/references/${encodeURIComponent(id)}`, { method });
+}
+export function getParcelTraceVisionPhoto(source, id, options = {}) {
+  return apiDownload(`/parcel-trace/vision/photos/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, options);
+}
 export function mutateParcelInvestigation(path, body, method = 'POST', filters = {}) {
   return apiRequest(`/parcel-trace/investigations${path}?${traceQuery(filters)}`, { method, body });
 }
@@ -119,8 +177,8 @@ export function getParcelTracePhoto(parcelId, evidenceId, filters, options = {})
 }
 
 export function exportAuditLogs(filters, options = {}) {
-  const { search, date, actions, role } = filters;
-  return apiDownload(`/audit-logs/export?${auditQuery({ search, date, actions, role })}`, options);
+  const { search, date, from, to, actions, role } = filters;
+  return apiDownload(`/audit-logs/export?${auditQuery({ search, date, from, to, actions, role })}`, options);
 }
 
 export function getResidentParcelSummary() {
@@ -156,6 +214,10 @@ export function createResidentCollection(parcelIds) {
     method: "POST",
     body: parcelIds === undefined ? {} : { parcel_ids: parcelIds }
   });
+}
+
+export function cancelResidentCollection(collectionId) {
+  return apiRequest(`/resident/collections/${collectionId}/cancel`, { method: 'POST', body: {} });
 }
 
 export function verifyGuardCollection(token) {
@@ -206,8 +268,8 @@ export function confirmCollectionVerification(sessionId) {
   return apiRequest(`/collection-verifications/${sessionId}/confirm`, { method: "POST", body: {} });
 }
 
-export function cancelCollectionVerification(sessionId) {
-  return apiRequest(`/collection-verifications/${sessionId}/cancel`, { method: "POST", body: {} });
+export function cancelCollectionVerification(sessionId, lastParcelId) {
+  return apiRequest(`/collection-verifications/${sessionId}/cancel`, { method: "POST", body: lastParcelId ? { last_parcel_id: lastParcelId } : {} });
 }
 
 export function sendPasswordResetLink(email) {
@@ -367,6 +429,7 @@ export function getDisputes({
   issueType = "",
   search = "",
   assignment = "",
+  openOverWeek = false,
   sort = "LATEST_ACTIVITY",
   page = 1,
   limit = 10,
@@ -382,6 +445,7 @@ export function getDisputes({
   if (issueType) params.set("issue_type", issueType);
   if (search) params.set("search", search);
   if (assignment) params.set("assignment", assignment);
+  if (openOverWeek) params.set('open_over_week', 'true');
   if (sort) params.set("sort", sort);
   if (createdFrom) params.set('created_from', createdFrom);
   if (createdTo) params.set('created_to', createdTo);
@@ -440,11 +504,25 @@ export function markDisputeMessagesRead(disputeId, messageIds, options = {}) {
   return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds } });
 }
 
-export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [] } = {}, options = {}) {
+export function getDisputeMessagePhoto(disputeId, messageId, options = {}) {
+  return apiDownload(`/issues/${encodeURIComponent(disputeId)}/messages/${encodeURIComponent(messageId)}/photo`, options);
+}
+
+export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [], photo } = {}, options = {}) {
+  let body = { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) };
+  if (photo) {
+    body = new FormData();
+    body.append('photo', photo);
+    body.append('message', message);
+    if (internal) {
+      body.append('internal', 'true');
+      body.append('mention_user_ids', JSON.stringify(mentionUserIds));
+    }
+  }
   return apiRequest(`/issues/${disputeId}/messages`, {
     ...options,
     method: "POST",
-    body: { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) }
+    body
   });
 }
 

@@ -24,6 +24,12 @@
   box-shadow: none;
 }
 
+/* Sections receive focus after navigation, but are not individual controls. */
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(main, section, article, header, footer, nav, aside, h1, h2, h3, div, dialog)[tabindex]:not(:is([role="button"], [role="tab"], [role="menuitem"], [role="combobox"], [role="option"], [role="slider"], [role="treeitem"], [role="row"], .parcel-record-row)):focus {
+  outline: none;
+}
+
 /* Search icons, prefixes and inputs share one complete field border. */
 :root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
   :is(.workspace-search, .adm-search, .admin-disputes-search, .resident-issue-list-search,

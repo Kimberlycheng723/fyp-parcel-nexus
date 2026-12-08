@@ -3,6 +3,7 @@ import { ProfileAvatar } from './ProfilePhoto.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../utils/navigation.js';
 import { workspacePageTitle, workspaceSearchConfig } from '../utils/workspaceHeader.js';
+import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
 
 function profileName(profile, roleLabel) {
   const fullName = `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim();
@@ -31,6 +32,7 @@ export function WorkspaceHeader({
   onLogout,
   onOpenSettings,
 }) {
+  const { information } = useCondominiumInformation();
   const [search, setSearch] = useState('');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const searchRef = useRef(null);
@@ -83,7 +85,7 @@ export function WorkspaceHeader({
     <button type="button" className="workspace-menu-button" onClick={onOpenMenu} aria-label="Open menu"><Menu size={20} /></button>
     <div className="workspace-page-identity">
       <Building2 size={21} strokeWidth={1.5} aria-hidden="true" />
-      <span className="workspace-residence-name">GEMS Residences</span>
+      <span className="workspace-residence-name">{information.name}</span>
       {path === '/dashboard' && <h1 className="sr-only">{workspacePageTitle(path)}</h1>}
     </div>
 

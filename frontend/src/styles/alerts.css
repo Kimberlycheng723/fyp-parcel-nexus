@@ -1,0 +1,97 @@
+/* Approved semantic red colours and readable alert weights are permanent. */
+:root {
+  --alert-ink: #dc1515;
+  --alert-surface: #fff0f2;
+  --alert-border: #f1b5bd;
+  --alert-dot: #ff0a0a;
+}
+
+:root[data-workspace-theme=dark] {
+  --alert-ink: #ff9b9b;
+  --alert-surface: #44282d;
+  --alert-border: #8d5059;
+}
+
+:root[data-workspace-palette=bright-blue] :is(
+  .parcel-registration-shell, .raise-dispute-form, .login-redesign,
+  .parcel-workspace-shell, .workspace-theme-surface, .auth-page
+) {
+  --registration-error: var(--alert-ink);
+  --registration-error-border: var(--alert-ink);
+  --issue-field-error: var(--alert-ink);
+  --error: var(--alert-ink);
+}
+
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface)
+:is(.parcel-status-badge.overdue, .ops-recent-meta em.overdue, .resident-status-pill.overdue),
+:root[data-workspace-palette=bright-blue] body :is(
+  .notification-icon.overdue, .notification-type.overdue,
+  .collection-parcel-list article em.overdue, .verify-result-card.error .verify-result-icon
+) {
+  background: var(--alert-surface);
+  color: var(--alert-ink);
+  border-color: var(--alert-border);
+}
+
+:root[data-workspace-palette=bright-blue] body :is(
+  .accounts-toast.error, .parcel-management-toast.error, .collection-message.error,
+  .dispute-message.error, .notifications-error, .form-error, .pr-error-summary,
+  .parcel-toast.error, .chatbot-error, .analytics-request-error,
+  .guard-collection-sync-error, .admin-disputes-error, .dashboard-error,
+  .dashboard-report-error
+) {
+  background: var(--alert-surface);
+  border-color: var(--alert-border);
+  color: var(--alert-ink);
+}
+
+:root[data-workspace-palette=bright-blue] body :is(
+  .auth-field-error, .auth-form-error, .issue-field-error, .pr-error,
+  .parcel-form-error, .parcel-room-selection-error, .collection-inline-error,
+  .collection-room-error, .parcel-history-error, .parcel-correction-error,
+  .audit-error, .trace-error, .analytics-error, .account-error,
+  .account-activation-error, .profile-crop-error, .local-save-message.error,
+  .guided-camera-error, .resident-detail-error, .parcel-room-chart-error,
+  .parcel-room-field-error, .parcel-room-request-error, .ops-error
+) {
+  color: var(--alert-ink);
+}
+
+:root[data-workspace-palette=bright-blue] body :is(
+  .parcel-filter-feedback, .parcel-room-filter-row, .parcel-room-edit-field
+) [role=alert] {
+  color: var(--alert-ink);
+}
+
+:root[data-workspace-palette=bright-blue] .admin-issue-reply-dot {
+  background: var(--alert-dot);
+}
+
+/* The dashboard KPI alerts deliberately keep their existing bold weight. */
+:root[data-workspace-palette=bright-blue] body :is(
+  .admin-issue-open-age.is-overdue, .account-status-badge, .parcel-status-badge,
+  .ops-recent-meta em, .resident-status-pill, .dispute-status, .trace-status,
+  .ops-unresolved-status, .unit-status-pill, .resident-current-status,
+  .collection-verification-badge, .profile-email-status,
+  .notification-type, .collection-parcel-list article em
+) {
+  font-weight: 650;
+}
+
+:root[data-workspace-palette=bright-blue] body :is(
+  .accounts-toast.error, .parcel-management-toast.error, .collection-message.error,
+  .dispute-message.error, .notifications-error, .form-error, .pr-error-summary,
+  .parcel-toast.error, .chatbot-error, .analytics-request-error,
+  .guard-collection-sync-error, .admin-disputes-error, .dashboard-error,
+  .dashboard-report-error, .auth-field-error, .auth-form-error, .issue-field-error,
+  .pr-error, .parcel-form-error, .parcel-room-selection-error, .collection-inline-error,
+  .collection-room-error, .parcel-history-error, .parcel-correction-error,
+  .audit-error, .trace-error, .analytics-error, .account-error,
+  .account-activation-error, .profile-crop-error, .local-save-message.error,
+  .guided-camera-error, .resident-detail-error, .parcel-room-chart-error,
+  .parcel-room-field-error, .parcel-room-request-error, .ops-error,
+  .issue-handler-inline-error, .issue-handler-error
+) {
+  font-weight: 550;
+}
+

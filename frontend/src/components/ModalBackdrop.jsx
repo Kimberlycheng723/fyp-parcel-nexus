@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { topModalLayer } from '../utils/modalBehavior.js';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 export function ModalBackdrop({ onClose, disabled = false, children, className = '', ...props }) {
   const root = useRef(null), press = useRef(null), latest = useRef(null);
@@ -12,7 +13,7 @@ export function ModalBackdrop({ onClose, disabled = false, children, className =
       if (event.defaultPrevented || topModalLayer() !== root.current) return;
       if (event.key === 'Escape') {
         event.preventDefault(); event.stopPropagation();
-        if (!latest.current.disabled) latest.current.onClose();
+        if (!latest.current.disabled && !blockUnsavedDismissal(root.current)) latest.current.onClose();
       }
       if (event.key === 'Tab') {
         const items = [...root.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]')]
@@ -36,7 +37,7 @@ export function ModalBackdrop({ onClose, disabled = false, children, className =
       const candidate = press.current; press.current = null;
       if (!candidate?.releasedOutside || topModalLayer() !== root.current || !outside(event)) return;
       event.preventDefault(); event.stopPropagation();
-      if (!latest.current.disabled) latest.current.onClose();
+      if (!latest.current.disabled && !blockUnsavedDismissal(root.current)) latest.current.onClose();
     };
     document.addEventListener('keydown', keyDown);
     document.addEventListener('pointerdown', pointerDown, true);

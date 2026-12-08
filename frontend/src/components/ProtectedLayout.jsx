@@ -1,10 +1,9 @@
 import { ModalBackdrop } from './ModalBackdrop.jsx';
 import {
-  ChartNoAxesCombined,
   Package,
-  Bot,
+  ScanSearch,
+  House,
   ClipboardList,
-  FileSearch,
   Gauge,
   LogOut,
   Settings,
@@ -47,8 +46,8 @@ const MENU_GROUPS = {
       items: [
         { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
         { key: "parcels", label: "Parcels", icon: Package, path: "/parcels" },
-        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" },
-        { key: "parcel-trace", label: "Parcel Trace", icon: FileSearch, path: "/parcel-trace" }
+        { key: "parcel-lens", label: "Parcel Lens", icon: ScanSearch, path: "/parcel-lens" },
+        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" }
       ]
     },
     {
@@ -60,7 +59,6 @@ const MENU_GROUPS = {
     {
       label: "Insight",
       items: [
-        { key: "analytics", label: "Analytics and Reporting", icon: ChartNoAxesCombined, path: "/analytics" },
         { key: "audit-log", label: "Audit Trail", icon: ClipboardList, path: "/audit-logs" }
       ]
     },
@@ -77,8 +75,8 @@ const MENU_GROUPS = {
       items: [
         { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
         { key: "parcels", label: "Parcels", icon: Package, path: "/parcels" },
-        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" },
-        { key: "parcel-trace", label: "Parcel Trace", icon: FileSearch, path: "/parcel-trace" }
+        { key: "parcel-lens", label: "Parcel Lens", icon: ScanSearch, path: "/parcel-lens" },
+        { key: "disputes", label: "Issues", icon: AlertCircle, path: "/issues" }
       ]
     },
     {
@@ -92,15 +90,14 @@ const MENU_GROUPS = {
     {
       label: "Operations",
       items: [
-        { key: "dashboard", label: "Dashboard", icon: Gauge, path: "/dashboard" },
-        { key: "chatbot", label: "AI Chatbot", icon: Bot, path: "/chatbot" },
+        { key: "dashboard", label: "Home", icon: House, path: "/dashboard" },
         { key: 'disputes', label: 'Issues', icon: AlertCircle, path: '/issues' }
       ]
     }
   ]
 };
 
-export function ProtectedLayout({ profile, children, dashboardVariant = false, pageHeading = true, pageActions }) {
+export function ProtectedLayout({ profile, children, dashboardVariant = false, pageHeading = true, pageActions, bottomBar }) {
   const { logout, user } = useAuth();
   const { unreadCount } = useResidentNotifications();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -252,13 +249,14 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false, p
           onOpenSettings={element => { settingsReturnFocus.current = element; setSettingsTarget({ section: 'profile', sessions: false }); setIsSettingsOpen(true); }} />
         <div className={'workspace-page-content' + (dashboardVariant ? ' is-dashboard' : '')}>
           {pageHeading && currentPath !== '/dashboard' && <header className="workspace-page-heading">
-            <h1>{workspacePageTitle(currentPath)}</h1>
+            <h1>{workspacePageTitle(currentPath, role)}</h1>
             {pageActions && <div className="workspace-page-heading-actions">{pageActions}</div>}
           </header>}
           {children}
         </div>
       </section>
 
+      {bottomBar}
       {isSettingsOpen && <AccountSettingsModal key={settingsTarget.section} initialSection={settingsTarget.section} focusActiveSessions={settingsTarget.sessions} returnFocus={settingsReturnFocus.current} onClose={() => setIsSettingsOpen(false)} />}
       {isLogoutModalOpen && (
         <ModalBackdrop className="modal-backdrop logout-modal-backdrop" onClose={() => setIsLogoutModalOpen(false)}>

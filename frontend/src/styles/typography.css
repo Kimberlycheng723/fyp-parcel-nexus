@@ -31,8 +31,6 @@ body { font: var(--type-body); font-variant-numeric: tabular-nums; }
 :is(.admin-issue-card, .admin-dispute-list, .compact-table-footer, .system-compact-table) { font-variant-numeric: tabular-nums; }
 table.system-compact-table { font-variant-numeric: tabular-nums; }
 .staff-dispute-modal .staff-dispute-description,
-.resident-dispute-description,
-.staff-conversation-list li > p,
 .chatbot-message-content,
 .chatbot-message-text,
 .profile-card > p { font: var(--type-body); }
@@ -50,6 +48,14 @@ table.system-compact-table { font-variant-numeric: tabular-nums; }
 .parcel-workspace-shell.workspace-rail-collapsed .nav-item { font-size: 0; }
 .parcel-workspace-shell :is(.primary-button, .secondary-button, .ghost-button) { font-size: var(--font-size-control); }
 
+/* Match the Board/List labels without changing badge typography. */
+:is([role=tablist] [role=tab], .accounts-tabs > button,
+  .admin-issue-detail-discussion .admin-dispute-detail-tabs [role=tab],
+  .personal-settings-dialog .account-settings-tabs > button) {
+  font-size: var(--font-size-secondary);
+  font-weight: var(--weight-medium);
+}
+
 /* Command labels match Issues without flattening navigation or data typography. */
 :is(.parcel-workspace-shell, .workspace-theme-surface) :is(
   .workspace-page-heading-actions button, .admin-issue-actions button,
@@ -64,7 +70,7 @@ table.system-compact-table { font-variant-numeric: tabular-nums; }
   .dispute-conversation-form button, .notifications-mark-all, .notifications-error button,
   .adm-primary, .adm-secondary, .adm-export, .adm-link, .analytics-primary,
   .parcel-reset-button, .trace-camera-button, .collection-empty-page button,
-  .collection-completed-page button, .guard-session-footer button, .guard-session-unavailable button,
+  .collection-result-page button, .guard-session-footer button, .guard-session-unavailable button,
   .collection-verification-parcel button, .collection-verification-footer button,
   .collection-verification-closed button, .verify-result-card button
 ) { font-weight: var(--weight-button); }
