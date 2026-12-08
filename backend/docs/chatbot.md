@@ -1,7 +1,21 @@
 # Step 16A: Resident Gemini chatbot backend
 
-Backend only. No conversation table, frontend, database writes, QR creation, or
-workflow actions are introduced. Existing REST workflows remain authoritative.
+Chat requests do not persist conversations, create QR codes, or perform workflow
+actions. Existing REST workflows remain authoritative. Admin availability settings
+are stored and audited separately.
+
+## Resident availability
+
+Migration `042_resident_assistant_settings.sql` adds an enabled-by-default setting.
+Only Admins may read/update `GET/PUT /api/chatbot/settings`. Updates require a
+boolean `enabled` and the current integer `version`; stale versions return 409.
+Actual changes create one `AI Assistant Settings Updated` audit entry with the
+before/after value and broadcast `assistant:availability-changed` to resident sockets.
+Unchanged saves do not create another audit entry.
+
+Residents read only `{ enabled }` from `GET /api/chatbot/availability`. When disabled,
+`POST /api/chatbot/message` returns 403 with code `CHATBOT_DISABLED` before provider
+execution. Admins cannot use the resident chatbot endpoint themselves.
 
 ## Configuration
 
@@ -69,13 +83,14 @@ or safely sanitized Markdown, never unsanitized HTML.
 ## Read-only tools and ownership
 
 - `get_pending_parcel_count`: total uncollected and overdue subtotal.
-- `list_pending_parcels`: newest own uncollected parcels, including overdue.
+- `list_pending_parcels`: own uncollected parcels, overdue first.
 - `get_parcel_status`: latest own registered parcel and current status.
 - `get_parcel_locations`: own pending identities and assigned room names when recorded.
 - `get_collection_history`: recent own collected parcels.
 - `get_parcel_by_tracking_number`: exact case-insensitive tracking lookup.
+- `list_issue_updates`: own resident-visible issue metadata, unread replies first.
 
-No tool accepts a resident/user/unit ID. Every fixed, parameterized SELECT joins
+No tool accepts a resident/user/unit ID. Every parcel SELECT joins
 the authenticated active Resident to parcels via the current unit relationship,
 excludes soft-deleted parcels and uses the existing Resident-visible statuses.
 No SQL is taken from model output. Tool names/arguments are strictly validated.

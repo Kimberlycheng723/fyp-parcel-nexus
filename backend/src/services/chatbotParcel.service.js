@@ -4,11 +4,12 @@ const limitProperty = { type: "integer", minimum: 1, maximum: 10, description: "
 const trackingProperty = { type: "string", minLength: 1, maxLength: 120, description: "Exact tracking number, not a wildcard." };
 const definitions = [
   ["get_pending_parcel_count", "Count all own uncollected parcels, including overdue, with overdue subtotal.", {}],
-  ["list_pending_parcels", "List own pending parcels, newest first, including overdue.", { limit: limitProperty }],
+  ["list_pending_parcels", "List own pending parcels, overdue first.", { limit: limitProperty }],
   ["get_parcel_status", "Get the status and identity of the Resident's latest registered parcel.", {}],
   ["get_parcel_locations", "Get own pending parcel identities and assigned parcel rooms when recorded.", { limit: limitProperty }],
   ["get_collection_history", "List own recently collected parcels, most recent collection first.", { limit: limitProperty }],
-  ["get_parcel_by_tracking_number", "Look up an own parcel using an exact tracking number, case insensitive.", { tracking_number: trackingProperty }]
+  ["get_parcel_by_tracking_number", "Look up an own parcel using an exact tracking number, case insensitive.", { tracking_number: trackingProperty }],
+  ["list_issue_updates", "List the resident's own public issue updates, unread staff replies first.", { limit: limitProperty }]
 ];
 
 export const CHATBOT_FUNCTION_DECLARATIONS = definitions.map(([name, description, properties]) => ({
@@ -53,12 +54,23 @@ function validateTool(name, input) {
   return { limit: input.limit ?? 5, tracking: input.tracking_number?.trim() };
 }
 
-export function createChatbotParcelTools(db) {
+export function createChatbotParcelTools(db, { listDisputes } = {}) {
   return async function executeParcelTool({ name, args = {}, requester }) {
     if (requester?.role !== "RESIDENT" || !requester.user_id) {
       throw new ChatbotError("CHATBOT_FORBIDDEN", 403, "Only Residents can use the parcel assistant.");
     }
     const { limit, tracking } = validateTool(name, args);
+    if (name === 'list_issue_updates') {
+      try {
+        const { disputes, pagination } = await listDisputes({ requester, filters: { sort: 'UNREAD_FIRST', limit } });
+        const status = { OPEN: 'Submitted', IN_REVIEW_GUARD: 'In Review', ESCALATED: 'In Review', IN_REVIEW_ADMIN: 'In Review', RESOLVED: 'Closed' };
+        return { issues: disputes.map(issue => ({ reference: issue.dispute_reference, category: issue.issue_type,
+          status: status[issue.status], has_unread_staff_reply: issue.has_unread_staff_reply, latest_update: issue.latest_update })),
+          has_more: pagination.total > limit };
+      } catch {
+        throw new ChatbotError('CHATBOT_DATABASE_UNAVAILABLE', 503, 'Issue updates are temporarily unavailable. Please try again later.');
+      }
+    }
     const values = [requester.user_id];
     let text;
     if (name === "get_pending_parcel_count") {
@@ -70,6 +82,7 @@ export function createChatbotParcelTools(db) {
       let order = "p.created_at DESC, p.parcel_id DESC";
       if (["list_pending_parcels", "get_parcel_locations"].includes(name)) {
         filter = "AND p.status IN ('PENDING', 'PENDING_COLLECTION')";
+        order = `is_overdue DESC NULLS LAST, ${order}`;
       } else if (name === "get_collection_history") {
         filter = "AND p.status = 'COLLECTED'";
         order = "p.collected_at DESC NULLS LAST, p.parcel_id DESC";
