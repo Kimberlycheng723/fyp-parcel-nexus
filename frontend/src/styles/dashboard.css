@@ -1301,16 +1301,77 @@
 }
 
 .guard-quick-actions { margin: 24px 0 32px; }
+.guard-dashboard-page.dashboard-page { min-height: 0; }
+.guard-dashboard-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 16px; }
+.guard-dashboard-room-filter { display: flex; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
+.guard-dashboard-layout { display: grid; gap: 16px; }
+.guard-dashboard-layout > * { min-width: 0; }
+.guard-issues-panel table.system-compact-table.ops-unresolved-table { min-width: 500px; }
+.guard-issues-panel .ops-unresolved-table thead th:nth-child(4) { width: 112px; }
+.guard-issues-panel .ops-unresolved-table thead th:last-child { width: 84px; }
+.guard-issues-panel > header {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'title view' 'queue queue';
+}
+.guard-issues-panel > header > :first-child { grid-area: title; }
+.guard-issues-panel > header > .jelly-radio { grid-area: queue; justify-self: start; }
+.guard-issues-panel > header > .adm-link { grid-area: view; }
+.guard-issues-panel .ops-unresolved-table-scroll:focus-visible { outline: 2px solid var(--workspace-sidebar-focus); outline-offset: 2px; }
+.guard-issues-more { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
+@media (min-width: 1100px) {
+  .guard-dashboard-summary { display: flex; }
+  .guard-dashboard-summary > .ops-parcel-metrics { grid-auto-rows: 1fr; }
+  .adm-operations.guard-dashboard-page .guard-dashboard-layout.is-stacked .ops-parcel-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .guard-dashboard-layout.is-stacked .guard-issues-panel > header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'title queue view';
+    column-gap: 16px;
+  }
+  .guard-dashboard-layout.is-stacked .guard-issues-panel .ops-unresolved-table { margin-top: 0; }
+  .guard-dashboard-layout.is-stacked .guard-issues-panel .ops-unresolved-table tbody :is(th, td) { padding-block: 2px; height: 40px; }
+}
+@media (min-width: 1100px) and (min-height: 720px) {
+  .parcel-workspace-shell .workspace:has(> .workspace-page-content > .guard-dashboard-page) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-bottom: 20px;
+  }
+  .workspace:has(> .workspace-page-content > .guard-dashboard-page) > .workspace-topbar { flex: none; }
+  .workspace-page-content:has(> .guard-dashboard-page),
+  .guard-dashboard-page.dashboard-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .guard-dashboard-page > :not(.guard-dashboard-layout) { flex-shrink: 0; }
+  .guard-dashboard-page .dashboard-welcome-row { margin-bottom: 0; }
+  .guard-quick-actions { margin: 16px 0 20px; }
+  .guard-dashboard-layout { flex: 1; grid-template-rows: minmax(0, 1fr); min-height: 290px; }
+  .guard-dashboard-layout.is-stacked { grid-template-rows: auto minmax(0, 1fr); }
+  .guard-dashboard-layout > .guard-issues-panel { display: flex; flex-direction: column; min-height: 0; padding: 16px; }
+  .guard-issues-panel > :not(.ops-unresolved-table-scroll) { flex-shrink: 0; }
+  .guard-issues-panel > .ops-unresolved-table-scroll { flex: 1; min-height: 0; overflow: auto; }
+  .guard-issues-panel .ops-unresolved-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--workspace-surface);
+  }
+}
+@media (max-width: 700px) {
+  .guard-dashboard-room-filter { flex: 1 1 100%; }
+}
 .guard-quick-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .guard-quick-card {
-  --quick-accent: #7024d9;
-  --quick-background: linear-gradient(180deg, #f7f5fd, #f8f7fe);
-  --quick-icon-background: #eadefa;
-  --quick-arrow-background: #f1e7fb;
-  --quick-border: #e6ddf5;
-  --quick-hover-border: #bca4e2;
+  --quick-accent: var(--workspace-nav-accent);
+  --quick-background: color-mix(in srgb, var(--workspace-accent-surface) 55%, var(--workspace-surface));
+  --quick-icon-background: var(--workspace-accent-soft);
+  --quick-arrow-background: var(--workspace-accent-soft);
+  --quick-border: var(--workspace-border);
+  --quick-hover-border: var(--workspace-border-hover);
   --quick-ink: var(--workspace-ink);
-  --quick-muted: #5b5669;
+  --quick-muted: var(--workspace-muted);
   display: grid;
   grid-template-columns: 80px minmax(0, 1fr) 42px;
   align-items: center;
@@ -1336,16 +1397,6 @@
 .guard-quick-card-arrow > svg { transition: transform 180ms cubic-bezier(.23, 1, .32, 1); }
 .guard-quick-card:focus-visible { outline: 2px solid var(--workspace-sidebar-focus); outline-offset: 4px; }
 .guard-quick-card:active { transform: translateY(-1px); }
-:root[data-workspace-theme=dark] .guard-quick-card {
-  --quick-accent: #d0b8ef;
-  --quick-background: #332c40;
-  --quick-icon-background: #443951;
-  --quick-arrow-background: #40364d;
-  --quick-border: #756985;
-  --quick-hover-border: #92809f;
-  --quick-ink: #f4f0fa;
-  --quick-muted: #cfc7db;
-}
 :root[data-workspace-theme=dark] .guard-quick-card-badge { color: #222038; }
 .guard-qr-scan { --qr-travel: 30px; position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 96px; height: 96px; transform: translate(-50%, -50%); }
 .guard-quick-card .guard-qr-scan .guard-quick-action-art { width: 96px; height: 96px; }
@@ -1829,10 +1880,6 @@
   border-color: var(--workspace-dark-border, #b9c2cc);
 }
 
-.resident-dashboard-page {
-  padding-bottom: 92px;
-}
-
 .resident-summary-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1958,12 +2005,6 @@
   font: var(--type-section);
 }
 
-.resident-parcels-heading p {
-  margin: 0;
-  color: var(--workspace-dark-ink, #535d68);
-  font-size: var(--font-size-secondary);
-}
-
 .resident-tabs {
   display: flex;
   gap: 22px;
@@ -1988,17 +2029,6 @@
 .resident-tabs button.active {
   border-bottom-color: var(--navy);
   color: var(--navy);
-}
-
-.resident-tabs span {
-  min-width: 22px;
-  border: 1px solid var(--workspace-dark-border, #cbd3dc);
-  border-radius: 999px;
-  background: var(--workspace-dark-soft, #f4f7fa);
-  color: var(--workspace-dark-ink, #304255);
-  padding: 1px 7px;
-  font-size: var(--font-size-caption);
-  line-height: 1.35;
 }
 
 .resident-search {
@@ -2589,12 +2619,6 @@
 
   .resident-parcels-heading {
     align-items: flex-start;
-  }
-
-  .resident-parcels-heading p {
-    max-width: 150px;
-    text-align: right;
-    font-size: var(--font-size-label);
   }
 
   .resident-tabs {

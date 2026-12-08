@@ -4,12 +4,12 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardGreeting } from '../utils/adminDashboard.js';
 
 const GREETING_ARTWORK = {
-  'Good morning': 'morning',
-  'Good afternoon': 'afternoon',
-  'Good evening': 'evening'
+  'Good Morning': 'morning',
+  'Good Afternoon': 'afternoon',
+  'Good Evening': 'evening'
 };
 
-export function DashboardGreeting() {
+export function DashboardGreeting({ trailing = <MalaysiaClock /> } = {}) {
   const { user } = useAuth();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -18,7 +18,7 @@ export function DashboardGreeting() {
   }, []);
   const name = user?.first_name?.trim();
   const greeting = dashboardGreeting(now);
-  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span className={'dashboard-greeting-artwork ' + GREETING_ARTWORK[greeting]} aria-hidden="true" /><span className="dashboard-greeting-copy">{greeting}{name ? ', ' + name : ''}.</span></h2><MalaysiaClock /></div>;
+  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span className={'dashboard-greeting-artwork ' + GREETING_ARTWORK[greeting]} aria-hidden="true" /><span className="dashboard-greeting-copy">{greeting}{name ? ', ' + name : ''}.</span></h2>{trailing}</div>;
 }
 
 export function MalaysiaClock() {

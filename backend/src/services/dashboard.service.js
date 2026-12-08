@@ -3,6 +3,8 @@ import PDFDocument from "pdfkit";
 import { pool } from "../db/pool.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getGuardOperations } from './guardOperations.service.js';
+import { readCondominiumInformation } from './condominiumInformation.service.js';
+import { malaysiaDate } from '../utils/adminOperations.js';
 
 const VALID_PERIODS = ["day", "week", "month"];
 const VALID_GUARD_PERIODS = ["today", "day", "week", "month"];
@@ -194,7 +196,7 @@ function csvSection(title, rows = []) {
   return [title, ...rows.map(csvRow), ""].join("\n");
 }
 
-function createMetadata({ reportType, format, config, requester, startDate }) {
+function createMetadata({ reportType, format, config, requester, startDate, condominiumName }) {
   return {
     reportTitle: `Parcel Nexus ${titleCaseReportType(reportType)} Report`,
     reportType,
@@ -206,7 +208,7 @@ function createMetadata({ reportType, format, config, requester, startDate }) {
     rangeStart: toIso(config.start),
     rangeEnd: toIso(config.end),
     systemName: "Parcel Nexus",
-    property: "GEM Condominium",
+    property: condominiumName,
     requestedStartDate: startDate || ""
   };
 }
@@ -985,7 +987,7 @@ function buildUserAccountSummaryCsv({ metadata, summary }) {
 function addPdfHeader(doc, metadata) {
   doc.fontSize(18).fillColor("#0b2239").text(metadata.reportTitle);
   doc.moveDown(0.2);
-  doc.fontSize(11).fillColor("#4f5b67").text("GEM Condominium");
+  doc.fontSize(11).fillColor("#4f5b67").text(metadata.property);
   doc.moveDown(0.8);
   doc.fontSize(9).fillColor("#4f5b67");
   doc.text(`Generated at: ${metadata.generatedAt}`);
@@ -1769,12 +1771,14 @@ export async function generateAdminReport({
     return { error: config.error };
   }
 
+  const { name: condominiumName } = await readCondominiumInformation();
   const metadata = createMetadata({
     reportType: normalizedReportType,
     format: normalizedFormat,
     config,
     requester,
-    startDate
+    startDate,
+    condominiumName
   });
   const reportContent = await buildReportContent({
     reportType: normalizedReportType,
@@ -1800,6 +1804,8 @@ export async function generateAdminReport({
       normalizedFormat === "csv"
         ? "text/csv; charset=utf-8"
         : "application/pdf",
+    exportDetails: { dataset: `${titleCaseReportType(normalizedReportType)} Report`, format: normalizedFormat.toUpperCase(),
+      filters: [`${malaysiaDate(config.start)} to ${malaysiaDate(new Date(config.end.getTime() - 1))}`] },
     content: reportContent.content
   };
 }

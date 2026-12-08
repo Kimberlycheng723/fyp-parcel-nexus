@@ -40,6 +40,7 @@
 .ops-overview-filter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--workspace-border); border-radius: 10px; background: var(--workspace-search); }
 .ops-overview-filter.is-compact { padding: 0; border: 0; background: transparent; }
 .ops-overview-filter.is-compact .ops-overview-select { display: none; }
+.ops-overview-select { width: 100%; }
 .ops-room-options { border: 0; background: transparent; }
 .ops-attention-strip { --attention-accent: #6355a6; --attention-icon-background: #7865b9; --attention-icon-ink: #fff; margin-bottom: 24px; padding: 20px; border-radius: 20px; background: #eeeffe; box-shadow: inset 4px 0 var(--attention-icon-background); }
 .ops-attention-strip-heading { display: flex; align-items: baseline; gap: 10px; min-width: 0; margin-bottom: 12px; }
@@ -133,7 +134,6 @@
 .ops-priority-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .ops-priority-case { display: flex; min-width: 0; flex: 0 0 232px; scroll-snap-align: start; }
 .ops-dispute-cards .ops-priority-case > .admin-issue-card { display: flex; flex: 1; flex-direction: column; min-height: 229px; }
-.ops-dispute-cards .admin-issue-last-updated { display: inline-flex; align-items: center; min-height: 22px; color: var(--workspace-muted); font-size: var(--font-size-badge); line-height: 18px; white-space: nowrap; }
 .ops-dispute-cards .ops-priority-case .admin-issue-card-details { margin-bottom: 15px; }
 .ops-dispute-cards .ops-priority-case > .admin-case-card.admin-issue-card .admin-issue-card-footer { margin-top: auto; }
 .ops-priority-scroll-controls, .ops-priority-scroll-controls > div { display: flex; align-items: center; gap: 12px; }
@@ -210,7 +210,7 @@
   .adm-operations .adm-heading-actions { justify-content: flex-end; }
   .ops-overview-filter { width: 100%; }
   .ops-overview-filter.is-compact { padding: 4px; border: 1px solid var(--workspace-border); background: var(--workspace-search); }
-  .ops-overview-filter.is-compact .ops-overview-select { display: inline-flex; }
+  .ops-overview-filter.is-compact .ops-overview-select { display: block; }
   .ops-overview-filter.is-compact .ops-room-options { display: none; }
   .adm-operations .adm-panel-heading { gap: 14px; }
   .adm-operations .ops-room-priorities > .adm-panel { padding: 18px 14px; }

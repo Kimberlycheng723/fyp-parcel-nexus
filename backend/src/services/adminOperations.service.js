@@ -4,13 +4,17 @@ import { validateParcelRoomId } from '../utils/parcelRoomValidation.js';
 import { validateAdminOperationsFilters } from '../utils/adminOperations.js';
 import { persistNotification, deliverPersistedNotification } from './notification.service.js';
 import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
-import { issueCollaboratorsSelect, issueMessagesSelect, issueHandledBy, issueLatestActivityTime } from '../utils/issueCardSql.js';
+import { issueCollaboratorsSelect, issueMessagesSelect, issueHandledBy, issueLatestActivityTime, issueOpenOverWeek } from '../utils/issueCardSql.js';
 
 const LIMIT = 5;
 const pending = "p.status IN ('PENDING', 'PENDING_COLLECTION')";
 const overdue = `(${pending} AND p.collection_deadline < NOW())`;
 const roomFilter = (parameter) => `(${parameter}::text IS NULL OR (${parameter} = 'unassigned' AND p.parcel_room_id IS NULL) OR p.parcel_room_id::text = ${parameter})`;
+const disputeRoomFilter = parameter => `(${parameter}::text IS NULL OR EXISTS (
+  SELECT 1 FROM parcels p WHERE p.parcel_id = d.parcel_id AND p.deleted_at IS NULL AND ${roomFilter(parameter)}
+))`;
 const hourLabel = (hour) => `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`;
+const issueQueueOrder = "CASE WHEN $2 IN ('UNRESOLVED', 'OPEN_OVER_WEEK') THEN created_at ELSE latest_activity_at END, created_at, dispute_id";
 
 export async function getAdminOperations({ requester, filters = {} }) {
   if (requester?.role !== 'ADMIN') return { error: 'FORBIDDEN' };
@@ -23,7 +27,7 @@ export async function getAdminOperations({ requester, filters = {} }) {
     // Re-anchor today's boundaries to the same database clock as the operational counts.
     const today = validateAdminOperationsFilters({}, new Date(asOf)).value.today;
     const rooms = (await client.query('SELECT id, name, is_active FROM parcel_rooms ORDER BY LOWER(name), id')).rows;
-    for (const id of [config.summary_room_id, config.attention_room_id]) {
+    for (const id of [config.summary_room_id, config.attention_room_id, config.dispute_room_id]) {
       if (id && id !== 'unassigned' && !rooms.some((room) => room.id === id)) { await client.query('ROLLBACK'); return { error: 'ROOM_NOT_FOUND' }; }
     }
     const summary = (await client.query(`SELECT
@@ -69,7 +73,8 @@ export async function getAdminOperations({ requester, filters = {} }) {
       COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN')::int AS in_review_admin,
       COUNT(*) FILTER (WHERE status = 'ESCALATED')::int AS escalated,
       COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND ${issueHandledBy('$1')})::int AS my_review,
-      COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at < NOW() - INTERVAL '7 days')::int AS unresolved_over_7_days,
+      COUNT(*) FILTER (WHERE status <> 'RESOLVED')::int AS unresolved_total,
+      COUNT(*) FILTER (WHERE ${issueOpenOverWeek})::int AS unresolved_over_7_days,
       jsonb_build_object(
         'OPEN', COUNT(*) FILTER (WHERE status = 'OPEN' AND created_at < NOW() - INTERVAL '7 days')::int,
         'IN_REVIEW_GUARD', COUNT(*) FILTER (WHERE status = 'IN_REVIEW_GUARD' AND created_at < NOW() - INTERVAL '7 days')::int,
@@ -77,7 +82,7 @@ export async function getAdminOperations({ requester, filters = {} }) {
         'IN_REVIEW_ADMIN', COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN' AND created_at < NOW() - INTERVAL '7 days')::int
       ) AS unresolved_over_7_days_by_status,
       COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at <= NOW() - INTERVAL '7 days')::int AS older_than_week_total
-      FROM disputes d WHERE deleted_at IS NULL`, [requester.user_id])).rows[0];
+      FROM disputes d WHERE deleted_at IS NULL AND ${disputeRoomFilter('$2')}`, [requester.user_id, config.dispute_room_id])).rows[0];
     const actionQueue = (await client.query(`WITH actionable AS (
       SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.summary, d.status, d.created_at,
         ${issueCollaboratorsSelect},
@@ -95,23 +100,27 @@ export async function getAdminOperations({ requester, filters = {} }) {
       LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
       LEFT JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN users assigned ON assigned.user_id = d.assigned_staff_user_id
       WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED'
-        AND (($2::text = 'ALL' AND (d.status = 'ESCALATED' OR ${issueHandledBy('$1')}))
+        AND ${disputeRoomFilter('$5')}
+        AND ($2::text = 'UNRESOLVED' OR ($2 = 'OPEN_OVER_WEEK' AND ${issueOpenOverWeek})
+          OR ($2 = 'ALL' AND (d.status = 'ESCALATED' OR ${issueHandledBy('$1')}))
           OR ($2 = 'MY_REVIEW' AND ${issueHandledBy('$1')}) OR ($2 = 'ESCALATED' AND d.status = 'ESCALATED'))
     ), totals AS (
       SELECT COUNT(*)::int AS total, LEAST($4::int, GREATEST(1, CEIL(COUNT(*)::numeric / $3)::int)) AS current_page FROM actionable
     ), page AS (
-      SELECT * FROM actionable ORDER BY latest_activity_at, created_at, dispute_id
+      SELECT * FROM actionable ORDER BY ${issueQueueOrder}
       LIMIT $3 OFFSET ((SELECT current_page FROM totals) - 1) * $3
     ) SELECT total, current_page,
-      COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY latest_activity_at, created_at, dispute_id) FROM page), '[]'::jsonb) AS items
-      FROM totals`, [requester.user_id, config.priority_filter, LIMIT, config.priority_page])).rows[0];
+      COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY ${issueQueueOrder}) FROM page), '[]'::jsonb) AS items
+      FROM totals`, [requester.user_id, config.priority_filter, LIMIT, config.priority_page, config.dispute_room_id])).rows[0];
     const oldest = (await client.query(`SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.status, d.created_at,
         FLOOR(EXTRACT(EPOCH FROM (NOW() - d.created_at)) / 86400)::int AS age_days, COALESCE(d.reporter_unit_reference,u.full_unit_code) AS unit_reference
       FROM disputes d LEFT JOIN parcels p ON p.parcel_id = d.parcel_id LEFT JOIN units u ON u.unit_id = p.unit_id
       WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED' AND d.created_at <= NOW() - INTERVAL '7 days'
-      ORDER BY d.created_at, d.dispute_id LIMIT 5`)).rows;
-    const issueTypes = (await client.query(`SELECT issue_type, COUNT(*)::int AS count FROM disputes
-      WHERE deleted_at IS NULL AND created_at >= $1 AND created_at < $2 GROUP BY issue_type ORDER BY COUNT(*) DESC, issue_type`, [config.dispute.start, config.dispute.end])).rows;
+        AND ${disputeRoomFilter('$1')}
+      ORDER BY d.created_at, d.dispute_id LIMIT 5`, [config.dispute_room_id])).rows;
+    const issueTypes = (await client.query(`SELECT issue_type, COUNT(*)::int AS count FROM disputes d
+      WHERE deleted_at IS NULL AND created_at >= $1 AND created_at < $2 AND ${disputeRoomFilter('$3')}
+      GROUP BY issue_type ORDER BY COUNT(*) DESC, issue_type`, [config.dispute.start, config.dispute.end, config.dispute_room_id])).rows;
     const accounts = (await client.query(`SELECT COUNT(*) FILTER (WHERE role = 'ADMIN')::int AS admin_pending_activation,
       COUNT(*) FILTER (WHERE role = 'RESIDENT')::int AS resident_pending_activation,
       COUNT(*) FILTER (WHERE role = 'GUARD')::int AS guard_pending_activation

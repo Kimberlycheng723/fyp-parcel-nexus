@@ -1,23 +1,31 @@
 import { PackageCheck, PackagePlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+// Load the 3D code once and reuse it, so the artwork appears straight away instead of a placeholder icon.
+let artModules;
+export function preloadQuickActionArt() {
+  artModules ||= Promise.all([
+    import('three'), import('three/addons/geometries/RoundedBoxGeometry.js'), import('./collectionPhoneScene.js')
+  ]).catch(error => { artModules = undefined; throw error; });
+  return artModules;
+}
+
 export function ParcelQuickActionArt({ kind }) {
   const rootRef = useRef(null), canvasRef = useRef(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let disposed = false, cleanup = () => {};
     setReady(false);
     async function mount() {
-      const [THREE, { RoundedBoxGeometry }, phoneModule] = await Promise.all([
-        import('three'), import('three/addons/geometries/RoundedBoxGeometry.js'),
-        kind === 'phone' ? import('./collectionPhoneScene.js') : Promise.resolve(null)
-      ]);
+      const [THREE, { RoundedBoxGeometry }, phoneModule] = await preloadQuickActionArt();
       if (disposed) return;
       const root = rootRef.current, canvas = canvasRef.current;
+      const accentColor = getComputedStyle(root).getPropertyValue('--workspace-accent').trim() || '#2563eb';
       let renderer;
       try { renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); }
-      catch { return; }
+      catch { if (!disposed) setFailed(true); return; }
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setClearColor(0, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -31,7 +39,7 @@ export function ParcelQuickActionArt({ kind }) {
       const objects = new THREE.Group(); scene.add(objects);
       const material = color => new THREE.MeshStandardMaterial({ color, roughness: .62, metalness: .04 });
       const carton = material(kind === 'register' ? '#e7a252' : '#efb76e');
-      const tape = material('#ffe2ac'), violet = material('#7770ed'), mint = material('#56c8ba');
+      const tape = material('#ffe2ac'), accent = material(accentColor), mint = material('#56c8ba');
       const paper = material('#fffdfa'), ink = material('#55546f');
       function box(parent, dimensions, position, surface) {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(...dimensions), surface);
@@ -82,7 +90,7 @@ export function ParcelQuickActionArt({ kind }) {
         rounded(tool, [.04, .16, .25], [-.408, .25, 0], ink, .015);
         lens = box(tool, [.012, .09, .19], [-.435, .25, 0], pink);
         for (let index = 0; index < 3; index++) {
-          const cue = rounded(tool, [.025, .13, .025], [-.27 + index * .18, index === 1 ? .65 : .58, 0], violet, .01);
+          const cue = rounded(tool, [.025, .13, .025], [-.27 + index * .18, index === 1 ? .65 : .58, 0], accent, .01);
           cue.rotation.z = .35 - index * .35; scanCues.push(cue);
         }
         beam = box(parcel, [.016, .025, .62], [.23, .94, .12], pink);
@@ -91,14 +99,14 @@ export function ParcelQuickActionArt({ kind }) {
         fan = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ff5fac', transparent: true, opacity: .18, side: THREE.DoubleSide, depthWrite: false }));
         objects.add(fan);
       } else if (kind === 'phone') {
-        const phone = phoneModule.createCollectionPhone();
+        const phone = phoneModule.createCollectionPhone(accentColor);
         phoneGroup = phone.group; phoneQr = phone.qr; objects.add(phoneGroup);
         camera.position.set(0, 1.3, 8); camera.lookAt(0, .8, 0);
       } else {
         tool.position.set(.7, 1.45, .04);
         tool.rotation.set(0, -.18, -.3);
-        box(tool, [.22, .56, .28], [.03, -.2, 0], violet);
-        box(tool, [.64, .27, .38], [-.1, .16, 0], violet);
+        box(tool, [.22, .56, .28], [.03, -.2, 0], accent);
+        box(tool, [.64, .27, .38], [-.1, .16, 0], accent);
         box(tool, [.045, .18, .29], [-.44, .16, 0], ink);
         box(tool, [.052, .08, .21], [-.469, .16, 0], mint);
         box(tool, [.09, .1, .08], [-.12, -.04, .16], mint);
@@ -194,13 +202,13 @@ export function ParcelQuickActionArt({ kind }) {
         renderer.dispose(); renderer.forceContextLoss();
       };
     }
-    mount().catch(() => { /* The static icon remains available without WebGL. */ });
+    mount().catch(() => { if (!disposed) setFailed(true); /* Static icon only when 3D can't load. */ });
     return () => { disposed = true; cleanup(); };
   }, [kind]);
 
   const Fallback = kind === 'register' ? PackagePlus : PackageCheck;
   return <span ref={rootRef} className="guard-quick-action-art" data-ready={ready} aria-hidden="true">
-    {!ready && <Fallback size={42} strokeWidth={1.4} />}
+    {failed && !ready && <Fallback size={42} strokeWidth={1.4} />}
     <canvas ref={canvasRef} />
   </span>;
 }

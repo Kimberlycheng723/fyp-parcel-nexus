@@ -1,22 +1,19 @@
-import { AlertCircle, ArrowDown, ArrowDownUp, ArrowUp, ChevronRight, Clock3, ImageOff, MapPin, Package, RefreshCw } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUpDown, ArrowUp, ChevronDown, ChevronRight, ImageOff, MapPin, Package, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getParcelRegistrationPhoto } from '../services/api.js';
 import { parcelRoomLabel } from '../utils/parcelRooms.js';
+import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 import { Spinner } from './Spinner.jsx';
+import { ParcelCourier } from './ParcelCourier.jsx';
 import parcelStack from '../assets/dashboard/resident-parcel-stack.png';
+import parcelStackCloudSoft from '../assets/dashboard/resident-parcel-stack-cloud-soft.png';
 
 const count = value => (Number(value) || 0).toLocaleString('en-MY');
-function date(value, time = false) {
-  if (!value || Number.isNaN(new Date(value).getTime())) return 'Not recorded';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur',
-    ...(time ? { hour: '2-digit', minute: '2-digit', hour12: true } : { day: '2-digit', month: 'short', year: 'numeric' })
-  }).format(new Date(value));
-}
 function status(parcel) {
   const value = String(parcel.display_status || parcel.status || '').toUpperCase().replaceAll(' ', '_');
   if (value === 'COLLECTED') return { tone: 'collected', label: 'Collected' };
   if (value === 'OVERDUE' || parcel.is_overdue) return { tone: 'overdue', label: 'Overdue' };
-  return { tone: 'awaiting', label: 'Awaiting collection' };
+  return { tone: 'pending', label: 'Awaiting Collection' };
 }
 
 export function ResidentWaitingBanner({ summary }) {
@@ -39,33 +36,52 @@ export function ResidentWaitingBanner({ summary }) {
 
 export function ResidentAttention({ summary, onReview }) {
   const titleId = useId();
+  const roomsId = useId();
+  const [expanded, setExpanded] = useState(false);
   const totals = summary.summary || {};
   const overdue = Number(totals.overdue_parcels) || 0;
   const waiting = (Number(totals.pending_collection) || 0) + overdue;
-  const rooms = (summary.parcel_rooms || []).filter(room => Number(room.waiting_count) > 0);
-  return <section className="resident-attention ops-attention-strip" aria-labelledby={titleId}>
-    <header className="ops-attention-strip-heading"><h2 id={titleId}>{overdue ? 'Attention needed' : 'Parcel overview'}</h2></header>
-    <ul className={`ops-alert-list resident-combined-alerts${overdue ? ' has-overdue' : ''}`} style={{ '--attention-count': overdue ? 2 : 1 }}>
-      <li><div className="ops-attention-item resident-parcel-summary" role="group" aria-label="Waiting parcels">
-        <span className="ops-attention-icon"><Package size={18} aria-hidden="true" /></span>
-        <div className="resident-waiting-content">
-          <h3 className="resident-attention-summary-title">{waiting ? <>You have <strong>{count(waiting)}</strong> {waiting === 1 ? 'parcel' : 'parcels'} waiting for you!</> : "You're all caught up!"}</h3>
-          <div className="resident-waiting-meta">
-            {rooms.map(room => <div className="resident-waiting-room" key={room.id || 'unassigned'}><MapPin size={16} aria-hidden="true" />
-              <span><strong>{room.name}</strong><span>{count(room.waiting_count)} {Number(room.waiting_count) === 1 ? 'parcel' : 'parcels'}</span></span>
-            </div>)}
-            {!waiting && <p>No parcels awaiting collection.</p>}
-          </div>
+  const rooms = (summary.parcel_rooms || []).filter(room => room.id != null || Number(room.waiting_count) > 0);
+  return <section className="resident-attention" aria-labelledby={titleId}>
+    <div className="resident-attention-summary">
+    <header className="resident-attention-header">
+      <div>
+        <h2 id={titleId} className="resident-attention-summary-title">{waiting ? `${count(waiting)} ${waiting === 1 ? 'Parcel' : 'Parcels'}` : "You're all caught up!"}</h2>
+        <p>{waiting ? 'Waiting for You' : 'No parcels awaiting collection.'}</p>
+      </div>
+      <span className="resident-attention-art" aria-hidden="true">
+        <img src={parcelStackCloudSoft} alt="" />
+      </span>
+    </header>
+    {overdue > 0 && <button type="button" className="resident-attention-overdue" onClick={() => onReview()} aria-label="Review waiting parcels">
+      <AlertCircle size={18} aria-hidden="true" />
+      {count(overdue)} Overdue {overdue === 1 ? 'Parcel' : 'Parcels'}
+    </button>}
+    </div>
+    {rooms.length > 0 && <>
+      <div className="resident-attention-divider">
+        <button type="button" aria-expanded={expanded} aria-controls={roomsId}
+          aria-label={expanded ? 'Hide parcel room breakdown' : 'Show parcel room breakdown'} onClick={() => setExpanded(value => !value)}>
+          <ChevronDown size={17} aria-hidden="true" />
+        </button>
+      </div>
+      <div id={roomsId} className={`resident-attention-disclosure${expanded ? ' is-expanded' : ''}`}>
+        <div>
+          <ul className="resident-attention-rooms" aria-label="Parcels by room">
+            {rooms.map(room => <li key={room.id ?? 'unassigned'}>
+              {room.id != null && <button className="resident-attention-room-link" type="button" onClick={() => onReview(String(room.id))}>
+                <span className="resident-attention-room-art" aria-hidden="true" />
+                <span>{room.name}<strong>{count(room.waiting_count)} {Number(room.waiting_count) === 1 ? 'Parcel' : 'Parcels'}</strong></span>
+              </button>}
+              <div className={room.id != null ? 'resident-attention-room-static' : 'resident-attention-room-static is-unassigned'}>
+                <span className="resident-attention-room-art" aria-hidden="true" />
+                <span>{room.name}<strong>{count(room.waiting_count)} {Number(room.waiting_count) === 1 ? 'Parcel' : 'Parcels'}</strong></span>
+              </div>
+            </li>)}
+          </ul>
         </div>
-      </div></li>
-      {overdue > 0 && <li><button type="button" className="ops-attention-item resident-attention-overdue" onClick={onReview} aria-label="Review waiting parcels">
-        <span className="ops-attention-icon"><Clock3 size={18} aria-hidden="true" /></span>
-        <span className="ops-attention-copy"><strong>Overdue for collection</strong>
-          <span className="ops-attention-detail"><strong>{count(overdue)} {Number(overdue) === 1 ? 'parcel' : 'parcels'}</strong> past the collection deadline</span>
-        </span>
-        <ChevronRight className="ops-attention-arrow" size={16} aria-hidden="true" />
-      </button></li>}
-    </ul>
+      </div>
+    </>}
   </section>;
 }
 
@@ -80,7 +96,7 @@ export function ResidentNotice({ title, message, onRetry, busy = false }) {
   </div>;
 }
 
-function ParcelPhoto({ parcel, onView, disabled }) {
+function ParcelPhoto({ parcel }) {
   const [photo, setPhoto] = useState({ url: '', failed: false });
   useEffect(() => {
     let active = true, objectUrl = '';
@@ -95,56 +111,69 @@ function ParcelPhoto({ parcel, onView, disabled }) {
     return () => { active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [parcel.parcel_photo_url]);
   const missing = !parcel.parcel_photo_url || photo.failed;
-  const label = missing ? (photo.failed ? 'Photo unavailable' : 'No photo') : 'View parcel photo';
-  return <button type="button" className="resident-photo-button" onClick={() => onView(parcel)} disabled={disabled}
-    title={label} aria-label={`${label}: ${parcel.tracking_number || 'parcel'}`}>
+  const label = missing ? (photo.failed ? 'Photo unavailable' : 'No photo') : 'Registration photo';
+  return <span className="resident-photo-thumbnail" title={label}>
     {photo.url && !photo.failed ? <img src={photo.url} alt={`Parcel ${parcel.tracking_number || ''}`} onError={() => setPhoto(current => ({ ...current, failed: true }))} />
-      : <span>{missing ? <ImageOff size={20} /> : <Spinner label="Loading photo" />}<small>{missing ? label : ''}</small></span>}
+      : <span>{missing ? <ImageOff size={20} aria-hidden="true" /> : <Spinner label="Loading photo" />}</span>}
+  </span>;
+}
+
+function RegisteredSortButton({ sort, onSort }) {
+  const label = sort === 'registered_desc' ? 'Sort oldest registered first' : 'Sort newest registered first';
+  const Icon = sort === 'registered_desc' ? ArrowDown : sort === 'registered_asc' ? ArrowUp : ArrowUpDown;
+  return <button type="button" className={`parcel-sort-header${sort ? ' is-active' : ''}`} title={label} onClick={onSort}>
+    Registered <Icon size={13} aria-hidden="true" />
   </button>;
 }
 
 export function ResidentParcelList({ tab, parcels, selectedParcelIds = [], onToggleParcel, onToggleAllVisible,
-  isLoading, search, roomId, onView, detailsLoading, sort = '', onSort }) {
+  isLoading, search, roomId, onView, detailsLoading, sort = '', onSort, selectionLocked = false }) {
   const pending = tab === 'pending';
   const checkbox = useRef(null), mobileCheckbox = useRef(null);
   const eligible = parcels;
   const count = eligible.filter(parcel => selectedParcelIds.includes(parcel.parcel_id)).length;
   const all = eligible.length > 0 && count === eligible.length;
   useEffect(() => { for (const ref of [checkbox, mobileCheckbox]) if (ref.current) ref.current.indeterminate = count > 0 && !all; }, [count, all]);
-  if (isLoading) return <div className="resident-list-state" role="status"><Spinner /><span>Loading parcels...</span></div>;
-  if (!parcels.length) return <div className="resident-list-state"><Package size={30} aria-hidden="true" />
+  if (isLoading) return <div className="compact-table-frame compact-table-has-footer resident-list-state" role="status"><Spinner /><span>Loading parcels...</span></div>;
+  if (!parcels.length) return <div className="compact-table-frame compact-table-has-footer resident-list-state">
     <strong>{search || roomId ? 'No parcels found' : pending ? 'No parcels waiting' : 'No collection history yet'}</strong>
     <p>{search || roomId ? 'No parcels match the current filters.' : pending ? 'New arrivals will appear here.' : 'Collected parcels will appear here.'}</p>
   </div>;
   return <div className="resident-list-wrap compact-table-frame compact-table-has-footer">
-    {pending && <label className="resident-mobile-select-all"><input ref={mobileCheckbox} type="checkbox" checked={all} disabled={!eligible.length} aria-label="Select all visible parcels" onChange={onToggleAllVisible} />Select all<span>{count} selected</span></label>}
+    {pending && <label className="resident-mobile-select-all"><input ref={mobileCheckbox} type="checkbox" checked={all} disabled={selectionLocked || !eligible.length} aria-label="Select all visible parcels" onChange={onToggleAllVisible} />Select all<span>{count} selected</span></label>}
     <table className={`resident-list-table system-compact-table ${pending ? 'is-pending' : 'is-history'}`} role="table" aria-label={pending ? 'Pending parcels' : 'Collected parcels'}>
-      <colgroup>{pending && <col className="resident-col-select" />}<col className="resident-col-parcel" />
-        <col className="resident-col-room" /><col className="resident-col-status" /><col className="resident-col-date" />{!pending && <col className="resident-col-date" />}</colgroup>
+      <colgroup>{pending && <col className="resident-col-select" />}<col className="resident-col-photo" /><col />
+        <col className="resident-col-courier" /><col className="resident-col-room" /><col className="resident-col-date" />{!pending && <col className="resident-col-date" />}<col className="resident-col-status" /><col className="resident-col-open" /></colgroup>
       <thead role="rowgroup"><tr role="row">
-        {pending && <th scope="col"><input ref={checkbox} type="checkbox" checked={all} disabled={!eligible.length} aria-label="Select all visible parcels" onChange={onToggleAllVisible} /></th>}
-        <th scope="col" role="columnheader">Parcel</th><th scope="col" role="columnheader">Parcel Room</th><th scope="col" role="columnheader">Status</th>
+        {pending && <th scope="col"><input ref={checkbox} type="checkbox" checked={all} disabled={selectionLocked || !eligible.length} aria-label="Select all visible parcels" onChange={onToggleAllVisible} /></th>}
+        <th scope="col" role="columnheader">Photo</th><th scope="col" role="columnheader">Tracking Number</th>
+        <th scope="col" role="columnheader">Courier</th><th scope="col" role="columnheader">Parcel Room</th>
         <th scope="col" role="columnheader" aria-sort={sort === 'registered_desc' ? 'descending' : sort === 'registered_asc' ? 'ascending' : 'none'}>
-          <button type="button" className="resident-date-sort" onClick={onSort} title={sort === 'registered_desc' ? 'Sort oldest registered first' : 'Sort newest registered first'}>
-            Registered {sort === 'registered_desc' ? <ArrowDown size={15} /> : sort === 'registered_asc' ? <ArrowUp size={15} /> : <ArrowDownUp size={14} />}
-          </button>
-        </th>{!pending && <th scope="col" role="columnheader">Collected</th>}
+          <RegisteredSortButton sort={sort} onSort={onSort} />
+        </th>{!pending && <th scope="col" role="columnheader">Collected</th>}<th scope="col" role="columnheader">Status</th>
+        <th scope="col" aria-label="Parcel details" />
       </tr></thead>
       <tbody role="rowgroup">{parcels.map(parcel => {
         const state = status(parcel);
         const checked = pending && selectedParcelIds.includes(parcel.parcel_id);
-        return <tr key={parcel.parcel_id} role="row" className={`resident-list-row${checked ? ' is-selected' : ''}`}>
-          {pending && <td className="resident-list-select" role="cell"><input type="checkbox" checked={checked}
+        return <tr key={parcel.parcel_id} role="row" className={`resident-list-row${checked ? ' is-selected' : ''}`}
+          onClick={event => {
+            if (!detailsLoading && !event.target.closest('button, input, a, label')) onView(parcel);
+          }}>
+          {pending && <td className="resident-list-select" role="cell"><input type="checkbox" checked={checked} disabled={selectionLocked}
             aria-label={`Select parcel ${parcel.tracking_number}`} onChange={() => onToggleParcel(parcel.parcel_id)} /></td>}
-          <td className="resident-list-parcel" role="cell"><div className="resident-parcel-identity"><ParcelPhoto parcel={parcel} onView={onView} disabled={detailsLoading} />
-            <div><button type="button" onClick={() => onView(parcel)} disabled={detailsLoading}
-              className="resident-list-tracking" title={parcel.tracking_number || 'No tracking number'} aria-label={`View parcel ${parcel.tracking_number || 'details'}`}>{parcel.tracking_number || 'No tracking number'}</button>
-              <span className="resident-list-courier">{parcel.courier_name || 'Unknown courier'}</span></div></div></td>
-          <td className="resident-list-room" role="cell"><MapPin size={14} aria-hidden="true" /><span>{parcelRoomLabel(parcel)}</span></td>
-          <td className="resident-list-status" role="cell"><span className={`resident-status-pill ${state.tone}`}><i />{state.label}</span>
-            {pending && parcel.collection_deadline && <small>{state.tone === 'overdue' ? 'Due' : 'Collect by'} {date(parcel.collection_deadline)}</small>}</td>
-          <td className="resident-list-date" role="cell"><time dateTime={parcel.created_at}>{date(parcel.created_at)}</time><span>{date(parcel.created_at, true)}</span></td>
-          {!pending && <td className="resident-list-collected" role="cell"><time dateTime={parcel.collected_at || undefined}>{date(parcel.collected_at)}</time></td>}
+          <td className="resident-list-photo" role="cell"><ParcelPhoto parcel={parcel} /></td>
+          <td className="resident-list-number" role="cell"><span
+            className="resident-list-tracking" title={parcel.tracking_number || 'No tracking number'}>{parcel.tracking_number || 'No tracking number'}</span></td>
+          <td className="resident-list-courier" role="cell"><ParcelCourier courier={{ ...parcel, badge_color: parcel.courier_badge_color }} badge={parcel.courier_name ? 'brand' : 'generic'} /></td>
+          <td className="resident-list-room" role="cell">{parcelRoomLabel(parcel)}</td>
+          <td className="resident-list-date" role="cell"><span className="resident-list-arrived-label">Arrived: </span><time dateTime={parcel.created_at}>{formatParcelTableDateTime(parcel.created_at)}</time></td>
+          {!pending && <td className="resident-list-date resident-list-collected" role="cell"><time dateTime={parcel.collected_at || undefined}>{formatParcelTableDateTime(parcel.collected_at)}</time></td>}
+          <td className="resident-list-status" role="cell"><span className={`parcel-status-badge ${state.tone}`}>{state.label}</span></td>
+          <td className="resident-list-open" role="cell"><button type="button" onClick={() => onView(parcel)}
+            disabled={detailsLoading} aria-haspopup="dialog" aria-label={`View parcel ${parcel.tracking_number || 'details'}`}>
+            <ChevronRight size={15} aria-hidden="true" />
+          </button></td>
         </tr>;
       })}</tbody>
     </table>

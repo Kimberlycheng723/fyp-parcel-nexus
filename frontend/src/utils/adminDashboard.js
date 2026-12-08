@@ -7,7 +7,7 @@ export function malaysiaToday(date = new Date()) {
 
 export function dashboardGreeting(date = new Date()) {
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", hour: "numeric", hourCycle: "h23" }).format(date));
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening";
 }
 
 export function parcelIconTone(reference) {

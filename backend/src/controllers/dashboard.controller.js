@@ -3,6 +3,7 @@ import {
   getAdminDashboard,
   getGuardDashboard
 } from "../services/dashboard.service.js";
+import { recordExportAudit } from '../services/dataExportAudit.service.js';
 
 function dashboardErrorResponse(error) {
   const responses = {
@@ -70,6 +71,8 @@ export async function exportAdminReport(req, res) {
     return res.status(response.status).json(response.body);
   }
 
+  await recordExportAudit(req.user, { ...result.exportDetails, filename: result.filename });
+  res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Content-Type", result.contentType);
   res.setHeader("Content-Disposition", `attachment; filename="${result.filename}"`);
   return res.send(result.content);
