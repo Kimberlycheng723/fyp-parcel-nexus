@@ -24,31 +24,20 @@ export function adminIssueCardTitle(dispute) {
   return (dispute.issue_type === 'OTHER' && dispute.summary?.trim()) || disputeIssueLabel(dispute.issue_type);
 }
 
-function latestActivityTime(dispute) {
-  return [dispute.latest_activity_at, dispute.updated_at, dispute.created_at]
-    .map(value => Date.parse(value)).find(Number.isFinite);
-}
-
-export function adminIssueLastUpdated(dispute, now = Date.now()) {
-  const lastActivity = latestActivityTime(dispute);
-  if (lastActivity === undefined || lastActivity > now) return null;
-  const seconds = Math.floor((now - lastActivity) / 1000);
-  const unit = seconds < 3600 ? 'minute' : seconds < 86400 ? 'hour' : 'day';
-  const divisor = unit === 'minute' ? 60 : unit === 'hour' ? 3600 : 86400;
-  const relative = seconds < 60 ? 'just now' : new Intl.RelativeTimeFormat('en-GB', { numeric: 'always' }).format(-Math.floor(seconds / divisor), unit);
-  return { label: `Updated ${relative}`, dateTime: new Date(lastActivity).toISOString() };
-}
-
-export function adminIssueInactivity(dispute, now = Date.now()) {
+export function issueOpenAge(dispute, now = Date.now()) {
   if (dispute.status === 'RESOLVED') return null;
-  const lastActivity = latestActivityTime(dispute);
-  if (lastActivity === undefined || lastActivity > now) return null;
-  const days = Math.floor((now - lastActivity) / 86400000);
-  if (days < 7) return null;
+  const reported = Date.parse(dispute.created_at);
+  if (!Number.isFinite(reported) || reported > now) return null;
+  const elapsed = now - reported;
+  const minutes = Math.floor(elapsed / 60000);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const label = days ? `${days} ${days === 1 ? 'day' : 'days'}`
+    : hours ? `${hours} ${hours === 1 ? 'hour' : 'hours'}`
+      : minutes ? `${minutes} min` : 'less than 1 min';
   return {
-    tone: 'urgent',
-    label: `Inactive · ${days} days`,
-    description: `No update for ${days} days`,
-    lastActivity: new Date(lastActivity).toISOString()
+    label,
+    dateTime: new Date(reported).toISOString(),
+    overdue: elapsed > 7 * 86400000
   };
 }

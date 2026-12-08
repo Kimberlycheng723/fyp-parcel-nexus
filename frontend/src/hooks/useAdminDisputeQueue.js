@@ -20,8 +20,10 @@ export function useAdminDisputeQueue(filters) {
     const controller = new AbortController(); controllerRef.current = controller;
     setState(current => ({ ...current, key, groups: current.key === key ? current.groups : {}, loading: true, error: '', more: {}, moreErrors: {} }));
     try {
-      const results = await Promise.all(ADMIN_DISPUTE_STAGES.map(async stage => [stage.status,
-        groupFrom(await getDisputes({ ...JSON.parse(key), status: stage.status, page: 1, limit: 100 }, { signal: controller.signal }))]));
+      const activeFilters = JSON.parse(key);
+      const stages = activeFilters.openOverWeek ? ADMIN_DISPUTE_STAGES.filter(stage => stage.status !== 'RESOLVED') : ADMIN_DISPUTE_STAGES;
+      const results = await Promise.all(stages.map(async stage => [stage.status,
+        groupFrom(await getDisputes({ ...activeFilters, status: stage.status, page: 1, limit: 100 }, { signal: controller.signal }))]));
       if (!controller.signal.aborted && request === sequence.current) setState({ key, groups: Object.fromEntries(results), loading: false, error: '', more: {}, moreErrors: {} });
     } catch (error) {
       if (!controller.signal.aborted && request === sequence.current) setState(current => ({ ...current, loading: false, error: error.message || 'Unable to load issues.' }));

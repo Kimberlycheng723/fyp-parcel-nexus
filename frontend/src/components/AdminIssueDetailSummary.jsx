@@ -1,7 +1,9 @@
-import { CalendarDays, CheckCircle2, Clock3, Download, FileImage, FileSearch, FileText, Package, Paperclip } from 'lucide-react';
+import { CalendarDays, CheckCircle2, ClipboardList, Clock3, Download, FileImage, FileSearch, Package, Paperclip } from 'lucide-react';
+import { IssueAttachmentPreview } from './IssueAttachmentPreview.jsx';
 import { handlerInitials } from '../utils/adminDisputes.js';
 import { disputeStatusLabel, formatMalaysiaDate } from '../utils/disputes.js';
 import { navigate } from '../utils/navigation.js';
+import { IssueParcelLink } from './IssueParcelLink.jsx';
 
 const dateOptions = { hour: '2-digit', minute: '2-digit' };
 
@@ -30,7 +32,7 @@ export function AdminIssueDetailSummary({ dispute, evidence }) {
   return <div className="admin-issue-detail-summary" role="region" aria-label="Issue information" tabIndex={0}>
     {dispute.status === 'RESOLVED' && dispute.resolution_response && <section className="admin-issue-final-resolution" aria-label="Final resolution"><h3><CheckCircle2 size={16} aria-hidden="true" />Resolution</h3><p className="staff-dispute-description">{dispute.resolution_response}</p></section>}
     <section className="admin-issue-detail-description" aria-labelledby="admin-issue-description-title">
-      <h3 id="admin-issue-description-title"><FileText size={16} aria-hidden="true" />Issue Description</h3>
+      <h3 id="admin-issue-description-title"><ClipboardList size={14} aria-hidden="true" />Issue Description</h3>
       {dispute.summary && dispute.issue_type !== 'OTHER' && <p className="admin-issue-detail-short-summary">{dispute.summary}</p>}
       <p className="staff-dispute-description">{dispute.description || 'No description was submitted.'}</p>
     </section>
@@ -38,18 +40,18 @@ export function AdminIssueDetailSummary({ dispute, evidence }) {
     <section className="admin-issue-detail-attachments" aria-labelledby="admin-issue-attachments-title">
       <h3 id="admin-issue-attachments-title"><Paperclip size={16} aria-hidden="true" />Attachments <span>({evidence.length})</span></h3>
       {evidence.length ? <div className="admin-issue-attachment-list">{evidence.map(item => <div className="admin-issue-attachment" key={item.evidence_id}>
-        {item.url ? <a className="admin-issue-attachment-preview" href={item.url} target="_blank" rel="noreferrer" title={`Open ${item.original_filename}`}><img src={item.url} alt={item.original_filename} /></a>
+        {item.url ? <IssueAttachmentPreview className="admin-issue-attachment-preview" photo={item} />
           : <span className="admin-issue-attachment-preview"><FileImage size={22} aria-hidden="true" /></span>}
         <div className="admin-issue-attachment-copy"><span title={item.original_filename}>{item.original_filename}</span><small>{item.url ? attachmentMeta(item) : 'Image unavailable'}</small></div>
         {item.url && <a className="admin-issue-attachment-download" href={item.url} download={item.original_filename} aria-label={`Download ${item.original_filename}`} title={`Download ${item.original_filename}`}><Download size={16} aria-hidden="true" /></a>}
       </div>)}</div> : <p className="staff-dispute-empty-copy">No attachments yet.</p>}
     </section>
     <section className="admin-issue-related-parcel" aria-labelledby="admin-issue-parcel-title">
-      <h3 id="admin-issue-parcel-title"><Package size={16} aria-hidden="true" />Parcel Details
+      <h3 id="admin-issue-parcel-title"><Package size={14} aria-hidden="true" />Parcel Details
         {dispute.parcel?.parcel_id && <button className="admin-issue-investigate" type="button" aria-label="Investigate Parcel" title="Investigate Parcel" onClick={() => navigate(`/parcel-trace?parcel_id=${dispute.parcel.parcel_id}&dispute_id=${dispute.dispute_id}`)}><FileSearch size={16} aria-hidden="true" /></button>}
       </h3>
       <dl className="admin-issue-properties">
-      <DetailRow label="Tracking number">{dispute.parcel?.tracking_number || 'Not provided'}</DetailRow>
+      <DetailRow label="Tracking number"><IssueParcelLink parcel={dispute.parcel} /></DetailRow>
       <DetailRow label="Courier">{dispute.parcel?.courier_name || 'Not provided'}</DetailRow>
       {room && <DetailRow label="Parcel room">{room}</DetailRow>}
       <DetailRow label="Unit">{dispute.resident?.unit_full_code || dispute.parcel?.unit_full_code || 'Not recorded'}</DetailRow>

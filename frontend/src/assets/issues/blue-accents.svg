@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <filter id="blue-accents" color-interpolation-filters="sRGB">
+    <!-- Mask blue-dominant pixels so warm parcels and red warning marks keep their colours. -->
+    <feColorMatrix in="SourceGraphic" result="cool" type="matrix" values="
+      0 0 0 0 0
+      0 0 0 0 0
+      0 0 0 0 0
+      0 -5 5 0 0"/>
+    <feComposite in="SourceGraphic" in2="cool" operator="in" result="accents"/>
+    <feColorMatrix in="accents" result="blue" type="matrix" values="
+      .2 .8 0 0 0
+      0 .62 .38 0 0
+      0 0 1 0 0
+      0 0 0 1 0"/>
+    <feComposite in="SourceGraphic" in2="cool" operator="out" result="unchanged"/>
+    <feComposite in="blue" in2="unchanged" operator="arithmetic" k2="1" k3="1"/>
+  </filter>
+</svg>

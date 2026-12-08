@@ -18,6 +18,8 @@ import {
   deleteResidentDispute,
   getDispute,
   getDisputeEvidenceFile,
+  getDisputeMessagePhotoFile,
+  getDisputeParticipantPhoto,
   getDisputeHistory,
   listDisputes,
   listDisputeMessages,
@@ -77,10 +79,12 @@ const ERROR_RESPONSES = Object.freeze({
   EVIDENCE_LIMIT: [400, "A issue can include a maximum of 3 evidence images."],
   INVALID_EVIDENCE_SELECTION: [400, "The selected evidence files are invalid."],
   DISPUTE_NOT_OPEN: [409, "Only a submitted issue can be edited or deleted."],
-  INVALID_MESSAGE: [400, "Message must contain between 1 and 2000 characters."],
+  INVALID_MESSAGE: [400, "Enter a message of up to 2000 characters or attach a photo."],
+  MESSAGE_PHOTO_NOT_FOUND: [404, "Message photo was not found."],
   INVALID_MESSAGE_SELECTION: [400, 'Select up to 100 resident messages from this issue.'],
   CONVERSATION_READ_ONLY: [409, "The conversation is read-only because this issue is closed."],
   INVALID_ASSIGNMENT_FILTER: [400, "Assignment filter is invalid."],
+  INVALID_ISSUE_AGE_FILTER: [400, "Issue age filter is invalid."],
   INVALID_SORT: [400, "Issue sort option is invalid."],
   INVALID_DATE_RANGE: [400, "Choose a valid issue date range of up to 366 days."],
   INVALID_STATUS: [400, "Issue status is invalid."],
@@ -283,13 +287,53 @@ export async function markDisputeMessagesReadRecord(req, res) {
 }
 
 export async function createDisputeMessageRecord(req, res) {
-  return sendResult(res, await createDisputeMessage({
-    requester: req.user,
-    disputeId: req.params.disputeId,
-    message: req.body.message,
-    internal: req.body.internal ?? false,
-    mentionUserIds: req.body.mention_user_ids ?? []
-  }), 201);
+  const files = req.files || [];
+  const body = req.body || {};
+  let internal = body.internal ?? false;
+  let mentionUserIds = body.mention_user_ids ?? [];
+  if (req.is('multipart/form-data')) {
+    if (internal === 'true') internal = true;
+    if (internal === 'false') internal = false;
+    try { if (typeof mentionUserIds === 'string') mentionUserIds = JSON.parse(mentionUserIds); }
+    catch { mentionUserIds = null; }
+  }
+  let result;
+  try {
+    result = await createDisputeMessage({
+      requester: req.user, disputeId: req.params.disputeId, message: body.message,
+      internal, mentionUserIds, photo: files[0]
+    });
+  } finally {
+    if (!result || result.error) await removeUploadedFiles(files);
+  }
+  return sendResult(res, result, 201);
+}
+
+export async function getIssueParticipantPhoto(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const result = await getDisputeParticipantPhoto({ requester: req.user, disputeId: req.params.disputeId, userId: req.params.userId });
+  if (result.error) return sendResult(res, result);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.type(result.photo.profile_photo_type).send(result.photo.profile_photo);
+}
+
+export async function getDisputeMessagePhoto(req, res, next) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const result = await getDisputeMessagePhotoFile({
+    requester: req.user, disputeId: req.params.disputeId, messageId: req.params.messageId
+  });
+  if (result.error) return sendResult(res, result);
+  const { photo_filename: filename, photo_mime_type: mime } = result.photo;
+  if (!/^\d+-[0-9a-f-]{36}\.(jpg|png)$/.test(filename) || !['image/jpeg', 'image/png'].includes(mime)) {
+    return sendResult(res, { error: 'MESSAGE_PHOTO_NOT_FOUND' });
+  }
+  res.type(mime);
+  return res.sendFile(filename, { root: DISPUTE_UPLOAD_DIR }, error => {
+    if (error && !res.headersSent) {
+      if (error.code === 'ENOENT') return sendResult(res, { error: 'MESSAGE_PHOTO_NOT_FOUND' });
+      next(error);
+    }
+  });
 }
 
 export async function getIssueCollaborationStaff(req, res) {

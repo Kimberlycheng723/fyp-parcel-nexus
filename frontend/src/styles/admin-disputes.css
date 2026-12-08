@@ -2,7 +2,7 @@
   width: 100%; min-width: 0; padding: 0 0 16px;
   color: var(--workspace-ink); font: var(--font-size-secondary)/1.5 var(--font-body);
 }
-.admin-disputes-page, .admin-dispute-drawer {
+.admin-disputes-page, .admin-dispute-drawer, .ops-consolidated {
   --case-open-bg: #e3f2f5; --case-open-ink: #286474;
   --case-guard-bg: #fff0d2; --case-guard-ink: #866019;
   --case-escalated-bg: #fbe4ec; --case-escalated-ink: #a33f62;
@@ -25,17 +25,13 @@
 .admin-disputes-viewbar [role=tab], .admin-dispute-detail-tabs [role=tab] { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 43px; padding: 0 1px 10px; border: 0; background: transparent; color: var(--workspace-muted); font-size: var(--font-size-secondary); font-weight: var(--weight-medium); }
 .admin-disputes-viewbar [aria-selected=true], .admin-dispute-detail-tabs [aria-selected=true] { color: var(--workspace-ink); }
 .admin-disputes-viewbar [aria-selected=true]::after, .admin-dispute-detail-tabs [aria-selected=true]::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--workspace-accent); border-radius: 2px; }
-.admin-board-scroll-buttons { display: flex; gap: 4px; padding-bottom: 8px; }
-.admin-board-scroll-buttons button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; border: 1px solid var(--workspace-border); border-radius: 5px; background: var(--workspace-surface); color: var(--workspace-muted); }
 .admin-disputes-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; min-width: 0; margin: 0 0 23px; padding: 15px 0; border: 0; border-bottom: 1px solid var(--workspace-border); }
 .admin-disputes-search { display: flex; align-items: center; gap: 8px; flex: 1 1 255px; max-width: 340px; min-width: 0; color: var(--workspace-muted); }
 .admin-disputes-search input { width: 100%; min-width: 0; height: 32px; padding: 4px 0; border: 0; border-radius: 0; background: transparent; color: var(--workspace-ink); font: inherit; font-size: var(--font-size-label); }
 .admin-disputes-search:focus-within { outline: 2px solid var(--workspace-accent); outline-offset: 4px; border-radius: 2px; }
 .admin-disputes-search input:focus { outline: none; }
 .admin-disputes-selects { flex-wrap: wrap; gap: 8px; color: var(--workspace-muted); }
-.admin-disputes-selects label { display: flex; align-items: center; min-width: 0; gap: 5px; }
-.admin-disputes-selects select { min-height: 32px; max-width: 175px; padding: 4px 22px 4px 8px; border: 1px solid var(--workspace-border); border-radius: 5px; background-color: var(--workspace-surface); color: var(--workspace-muted); font-size: var(--font-size-label); }
-.admin-disputes-sort { border-left: 1px solid var(--workspace-border); padding-left: 8px; }
+.admin-disputes-selects .parcel-filter-dropdown { width: clamp(140px, 14vw, 200px); }
 .admin-disputes-active-filters { flex-wrap: wrap; gap: 7px; margin: -10px 0 20px; }
 .admin-disputes-active-filters button { display: inline-flex; align-items: center; gap: 7px; padding: 3px 8px; min-height: 28px; border: 1px solid var(--workspace-border); border-radius: 4px; background: var(--workspace-search); color: var(--workspace-ink); font-size: var(--font-size-caption); }
 .admin-disputes-active-filters button:last-child { border-color: transparent; background: transparent; color: var(--workspace-muted); }
@@ -97,7 +93,7 @@
 .admin-case-col-title { width: 18%; } .admin-case-col-room { width: 15%; }
 .admin-case-col-handler { width: 12%; } .admin-case-col-activity { width: 13%; }
 .admin-case-col-unit { width: 10%; } .admin-case-col-date { width: 12%; }
-.admin-case-col-updated { width: 15%; } .admin-case-col-action { width: 5%; }
+.admin-case-col-open-age { width: 15%; } .admin-case-col-action { width: 5%; }
 .admin-dispute-list th { height: 33px; padding: 6px 10px; background: var(--workspace-search); color: var(--workspace-muted); text-align: left; font-size: var(--font-size-caption); font-weight: var(--weight-regular); }
 .admin-dispute-list th > span:not(.sr-only) { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .admin-dispute-list th svg { flex-shrink: 0; }
@@ -105,8 +101,6 @@
 .admin-list-sort:hover, .admin-dispute-list th[aria-sort]:not([aria-sort=none]) .admin-list-sort { color: var(--workspace-ink); }
 .admin-list-sort:disabled { cursor: default; opacity: .6; }
 .admin-dispute-list td { height: 70px; padding: 12px 10px; border-bottom: 1px solid color-mix(in srgb, var(--workspace-border) 65%, transparent); color: var(--workspace-ink); font-size: var(--font-size-label); }
-.admin-dispute-list tr.is-overdue td { border-bottom-color: #efb4bf; }
-:root[data-workspace-theme=dark] .admin-dispute-list tr.is-overdue td { border-bottom-color: #a96475; }
 .admin-dispute-list thead th:first-child, .admin-list-issue-row td:first-child { position: sticky; left: 0; z-index: 1; }
 .admin-list-issue-row td:first-child { background: var(--workspace-canvas); }
 .admin-dispute-list .admin-list-group-row > th { height: auto; padding: 18px 0 0; background: transparent; }
@@ -119,13 +113,12 @@
 .admin-dispute-list .admin-list-case button:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .admin-list-room { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-list-room.is-empty { color: var(--workspace-muted); }
-.admin-dispute-list .admin-list-updated { color: var(--workspace-muted); }
+.admin-list-open-age .admin-issue-open-age:not(.is-overdue) { color: inherit; font-size: var(--font-size-table); }
 .admin-dispute-list td .admin-issue-card-metrics { flex-wrap: nowrap; gap: 16px; margin-left: 0; }
-.admin-list-updated .admin-issue-card-alert { margin: 0; }
 @media (max-width:700px) {
   .admin-dispute-list .admin-case-col-title { width: 16%; }
   .admin-dispute-list .admin-case-col-room { width: 17%; }
-  .admin-dispute-list .admin-case-col-updated { width: 17%; }
+  .admin-dispute-list .admin-case-col-open-age { width: 17%; }
   .admin-dispute-list .admin-case-col-activity { width: 11%; }
 }
 .admin-list-unit { white-space: nowrap; font-size: var(--font-size-caption); }
@@ -170,6 +163,13 @@
 .admin-issue-detail-discussion .admin-issue-detail-tab-content { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 0 0; }
 .admin-issue-detail-summary, .admin-issue-detail-discussion .admin-issue-detail-tab-content { overscroll-behavior-y: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--workspace-border) transparent; overflow-anchor: none; }
 .admin-issue-detail-summary { min-height: 0; overflow-y: auto; }
+/* Keep the scroll rail in the column gutter, clear of photos and controls. */
+@media (min-width: 601px) {
+  .admin-issue-detail-summary { margin-right: -23px; padding-right: 23px; }
+  .admin-issue-detail-discussion { margin-right: -28px; }
+  .admin-issue-detail-discussion .admin-dispute-detail-tabs { margin-right: 28px; }
+  .admin-issue-detail-discussion .admin-issue-detail-tab-content { padding-right: 28px; }
+}
 .admin-issue-detail-summary:focus-visible, .admin-issue-detail-tab-content:focus-visible { outline: 1px solid var(--workspace-border-hover); outline-offset: 2px; }
 .admin-issue-detail-summary > div { min-width: 0; }
 .admin-issue-detail-summary section { min-width: 0; margin: 0 0 24px; }
@@ -177,7 +177,9 @@
 .admin-issue-properties { display: grid; gap: 8px; margin: 13px 0 0; }
 .admin-issue-properties > div { display: grid; grid-template-columns: 99px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
 .admin-issue-properties dt { color: var(--workspace-muted); font: var(--weight-regular) var(--font-size-label)/20px var(--font-body); }
-.admin-issue-properties dd { min-width: 0; margin: 0; color: var(--workspace-ink); font: var(--weight-regular) var(--font-size-secondary)/20px var(--font-body); overflow-wrap: anywhere; }
+.admin-issue-properties dd { min-width: 0; margin: 0; color: var(--workspace-ink); font: var(--weight-regular) var(--font-size-secondary)/20px var(--font-body); overflow-wrap: anywhere; text-align: right; }
+.issue-parcel-detail-link { color: var(--workspace-nav-accent, #4037d5); text-decoration: underline; text-underline-offset: 3px; }
+.issue-parcel-detail-link:hover { text-decoration-thickness: 2px; }
 .admin-issue-activity-avatar { display: inline-grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; background: var(--workspace-accent-soft); color: var(--workspace-nav-accent); font: var(--weight-medium) var(--font-size-badge)/1 var(--font-body); }
 .admin-issue-detail-unassigned { color: var(--workspace-muted); }
 .admin-dispute-drawer .admin-issue-detail-summary h3 { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0 0 12px; padding: 0; background: transparent; color: var(--workspace-ink); font: var(--weight-semibold) var(--font-size-secondary)/20px var(--font-body); letter-spacing: 0; text-transform: none; }
@@ -216,12 +218,7 @@
 .admin-dispute-drawer .admin-issue-detail-summary textarea { margin-top: 0; font-size: var(--font-size-secondary); }
 .admin-dispute-drawer .admin-issue-detail-discussion .staff-dispute-section-title { flex-wrap: wrap; }
 .admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list { margin-top: 0; gap: 12px; }
-.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list li { width: 96%; padding: 10px; border-color: var(--workspace-border); background: var(--workspace-search); }
-.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list li.own { background: var(--workspace-accent-soft); }
 .admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list li.issue-resolution-message { width: 100%; border-color: var(--case-resolved-ink); background: var(--case-resolved-bg); color: var(--case-resolved-ink); }
-.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list li > div { flex-wrap: wrap; gap: 3px 8px; }
-.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list strong { font-weight: var(--weight-medium); }
-.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-list p { font-size: var(--font-size-secondary); line-height: 1.65; }
 .admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-form button { border-color: var(--workspace-accent); background: var(--workspace-accent); color: #fff; font-weight: var(--weight-medium); }
 .admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-form button:disabled { border-color: var(--workspace-border); background: var(--workspace-search); color: var(--workspace-muted); }
 .admin-issue-status-menu { position: relative; }
@@ -317,7 +314,7 @@
 .admin-issue-activity-day p { margin: 4px 0; color: var(--workspace-ink); font-size: var(--font-size-secondary); white-space: pre-wrap; }
 .admin-issue-activity-day time { color: var(--workspace-muted); font-size: var(--font-size-label); }
 @keyframes admin-case-drawer-in { from { transform: translateX(30px); opacity: .5; } to { transform: translateX(0); opacity: 1; } }
-:root[data-workspace-theme=dark] :is(.admin-disputes-page,.admin-dispute-drawer) {
+:root[data-workspace-theme=dark] :is(.admin-disputes-page,.admin-dispute-drawer,.ops-consolidated) {
   --case-open-bg: #21383e; --case-open-ink: #9cd2df;
   --case-guard-bg: #403721; --case-guard-ink: #e6c47f;
   --case-escalated-bg: #402b35; --case-escalated-ink: #e8a5bd;
@@ -335,10 +332,7 @@
   .admin-disputes-viewbar [role=tablist] { gap: 20px; }
   .admin-disputes-selects { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .admin-disputes-filter-symbol { display: none; }
-  .admin-disputes-selects select { width: 100%; max-width: none; min-height: 36px; }
-  .admin-disputes-selects label { width: 100%; }
-  .admin-disputes-sort { border: 0; padding: 0; }
-  .admin-disputes-sort > svg { display: none; }
+  .admin-disputes-selects .parcel-filter-dropdown { width: 100%; }
   .admin-dispute-board { grid-template-columns: repeat(var(--dispute-columns,5),minmax(270px,1fr)); gap: 12px; }
   .admin-dispute-drawer .staff-dispute-modal-header { padding: 20px; }
   .admin-dispute-detail-tabs, .admin-issue-detail-tab-content { padding-left: 20px; padding-right: 20px; }

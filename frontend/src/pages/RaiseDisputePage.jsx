@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, CalendarDays, Check, FileText, Info, MapPin, MessageSquareWarning, Truck, Upload, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarDays, Check, FileText, Info, MapPin, MessageSquareWarning, Truck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
@@ -10,6 +10,7 @@ import { IssueReportPersonSelect } from "../components/IssueReportPersonSelect.j
 import { IssueDraftConfirmDialog } from "../components/IssueDraftConfirmDialog.jsx";
 import { IssueDraftBanner } from "../components/IssueDraftBanner.jsx";
 import { IssueParcelPhoto } from "../components/IssueParcelPhoto.jsx";
+import { IssuePhotoUpload, MAX_ISSUE_PHOTOS } from "../components/IssuePhotoUpload.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useIssueReportDraft } from "../hooks/useIssueReportDraft.js";
@@ -17,8 +18,8 @@ import { checkIssueTrackingNumber, createStaffIssue, createResidentDispute, getI
 import { getAccessToken } from "../services/tokenStorage.js";
 import { navigate } from "../utils/navigation.js";
 import { formatMalaysiaDate } from "../utils/disputes.js";
+import { hasIssueDraftProgress } from '../utils/issueDraft.js';
 
-const MAX_EVIDENCE_FILES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 4000;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png"]);
@@ -44,7 +45,6 @@ export function RaiseDisputePage() {
   const { user, token } = useAuth();
   const onBehalf = ['ADMIN', 'GUARD'].includes(user?.role);
   const [reportingResident, setReportingResident] = useState(null);
-  const inputRef = useRef(null);
   const formRef = useRef(null);
   const busyRef = useRef(false);
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -66,7 +66,6 @@ export function RaiseDisputePage() {
   const [evidence, setEvidence] = useState([]);
   const [previews, setPreviews] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState("");
   const [submittedIssue, setSubmittedIssue] = useState(null);
   const success = Boolean(submittedIssue);
@@ -86,6 +85,23 @@ export function RaiseDisputePage() {
     if (onBehalf) setReportingResident(values.reportingResident || null);
   } });
   const previousDraftPhase = useRef(draft.phase);
+  const appliedReportPrefill = useRef(null);
+  const reportPrefill = window.history.state?.issueReport;
+
+  useEffect(() => {
+    if (user?.role !== 'RESIDENT' || reportPrefill?.userId !== user.user_id || draft.phase !== 'editing'
+      || appliedReportPrefill.current === reportPrefill) return;
+    appliedReportPrefill.current = reportPrefill;
+    if (hasIssueDraftProgress(draftValues)) return;
+    setIssueType(reportPrefill.issueType || '');
+    if (reportPrefill.parcel) {
+      setParcel(reportPrefill.parcel);
+      setParcelSearch(reportPrefill.parcel.tracking_number);
+      setLinkParcel(reportPrefill.issueType === 'OTHER');
+    } else if (reportPrefill.issueType === 'PARCEL_NOT_IN_SYSTEM') {
+      setTrackingNumber(reportPrefill.trackingNumber || '');
+    }
+  }, [reportPrefill, draft.phase, draftValues, user?.role, user?.user_id]);
 
   useEffect(() => {
     if (draft.phase === 'editing' && ['restoring', 'discarding'].includes(previousDraftPhase.current)) {
@@ -166,8 +182,10 @@ export function RaiseDisputePage() {
   function changeIssueType(type) {
     if (type === issueType) return;
     setIssueType(type);
-    setParcel(null);
-    setParcelSearch('');
+    if (issueType || !parcel || type === 'PARCEL_NOT_IN_SYSTEM') {
+      setParcel(null);
+      setParcelSearch('');
+    }
     setLinkParcel(type === 'OTHER');
     setError('');
     setSubmitAttempted(false);
@@ -214,18 +232,12 @@ export function RaiseDisputePage() {
       }
     }
 
-    if (evidence.length + accepted.length > MAX_EVIDENCE_FILES) {
-      setError("You can upload a maximum of 3 evidence images.");
+    if (evidence.length + accepted.length > MAX_ISSUE_PHOTOS) {
+      setError(`You can upload a maximum of ${MAX_ISSUE_PHOTOS} evidence images.`);
       return;
     }
 
     setEvidence((current) => [...current, ...accepted]);
-  }
-
-  function handleDrop(event) {
-    event.preventDefault();
-    setIsDragging(false);
-    addFiles(event.dataTransfer.files);
   }
 
   async function handleSubmit(event) {
@@ -338,52 +350,16 @@ export function RaiseDisputePage() {
             {fieldErrors.description && <small className="issue-field-error" id="issue-description-error" role="alert">{fieldErrors.description}</small>}
           </label>
 
-          <div className="dispute-form-field issue-evidence-field">
-            <span>Photos <small>(optional)</small></span>
-            {(isUnregistered || isOther) && <p className="issue-photo-hint">{isUnregistered ? 'A screenshot from your courier app helps us find your parcel faster.' : 'A screenshot or photo can help us better understand your issue.'}</p>}
-            <div
-              className={`dispute-evidence-dropzone ${isDragging ? "dragging" : ""}${fieldsDisabled ? ' is-disabled' : ''}`}
-              aria-disabled={fieldsDisabled}
-              onDragEnter={(event) => { event.preventDefault(); if (!fieldsDisabled) setIsDragging(true); }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-            >
-              <span className="dispute-upload-icon"><Upload size={20} /></span>
-              <div className="dispute-upload-prompt">
-                Drag and drop or <button type="button" disabled={fieldsDisabled || evidence.length >= MAX_EVIDENCE_FILES} onClick={() => inputRef.current?.click()}>browse</button> to upload photos
-              </div>
-              <small>JPG, JPEG, or PNG up to 5 MB each · {evidence.length}/{MAX_EVIDENCE_FILES} uploaded</small>
-              <input
-                ref={inputRef}
-                type="file"
-                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                multiple
-                disabled={evidence.length >= MAX_EVIDENCE_FILES || fieldsDisabled}
-                onChange={(event) => {
-                  addFiles(event.target.files);
-                  event.target.value = "";
-                }}
-              />
-            </div>
-
-            {previews.length > 0 && (
-              <div className="dispute-evidence-previews">
-                {previews.map(({ file, url }) => (
-                  <figure key={fileIdentity(file)}>
-                    <img src={url} alt={`Selected evidence ${file.name}`} />
-                    <figcaption>
-                      <span title={file.name}>{file.name}</span>
-                      <small>{(file.size / (1024 * 1024)).toFixed(1)} MB</small>
-                    </figcaption>
-                    <button type="button" disabled={fieldsDisabled} aria-label={`Remove ${file.name}`} onClick={() => setEvidence((current) => current.filter((item) => fileIdentity(item) !== fileIdentity(file)))}>
-                      <X size={15} />
-                    </button>
-                  </figure>
-                ))}
-              </div>
-            )}
-          </div>
+          <IssuePhotoUpload
+            hint={isUnregistered ? 'A screenshot from your courier app helps us find your parcel faster.'
+              : isOther ? 'A screenshot or photo can help us better understand your issue.' : undefined}
+            disabled={fieldsDisabled}
+            onAdd={addFiles}
+            photos={previews.map(({ file, url }) => ({
+              id: fileIdentity(file), name: file.name, size: file.size, url,
+              onRemove: () => setEvidence(current => current.filter(item => fileIdentity(item) !== fileIdentity(file)))
+            }))}
+          />
 
           </>}
 

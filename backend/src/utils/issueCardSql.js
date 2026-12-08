@@ -1,4 +1,6 @@
 // These fragments use the disputes alias d and a server-owned viewer parameter.
+export const issueOpenOverWeek = "d.status <> 'RESOLVED' AND d.created_at < NOW() - INTERVAL '7 days'";
+
 export const issueCollaboratorsSelect = `
   COALESCE((SELECT jsonb_agg(jsonb_build_object('user_id', member.user_id,
     'name', concat_ws(' ', member.first_name, member.last_name), 'role', member.role,
@@ -13,6 +15,42 @@ export const issueCollaboratorsSelect = `
 export const issueLatestActivityTime = `GREATEST(d.updated_at,
   COALESCE((SELECT MAX(dm.created_at) FROM dispute_messages dm WHERE dm.dispute_id = d.dispute_id), d.updated_at),
   COALESCE((SELECT MAX(h.created_at) FROM dispute_status_history h WHERE h.dispute_id = d.dispute_id), d.updated_at))`;
+
+const residentReviewStatuses = "'IN_REVIEW_GUARD', 'ESCALATED', 'IN_REVIEW_ADMIN'";
+
+// Review stages share one public status. Do not expose staff-only transitions or resolution messages twice.
+export const residentIssueUpdateJoin = `
+  LEFT JOIN LATERAL (
+    SELECT kind, event_at
+    FROM (
+      (SELECT CASE WHEN dm.sender_user_id = d.resident_user_id THEN 'RESIDENT_REPLY' ELSE 'STAFF_REPLY' END AS kind,
+        dm.created_at AS event_at, dm.message_id AS event_id, 0 AS priority
+        FROM dispute_messages dm
+        WHERE dm.dispute_id = d.dispute_id AND NOT dm.is_internal AND NOT dm.is_resolution
+        ORDER BY dm.created_at DESC, dm.message_id DESC LIMIT 1)
+      UNION ALL
+      (SELECT CASE
+          WHEN h.previous_status IS NULL THEN CASE WHEN h.actor_user_id = d.resident_user_id THEN 'YOU_REPORTED' ELSE 'REPORTED' END
+          WHEN h.previous_status = h.new_status THEN 'RESIDENT_EDIT'
+          WHEN h.new_status = 'RESOLVED' THEN 'CLOSED'
+          WHEN h.new_status = 'OPEN' THEN 'SUBMITTED'
+          ELSE 'IN_REVIEW'
+        END, h.created_at, h.history_id, 1
+        FROM dispute_status_history h
+        WHERE h.dispute_id = d.dispute_id AND (
+          h.previous_status IS NULL
+          OR (h.previous_status <> h.new_status AND NOT (
+            h.previous_status IN (${residentReviewStatuses}) AND h.new_status IN (${residentReviewStatuses})
+          ))
+          OR (h.previous_status = h.new_status AND h.actor_user_id = d.resident_user_id)
+        )
+        ORDER BY h.created_at DESC, h.history_id DESC LIMIT 1)
+      UNION ALL
+      SELECT 'CLOSED', d.resolved_at, d.dispute_id, 1
+      WHERE d.status = 'RESOLVED' AND d.resolved_at IS NOT NULL
+    ) public_events
+    ORDER BY event_at DESC, priority DESC, event_id DESC LIMIT 1
+  ) resident_update ON TRUE`;
 
 export const issueHandledBy = viewer => `EXISTS (SELECT 1 FROM dispute_collaborators handler
   JOIN users hu ON hu.user_id = handler.user_id WHERE handler.dispute_id = d.dispute_id

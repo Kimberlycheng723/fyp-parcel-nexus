@@ -7,7 +7,8 @@ import {
   FileSearch,
   LoaderCircle,
   MessageSquare,
-  Send,
+  Plus,
+  SendHorizontal,
   ShieldCheck,
   UserCheck,
   UsersRound,
@@ -16,6 +17,8 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModalBackdrop } from './ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
+import { IssueParcelLink } from './IssueParcelLink.jsx';
 
 import { useAuth } from "../context/AuthContext.jsx";
 import {
@@ -39,13 +42,15 @@ import { getAccessToken } from '../services/tokenStorage.js';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { Spinner } from "./Spinner.jsx";
 import { AdminIssueDetailDates, AdminIssueDetailSummary, AdminIssueTimeline } from './AdminIssueDetailSummary.jsx';
+import { IssueAttachmentPreview } from './IssueAttachmentPreview.jsx';
 import { IssueHandlerControl } from './IssueHandlerControl.jsx';
 import { IssueTeamConfirmDialog } from './IssueTeamConfirmDialog.jsx';
 import { IssueStatusConfirmDialog } from './IssueStatusConfirmDialog.jsx';
 import { adminIssueCardTitle } from '../utils/adminDisputes.js';
-import { IssueResolutionMessage } from './IssueResolutionMessage.jsx';
+import { IssueChatMessages } from './IssueChatMessages.jsx';
+import { IssueChatAttachment } from './IssueChatAttachment.jsx';
 import { IssueChatEmptyState } from './IssueChatEmptyState.jsx';
-import { useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
+import { isChatSendKey, useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
 import { navigate } from "../utils/navigation.js";
 
@@ -56,20 +61,22 @@ function transitionOptions(role, dispute, userId) {
   return issueStatusOptions(dispute, { role, user_id: userId }).map(option => ({ ...option, icon: option.status === 'RESOLVED' ? CheckCircle2 : ShieldCheck }));
 }
 
-function StaffConversation({ dispute, onActivity, active = true, showHeading = true }) {
+function StaffConversation({ dispute, onActivity, onMessagesRead, active = true, showHeading = true }) {
   const { user, token } = useAuth();
   const root = useRef(null);
   const textarea = useRef(null);
   const loadRequest = useRef(0);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
+  const [photo, setPhoto] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const resolved = dispute.status === "RESOLVED";
+  const canSend = Boolean(draft.trim() || photo) && !resolved && !isSending;
   useChatTextarea(textarea, draft, active && !resolved);
   useChatScroll(root, messages, active, user?.user_id);
-  useIssueMessageReads({ root, disputeId: dispute.dispute_id, userId: user?.user_id, token, active, messages, onActivity });
+  useIssueMessageReads({ root, disputeId: dispute.dispute_id, userId: user?.user_id, token, active, messages, onMessagesRead });
   const lastResolutionShown = useRef(null);
   useLayoutEffect(() => {
     const latest = [...messages].reverse().find(item => item.message_type === 'RESOLUTION');
@@ -110,16 +117,17 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   async function submitMessage(event) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || message.length > MAX_MESSAGE || resolved || isSending) return;
+    if (!canSend || message.length > MAX_MESSAGE) return;
 
     setIsSending(true);
     setError("");
     try {
-      const data = await sendDisputeMessage(dispute.dispute_id, message);
+      const data = await sendDisputeMessage(dispute.dispute_id, message, { photo });
       setMessages((current) => current.some((item) => item.message_id === data.dispute_message.message_id)
         ? current
         : [...current, data.dispute_message]);
       setDraft("");
+      setPhoto(null);
       onActivity?.();
     } catch (requestError) {
       setError(requestError.message || "Unable to send this message.");
@@ -129,7 +137,7 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   }
 
   return (
-    <section ref={root} className="staff-dispute-section staff-dispute-conversation" aria-label="Resident chat">
+    <section ref={root} data-unsaved-changes={!resolved && Boolean(draft || photo)} data-unsaved-busy={isSending} className="staff-dispute-section staff-dispute-conversation" aria-label="Resident chat">
       {showHeading ? <div className="staff-dispute-section-title">
         <h3><MessageSquare size={16} /> Resident chat</h3>
         {resolved && <span>Read-only</span>}
@@ -141,21 +149,7 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
       ) : messages.length === 0 ? (
         !error && <IssueChatEmptyState />
       ) : (
-        <ol className="staff-conversation-list">
-          {messages.map((item) => {
-            if (item.message_type === 'RESOLUTION') return <IssueResolutionMessage key={item.message_id} message={item} />;
-            const own = item.sender.user_id === user?.user_id;
-            return (
-              <li className={own ? "own" : item.sender.role === "RESIDENT" ? "resident" : "staff"} key={item.message_id} data-resident-message-id={item.sender.user_id === dispute.resident?.user_id ? item.message_id : undefined}>
-                <div>
-                  <strong>{own ? "You" : item.sender.name || item.sender.role}</strong>
-                  <time>{formatMalaysiaDate(item.created_at, { hour: "2-digit", minute: "2-digit" })}</time>
-                </div>
-                <p>{item.message}</p>
-              </li>
-            );
-          })}
-        </ol>
+        <IssueChatMessages disputeId={dispute.dispute_id} className="staff-conversation-list" messages={messages} viewerId={user?.user_id} residentId={dispute.resident?.user_id} />
       )}
       </div>
 
@@ -164,22 +158,27 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
         <p className="staff-conversation-readonly">This conversation is read-only because the issue is closed.</p>
       ) : (
         <form className="staff-conversation-form" onSubmit={submitMessage}>
-          <div className="issue-chat-input">
+          <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={isSending} />
+          <div className="issue-chat-input issue-staff-composer">
+          <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={isSending} />
           <textarea
             ref={textarea}
             aria-label="Write a message to the resident"
-            rows={2}
+            rows={1}
             maxLength={MAX_MESSAGE}
             value={draft}
-            disabled={isSending}
-            placeholder="Write a message to the resident…"
+            readOnly={isSending}
+            placeholder="Write a message…"
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={event => {
+              if (!isChatSendKey(event)) return;
+              event.preventDefault();
+              if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit();
+            }}
           />
-          <div className="issue-chat-actions">
-            <button className="issue-chat-send" type="submit" aria-label={isSending ? 'Sending...' : 'Send'} title="Send" aria-busy={isSending} disabled={!draft.trim() || isSending}>
-              {isSending ? <LoaderCircle size={17} aria-hidden="true" /> : <Send size={17} aria-hidden="true" />}
+            <button data-unsaved-save className="issue-chat-send" type="submit" aria-label={isSending ? 'Sending...' : 'Send'} title="Send" aria-busy={isSending} disabled={!canSend}>
+              {isSending ? <LoaderCircle size={21} aria-hidden="true" /> : <SendHorizontal size={21} aria-hidden="true" />}
             </button>
-          </div>
           </div>
         </form>
       )}
@@ -187,7 +186,7 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   );
 }
 
-export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, presentation = "modal", initialResolve = false }) {
+export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessagesRead, presentation = "modal", initialResolve = false }) {
   const { user } = useAuth();
   const objectUrlsRef = useRef([]);
   const requestRef = useRef(0);
@@ -261,7 +260,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     let current = true;
     const socket = acquireRealtimeSocket();
     const changed = async event => {
-      if (event.dispute_id !== disputeId) return;
+      if (event.dispute_id !== disputeId || event.action === 'MESSAGES_READ') return;
       try {
         const result = await getDispute(disputeId);
         if (current) setDispute(result.dispute);
@@ -339,6 +338,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
 
   const options = dispute ? transitionOptions(user.role, dispute, user.user_id) : [];
   const statusOptions = options;
+  const singleStatusOption = statusOptions.length === 1 ? statusOptions[0] : null;
+  const StatusActionIcon = singleStatusOption?.icon || ShieldCheck;
   const assignedToMe = isIssueHandler(dispute, user.user_id);
   const canEditGuardResponse = user.role === "GUARD"
     && dispute?.status === "IN_REVIEW_GUARD"
@@ -346,6 +347,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
 
   function selectDetailTab(value) {
     if (value === tab) return;
+    if (blockUnsavedDismissal(dialogRef.current)) return;
     tabPositions.current[tab] = dialogRef.current?.querySelector('.admin-issue-detail-tab-content')?.scrollTop || 0;
     setTab(value);
   }
@@ -369,11 +371,11 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
   return createPortal(
     <ModalBackdrop className={`modal-backdrop staff-dispute-modal-backdrop workspace-theme-surface${drawer ? ' admin-dispute-drawer-backdrop' : ''}`} onClose={onClose}
       onKeyDown={event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest('[role="alertdialog"]')) return;
+        if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest('[role="alertdialog"], dialog:modal')) return;
         const menu = dialogRef.current?.querySelector('.admin-issue-status-menu[open]');
         if (menu) { event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector('summary')?.focus(); }
       }}>
-      <section ref={dialogRef} className={`staff-dispute-modal ${drawer ? 'admin-dispute-drawer' : 'animate-modal'}`} role="dialog" aria-modal="true" aria-labelledby="staff-dispute-title">
+      <section ref={dialogRef} data-unsaved-changes={canEditGuardResponse && guardResponse !== (dispute.guard_response || '')} data-unsaved-busy={isSaving} className={`staff-dispute-modal ${drawer ? 'admin-dispute-drawer' : 'animate-modal'}`} role="dialog" aria-modal="true" aria-labelledby="staff-dispute-title">
         <header className="staff-dispute-modal-header">
           <div>
             <span>{dispute?.dispute_reference || 'ISSUE'}</span>
@@ -384,7 +386,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
             {drawer && dispute && <AdminIssueDetailDates dispute={dispute} />}
             {dispute && !drawer && <p>Date Reported {formatMalaysiaDate(dispute.created_at, { hour: "2-digit", minute: "2-digit" })} · Unit {dispute.resident?.unit_full_code}</p>}
           </div>
-          <button type="button" aria-label="Close issue details" onClick={onClose}><X size={19} /></button>
+          <button type="button" aria-label="Close issue details" onClick={() => { if (!blockUnsavedDismissal(dialogRef.current)) onClose(); }}><X size={19} /></button>
         </header>
 
         {isLoading ? (
@@ -430,7 +432,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
                       <div className="staff-dispute-evidence-grid">
                         {evidence.map((item) => (
                           <figure key={item.evidence_id}>
-                            {item.url ? <a href={item.url} target="_blank" rel="noreferrer"><img src={item.url} alt={item.original_filename} /></a> : <span><FileImage size={22} /> Image unavailable</span>}
+                            {item.url ? <IssueAttachmentPreview photo={item} /> : <span><FileImage size={22} /> Image unavailable</span>}
                             <figcaption title={item.original_filename}>{item.original_filename}</figcaption>
                           </figure>
                         ))}
@@ -442,7 +444,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
                     <h3>Parcel Details</h3>
                     {dispute.parcel?.parcel_id && <button className="secondary-button" type="button" onClick={() => navigate(`/parcel-trace?parcel_id=${dispute.parcel.parcel_id}&dispute_id=${dispute.dispute_id}`)}><FileSearch size={15} /> Investigate Parcel</button>}
                     <dl className="staff-dispute-parcel-details">
-                      <div><dt>Tracking Number</dt><dd>{dispute.parcel?.tracking_number || 'Not provided'}</dd></div>
+                      <div><dt>Tracking Number</dt><dd><IssueParcelLink parcel={dispute.parcel} /></dd></div>
                       <div><dt>Courier</dt><dd>{dispute.parcel?.courier_name || 'Not provided'}</dd></div>
                       {!drawer && dispute.parcel?.parcel_id && <div className="dispute-parcel-room-row"><dt>Parcel Room</dt><dd>{parcelRoomLabel(dispute.parcel)}</dd></div>}
                       {!drawer && <div><dt>Resident Unit</dt><dd>{dispute.resident?.unit_full_code}</dd></div>}
@@ -483,8 +485,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
                 </aside>
               </div>}
 
-              {drawer ? <div className="issue-chat-tab" hidden={tab !== 'conversation'}><StaffConversation dispute={dispute} onActivity={onChanged} active={tab === 'conversation'} showHeading={false} /></div>
-                : <StaffConversation dispute={dispute} onActivity={onChanged} />}
+              {drawer ? <div className="issue-chat-tab" hidden={tab !== 'conversation'}><StaffConversation dispute={dispute} onActivity={onChanged} onMessagesRead={onMessagesRead} active={tab === 'conversation'} showHeading={false} /></div>
+                : <StaffConversation dispute={dispute} onActivity={onChanged} onMessagesRead={onMessagesRead} />}
               {drawer ? <div className="issue-chat-tab" hidden={tab !== 'collaboration'}>
                 {(dispute.guard_response || dispute.admin_resolution_notes) && <details className="admin-issue-previous-notes"><summary>Previous staff notes</summary>
                   {dispute.guard_response && <p><strong>Guard response</strong>{dispute.guard_response}</p>}
@@ -505,8 +507,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
                   const Icon = option.icon || ShieldCheck;
                   return <button className={`staff-transition-button ${option.tone || ""}`} type="button" disabled={isSaving} onClick={() => requestTransition(option)} key={option.status}><Icon size={15} /> {option.label}</button>;
                 })}
-                {drawer && dispute.status === 'OPEN' && statusOptions[0] && <button type="button" className="dispute-primary-button" disabled={isSaving || Boolean(confirmStatus)} onClick={() => requestTransition(statusOptions[0])}><ShieldCheck size={15} aria-hidden="true" />Start review</button>}
-                {drawer && dispute.status !== 'OPEN' && statusOptions.length > 0 && <details className="admin-issue-status-menu">
+                {drawer && singleStatusOption && <button type="button" className="dispute-primary-button" disabled={isSaving || isResolving || Boolean(confirmStatus)} onClick={() => requestTransition(singleStatusOption)}><StatusActionIcon size={15} aria-hidden="true" />{singleStatusOption.label}</button>}
+                {drawer && statusOptions.length > 1 && <details className="admin-issue-status-menu">
                   <summary aria-disabled={isSaving || isResolving}>Change Status<ChevronDown size={14} aria-hidden="true" /></summary>
                   <div>{statusOptions.map(option => {
                     const Icon = option.icon || ShieldCheck;

@@ -1,14 +1,15 @@
-import { AlertCircle, AtSign, LoaderCircle, LockKeyhole, Send } from 'lucide-react';
+import { AlertCircle, AtSign, LoaderCircle, LockKeyhole, Plus, SendHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getDisputeMessages, getIssueCollaborationStaff, sendDisputeMessage } from '../services/api.js';
 import { getAccessToken } from '../services/tokenStorage.js';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
-import { formatMalaysiaDate } from '../utils/disputes.js';
 import { getIssueMentionSearch, splitIssueMentions } from '../utils/issueMentions.js';
 import { Spinner } from './Spinner.jsx';
 import { IssueChatEmptyState } from './IssueChatEmptyState.jsx';
-import { useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
+import { IssueChatMessages } from './IssueChatMessages.jsx';
+import { IssueChatAttachment } from './IssueChatAttachment.jsx';
+import { isChatSendKey, useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
 import { StaffAvatar as ProfileStaffAvatar } from './StaffAvatar.jsx';
 
 function StaffAvatar({ person }) {
@@ -27,6 +28,7 @@ export function IssueStaffCollaboration({ dispute, onActivity, showHeading = tru
   const textarea = useRef(null);
   const highlight = useRef(null);
   const picker = useRef(null);
+  const mentionCaret = useRef(null);
   const busy = useRef(false);
   const request = useRef(0);
   const [messages, setMessages] = useState([]);
@@ -38,10 +40,12 @@ export function IssueStaffCollaboration({ dispute, onActivity, showHeading = tru
   const [staffLoading, setStaffLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState('');
+  const [photo, setPhoto] = useState(null);
   const [mentions, setMentions] = useState([]);
   const [search, setSearch] = useState(null);
   const [active, setActive] = useState(0);
   const closed = dispute.status === 'RESOLVED';
+  const canSend = Boolean(draft.trim() || photo) && !closed && !sending;
   useChatTextarea(textarea, draft, isActive && !closed);
   useChatScroll(root, messages, isActive, user.user_id);
   const rows = staff.filter(person => !mentions.some(selected => selected.user_id === person.user_id)
@@ -54,6 +58,13 @@ export function IssueStaffCollaboration({ dispute, onActivity, showHeading = tru
     highlight.current.scrollLeft = textarea.current.scrollLeft;
   }, []);
   useLayoutEffect(syncHighlight, [syncHighlight, draft, mentions, closed]);
+  useLayoutEffect(() => {
+    if (mentionCaret.current === null || !textarea.current) return;
+    const cursor = mentionCaret.current;
+    mentionCaret.current = null;
+    textarea.current.focus();
+    textarea.current.setSelectionRange(cursor, cursor);
+  }, [draft, mentions]);
   useEffect(() => {
     if (!textarea.current) return;
     const observer = new ResizeObserver(syncHighlight);
@@ -117,57 +128,64 @@ export function IssueStaffCollaboration({ dispute, onActivity, showHeading = tru
     const end = search?.end ?? start;
     const inserted = `@${person.name} `;
     if (mentions.length >= 10 || draft.length - (end - start) + inserted.length > 2000) return;
+    mentionCaret.current = start + inserted.length;
     setDraft(draft.slice(0, start) + inserted + draft.slice(end));
     setMentions(current => [...current, person]); setSearch(null); setActive(0);
-    requestAnimationFrame(() => { textarea.current?.focus(); textarea.current?.setSelectionRange(start + inserted.length, start + inserted.length); });
   }
   function mentionKeyDown(event) {
     if (!search) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setSearch(null); }
     else if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setActive(index => rows.length ? (index + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length : 0); }
-    else if (event.key === 'Enter' && rows[active]) { event.preventDefault(); choose(rows[active]); }
+    else if (isChatSendKey(event)) { event.preventDefault(); if (!event.repeat && rows[active]) choose(rows[active]); }
     else if (event.key === 'Tab' && event.target === textarea.current) setSearch(null);
   }
   async function submit(event) {
     event.preventDefault();
-    if (busy.current || closed || !draft.trim() || getAccessToken() !== token) return;
+    if (busy.current || !canSend || getAccessToken() !== token) return;
     busy.current = true; setSending(true); setError(''); setSearch(null);
     try {
-      const result = await sendDisputeMessage(dispute.dispute_id, draft.trim(), { internal: true, mentionUserIds: mentions.map(person => person.user_id) }, { accessToken: token });
+      const result = await sendDisputeMessage(dispute.dispute_id, draft.trim(), { internal: true, mentionUserIds: mentions.map(person => person.user_id), photo }, { accessToken: token });
       if (getAccessToken() !== token) return;
       setMessages(current => current.some(message => message.message_id === result.dispute_message.message_id) ? current : [...current, result.dispute_message]);
-      setDraft(''); setMentions([]); setSearch(null); onActivity?.();
+      setDraft(''); setPhoto(null); setMentions([]); setSearch(null); onActivity?.();
     } catch (requestError) { setError(requestError.message || 'Unable to send staff message.'); }
     finally { busy.current = false; setSending(false); }
   }
-  return <section ref={root} className="staff-dispute-section issue-staff-collaboration" aria-label="Internal Notes">
+  return <section ref={root} data-unsaved-changes={!closed && Boolean(draft || photo)} data-unsaved-busy={sending} className="staff-dispute-section issue-staff-collaboration" aria-label="Internal Notes">
     <div className="staff-dispute-section-title">{showHeading && <h3><LockKeyhole size={16} aria-hidden="true" />Internal Notes</h3>}<span>Staff only</span></div>
     <div className="issue-chat-history" aria-busy={loading}>
-    {loading ? <div className="staff-conversation-loading"><Spinner label="Loading staff messages..." /></div> : messages.length ? <ol className="staff-conversation-list">
-      {messages.map(message => <li key={message.message_id} className={message.sender.user_id === user.user_id ? 'own' : 'staff'}>
-        <div><span className="issue-message-sender"><StaffAvatar person={message.sender} /><strong>{message.sender.user_id === user.user_id ? 'You' : message.sender.name || message.sender.role}</strong></span><time>{formatMalaysiaDate(message.created_at, { hour: '2-digit', minute: '2-digit' })}</time></div>
-        <p><MentionText text={message.message} mentions={message.mentions} /></p>
-      </li>)}
-    </ol> : !error && <IssueChatEmptyState internal />}
+    {loading ? <div className="staff-conversation-loading"><Spinner label="Loading staff messages..." /></div> : messages.length ? (
+      <IssueChatMessages disputeId={dispute.dispute_id} className="staff-conversation-list" messages={messages} viewerId={user.user_id}
+        renderBody={message => <MentionText text={message.message} mentions={message.mentions} />} />
+    ) : !error && <IssueChatEmptyState internal />}
     </div>
     {error && <div className="dispute-message error" role="alert"><AlertCircle size={16} /><span>{error}</span><button type="button" onClick={() => void load()}>Reload</button></div>}
     {closed ? <p className="staff-conversation-readonly">This issue is closed. Internal Notes are read-only.</p> : <form className="staff-conversation-form" onSubmit={submit}>
-      <div className="issue-message-editor issue-chat-input">
+      <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={sending} />
+      <div className="issue-message-editor issue-chat-input issue-staff-composer">
+      <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={sending} />
+      <button className="issue-mention-trigger" type="button" aria-label="Mention staff" title="Mention staff" disabled={sending || mentions.length >= 10} onClick={() => {
+        const cursor = textarea.current.selectionStart; setSearch({ query: '', start: cursor, end: cursor }); setActive(0);
+        requestAnimationFrame(() => picker.current?.querySelector('input')?.focus());
+      }}><AtSign size={20} aria-hidden="true" /></button>
+      <div className="issue-message-text">
       <div ref={highlight} className="issue-message-highlight" aria-hidden="true"><MentionText text={draft} mentions={mentions} />{'\u200b'}</div>
-      <textarea ref={textarea} aria-label="Staff-only message" rows={2} maxLength={2000} value={draft} disabled={sending}
+      <textarea ref={textarea} aria-label="Staff-only message" rows={1} maxLength={2000} value={draft} readOnly={sending}
         aria-controls={search ? `${id}-mentions` : undefined} aria-expanded={Boolean(search)}
         aria-activedescendant={search && rows[active] ? `${id}-${active}` : undefined}
-        placeholder="Write an internal note…"
-        aria-describedby={`${id}-note-hint`}
+        placeholder="@ staff to notify them"
         onChange={event => {
           const text = event.target.value, cursor = event.target.selectionStart;
           setDraft(text); setActive(0);
           setSearch(getIssueMentionSearch(text, cursor, mentions));
-        }} onKeyDown={mentionKeyDown} onScroll={syncHighlight} />
-      <div className="issue-chat-actions"><button className="issue-mention-trigger" type="button" aria-label="Mention staff" title="Mention staff" disabled={sending || mentions.length >= 10} onClick={() => {
-        const cursor = textarea.current.selectionStart; setSearch({ query: '', start: cursor, end: cursor }); setActive(0);
-        requestAnimationFrame(() => picker.current?.querySelector('input')?.focus());
-      }}><AtSign size={17} aria-hidden="true" /></button><button className="issue-chat-send" type="submit" aria-label={sending ? 'Sending...' : 'Send'} title="Send" aria-busy={sending} disabled={sending || !draft.trim()}>{sending ? <LoaderCircle size={17} aria-hidden="true" /> : <Send size={17} aria-hidden="true" />}</button></div>
+        }} onKeyDown={event => {
+          if (search) { mentionKeyDown(event); return; }
+          if (!isChatSendKey(event)) return;
+          event.preventDefault();
+          if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit();
+        }} onScroll={syncHighlight} />
+      </div>
+      <button data-unsaved-save className="issue-chat-send" type="submit" aria-label={sending ? 'Sending...' : 'Send'} title="Send" aria-busy={sending} disabled={!canSend}>{sending ? <LoaderCircle size={21} aria-hidden="true" /> : <SendHorizontal size={21} aria-hidden="true" />}</button>
       </div>
       {search && <section ref={picker} className="issue-mention-picker" aria-label="Mention staff">
         <input role="combobox" aria-label="Find staff to mention" aria-expanded="true" aria-controls={`${id}-mentions`} aria-autocomplete="list" aria-activedescendant={rows[active] ? `${id}-${active}` : undefined} placeholder="Search staff name or role" value={search.query} onKeyDown={mentionKeyDown} onChange={event => { setSearch(current => ({ ...current, query: event.target.value })); setActive(0); }} />
@@ -178,7 +196,6 @@ export function IssueStaffCollaboration({ dispute, onActivity, showHeading = tru
         </div>
         {staffError && <p role="alert">{staffError} <button type="button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
       </section>}
-      <p className="issue-chat-note-hint" id={`${id}-note-hint`}>Tag a staff member to notify them.</p>
     </form>}
   </section>;
 }

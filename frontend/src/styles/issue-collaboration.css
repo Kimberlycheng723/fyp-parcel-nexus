@@ -26,8 +26,6 @@
 .issue-staff-collaboration { --issue-mention-ink: #1763b3; --issue-mention-soft: #eaf2fc; --issue-avatar-surface: #dce9fa; min-width: 0; }
 :root[data-workspace-theme=dark] .issue-staff-collaboration { --issue-mention-ink: #8ab4f8; --issue-mention-soft: #26374d; --issue-avatar-surface: #34465f; }
 .issue-staff-avatar { display: inline-grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; background: var(--issue-avatar-surface); color: var(--issue-mention-ink); font-size: var(--font-size-caption); font-weight: var(--weight-bold); line-height: 1; }
-.issue-message-sender { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
-.issue-message-sender .issue-staff-avatar { width: 26px; height: 26px; font-size: var(--font-size-badge); }
 .issue-inline-mention { color: var(--issue-mention-ink); }
 .issue-staff-collaboration .staff-conversation-form > .issue-message-editor { display: block; position: relative; margin: 0; background: var(--workspace-surface); border-radius: 8px; font: var(--font-size-label)/1.7 var(--font-body); }
 .issue-message-highlight { box-sizing: border-box; position: absolute; top: 1px; left: 1px; overflow: hidden; padding: 10px 11px 56px; color: var(--workspace-ink); pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -67,12 +65,15 @@
 .issue-chat-history .staff-conversation-loading { flex: 1; }
 .admin-dispute-drawer .issue-chat-history .staff-conversation-list { flex: 1; min-height: 0; max-height: none; align-content: start; overflow-y: auto; margin: 0; padding: 0 4px 16px 0; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--workspace-border) transparent; overflow-anchor: none; }
 .issue-chat-empty { display: flex; flex: 1; flex-direction: column; justify-content: center; align-items: center; gap: 16px; min-height: 140px; padding: 24px 16px; text-align: center; color: var(--workspace-muted); }
+@media (min-width: 601px) {
+  .admin-dispute-drawer .issue-chat-history .staff-conversation-list { margin-right: -28px; padding-right: 28px; scrollbar-gutter: stable; }
+}
 .issue-chat-empty p { max-width: 25ch; margin: 0; font: var(--weight-regular) var(--font-size-secondary)/1.6 var(--font-body); }
 .issue-chat-empty-art { position: relative; flex: 0 0 72px; width: 104px; height: 72px; color: var(--workspace-muted); }
 .issue-chat-empty-art svg { position: absolute; width: 64px; height: 56px; fill: var(--workspace-surface); }
 .issue-chat-empty-back { top: 0; left: 4px; opacity: .45; }
 .issue-chat-empty-front { right: 0; bottom: 0; }
-.issue-chat-tab .staff-conversation-form { position: relative; flex: 0 0 auto; margin: 0; padding-top: 12px; border-top-color: var(--workspace-border); }
+.issue-chat-tab .staff-conversation-form { position: relative; flex: 0 0 auto; margin: 12px 0 0; padding: 0; border: 0; }
 .staff-conversation-form > .issue-chat-input { position: relative; display: block; margin: 0; font: var(--font-size-control)/1.7 var(--font-body); }
 .staff-dispute-section .issue-chat-input textarea { box-sizing: border-box; display: block; width: 100%; min-height: calc(3.4em + 68px); max-height: 180px; margin: 0; padding: 10px 11px 56px; resize: none; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-ink); font: inherit; overflow-wrap: anywhere; }
 .admin-dispute-drawer .staff-dispute-section .issue-chat-input textarea { min-height: calc(3.4em + 68px); font: inherit; }
@@ -83,8 +84,84 @@
 @media (prefers-reduced-motion: reduce) { .issue-chat-send[aria-busy=true] svg { animation: none; } }
 .issue-chat-actions .issue-mention-trigger { margin-right: auto; }
 .issue-chat-note-hint { margin: 8px 0 0; color: var(--workspace-muted); font: var(--font-size-label)/1.5 var(--font-body); }
+.issue-chat-attachment { position: relative; flex: 0 0 auto; }
+.issue-chat-photo-options,
+.issue-chat-photo-error {
+  position: absolute;
+  z-index: 3;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + 6px);
+  width: max-content;
+  max-width: 200px;
+  padding: 5px;
+  margin: 0;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+  background: var(--workspace-surface);
+  box-shadow: 0 6px 18px #0002;
+}
+.resident-chat-composer-row :is(.issue-chat-photo-options, .issue-chat-photo-error) { inset-inline: 0 auto; }
+.issue-chat-photo-error { padding: 8px 10px; color: var(--alert-ink); font-size: var(--font-size-label); font-weight: 550; }
+:is(.workspace-theme-surface, .parcel-workspace-shell) :is(.staff-conversation-form, .dispute-conversation-form) :is(.issue-chat-attachment, .issue-chat-photo-draft) button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--workspace-muted); font: inherit;
+}
+:is(.workspace-theme-surface, .parcel-workspace-shell) :is(.staff-conversation-form, .dispute-conversation-form) .issue-chat-photo-options button {
+  justify-content: flex-start; width: 100%; height: auto; padding: 6px 9px; color: var(--workspace-ink); font-size: var(--font-size-label);
+}
+:is(.workspace-theme-surface, .parcel-workspace-shell) :is(.staff-conversation-form, .dispute-conversation-form) :is(.issue-chat-attachment, .issue-chat-photo-draft) button:hover:not(:disabled) { background: var(--workspace-search); color: var(--workspace-ink); }
+.issue-chat-photo-draft { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 8px; color: var(--workspace-muted); font-size: var(--font-size-label); }
+.issue-chat-photo-draft img { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; }
+.issue-chat-photo-draft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-chat-photo-draft button { margin-inline-start: auto; flex-shrink: 0; }
+.issue-chat-photo { display: block; max-width: 100%; margin: 0 0 4px; padding: 0; border: 0; border-radius: 5px; background: transparent; }
+.issue-chat-photo img { display: block; max-width: 100%; max-height: 184px; object-fit: contain; border-radius: inherit; }
+.issue-chat-photo-status { display: flex; align-items: center; gap: 5px; color: var(--workspace-muted); font-size: var(--font-size-label); }
+.issue-chat-bubble.has-photo { padding: 0; background: transparent; }
+.issue-chat-bubble.has-photo > strong { padding: 4px 8px; }
+.issue-chat-bubble.has-photo > p { padding: 8px; }
+.issue-chat-bubble.has-photo > p::after { display: none; }
+.issue-chat-bubble .issue-chat-photo { position: relative; overflow: hidden; margin: 0; border-radius: 8px; }
+.issue-chat-photo::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, #0009); pointer-events: none; }
+.issue-chat-bubble .issue-chat-photo-time { z-index: 1; inset: auto 8px 6px auto; color: #fff; line-height: 1.4; text-shadow: 0 1px 2px #0008; }
+.issue-chat-bubble.with-sender { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; padding: 0; background: transparent; }
+.issue-chat-sender-avatar { grid-column: 1; grid-row: 1 / 3; align-self: start; }
+.issue-chat-sender-avatar .shared-staff-avatar { width: 32px; height: 32px; background: var(--workspace-avatar-surface); color: var(--workspace-avatar-ink); font-size: 12px; font-weight: var(--weight-semibold); }
+.issue-chat-bubble.with-sender > .issue-chat-sender-name { grid-column: 2; margin: 0; padding: 0; color: var(--workspace-accent-ink, var(--workspace-accent)); font-size: var(--font-size-caption); font-weight: var(--weight-semibold); }
+.issue-chat-sender-content { grid-column: 2; min-width: 0; padding: 9px 12px; border-radius: 8px; background: var(--workspace-search); }
+.issue-chat-bubble.has-photo .issue-chat-sender-content { padding: 0; background: transparent; }
+.issue-chat-bubble.has-photo .issue-chat-sender-content > p { padding: 8px; }
+.issue-chat-bubble.has-photo .issue-chat-sender-content > p::after { display: none; }
+.issue-chat-bubble p > span, .issue-resolution-message > p { user-select: text; }
 .issue-chat-tab .staff-conversation-readonly { flex: 0 0 auto; border-color: var(--workspace-border); }
 .issue-chat-tab .issue-mention-picker { position: absolute; z-index: 4; right: 0; bottom: calc(100% - 8px); left: 0; max-height: min(320px, 45dvh); overflow-y: auto; margin: 0; box-shadow: 0 6px 18px #00000020; }
+
+.admin-dispute-drawer .staff-conversation-form > .issue-staff-composer {
+  display: flex; align-items: flex-end; flex-wrap: nowrap; gap: 4px; min-width: 0;
+  margin: 0; padding: 4px; border: 1px solid var(--workspace-border); border-radius: 8px;
+  background: var(--workspace-surface); font: var(--font-size-label)/1.5 var(--font-body);
+}
+.admin-dispute-drawer .staff-conversation-form > .issue-staff-composer:focus-within { border-color: var(--workspace-border-hover); }
+.admin-dispute-drawer .issue-staff-collaboration .staff-conversation-form > .issue-staff-composer { font: var(--font-size-label)/1.5 var(--font-body); }
+.admin-dispute-drawer .staff-dispute-section .issue-staff-composer textarea {
+  flex: 1 1 auto; width: 100%; min-width: 0; min-height: 40px; max-height: 144px;
+  margin: 0; padding: 8px; border: 0; border-radius: 0; resize: none; background: transparent; font: inherit;
+}
+.issue-staff-composer .issue-message-text { position: relative; flex: 1 1 auto; min-width: 0; }
+.issue-staff-composer .issue-message-text .issue-message-highlight { inset: 0 auto auto 0; padding: 8px; font: inherit; }
+.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-form .issue-staff-composer > button {
+  position: relative; display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px;
+  min-height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--workspace-ink);
+}
+.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-form .issue-staff-composer > button:disabled { background: transparent; color: var(--workspace-muted); }
+.admin-dispute-drawer .admin-issue-detail-discussion .staff-conversation-form .issue-staff-composer > button:hover:not(:disabled) { background: var(--workspace-search); }
+.issue-staff-composer > .issue-chat-attachment { padding-right: 6px; }
+.issue-staff-composer > .issue-chat-attachment::after,
+.issue-staff-composer > .issue-chat-send::before { content: ''; position: absolute; top: 6px; bottom: 6px; width: 1px; background: var(--workspace-border); pointer-events: none; }
+.issue-staff-composer > .issue-chat-attachment::after { right: 0; }
+.issue-staff-composer > .issue-chat-send::before { left: -4px; }
+.issue-staff-composer .issue-chat-photo-options, .issue-staff-composer .issue-chat-photo-error { inset-inline: 0 auto; }
 .issue-chat-tab .issue-mention-picker [role=listbox] { max-height: 180px; }
 @media (max-width: 700px) {
   .staff-conversation-form > .issue-chat-input { font-size: var(--font-size-lead); }

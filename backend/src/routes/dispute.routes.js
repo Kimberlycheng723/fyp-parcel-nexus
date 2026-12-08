@@ -19,6 +19,8 @@ import {
   getDisputeEvidence,
   getDisputeHistoryRecords,
   getDisputeMessageRecords,
+  getDisputeMessagePhoto,
+  getIssueParticipantPhoto,
   markDisputeMessagesReadRecord,
   getDisputeRecord,
   getEligibleParcels,
@@ -42,6 +44,7 @@ import { requireAuth } from "../middleware/auth.middleware.js";
 import { requireRole } from "../middleware/role.middleware.js";
 import {
   disputeEvidenceUpload,
+  disputeMessagePhotoUpload,
   handleUploadError,
   validateDisputeEvidenceContent
 } from "../middleware/upload.middleware.js";
@@ -106,8 +109,11 @@ router.post('/:disputeId/handlers/leave', requireRole('ADMIN', 'GUARD'), asyncHa
 router.post('/:disputeId/handlers/:userId/remove', requireRole('ADMIN'), asyncHandler(removeIssueHandlerRecord));
 router.post('/:disputeId/collaborators/:userId/cancel', requireRole('ADMIN', 'GUARD'), asyncHandler(cancelIssueInvitationRecord));
 router.get("/:disputeId/messages", asyncHandler(getDisputeMessageRecords));
-router.post('/:disputeId/messages/read', requireRole('ADMIN', 'GUARD'), asyncHandler(markDisputeMessagesReadRecord));
-router.post("/:disputeId/messages", asyncHandler(createDisputeMessageRecord));
+router.post('/:disputeId/messages/read', requireRole('ADMIN', 'GUARD', 'RESIDENT'), asyncHandler(markDisputeMessagesReadRecord));
+router.post("/:disputeId/messages", disputeMessagePhotoUpload, handleUploadError,
+  asyncHandler(validateDisputeEvidenceContent), asyncHandler(createDisputeMessageRecord));
+router.get('/:disputeId/messages/:messageId/photo', asyncHandler(getDisputeMessagePhoto));
+router.get('/:disputeId/participants/:userId/photo', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueParticipantPhoto));
 router.get("/:disputeId/evidence/:evidenceId", asyncHandler(getDisputeEvidence));
 router.get("/:disputeId", asyncHandler(getDisputeRecord));
 router.patch(

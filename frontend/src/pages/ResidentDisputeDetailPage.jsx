@@ -1,49 +1,117 @@
 import {
   AlertCircle,
   ArrowLeft,
-  CalendarClock,
-  CheckCircle2,
+  Check,
   FileImage,
+  FileText,
+  Hash,
+  Info,
   Package,
   RefreshCw,
-  ShieldCheck
+  Search,
+  SquarePen
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { ResidentDisputeWorkspace } from "../components/ResidentDisputeWorkspace.jsx";
+import { IssueAttachmentPreview } from "../components/IssueAttachmentPreview.jsx";
+import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
+import { ResidentDisputeActions, ResidentDisputeConversation, ResidentDisputeEditor } from "../components/ResidentDisputeWorkspace.jsx";
+import { ResidentIssueStatusBadge } from "../components/ResidentIssueStatusBadge.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import {
   getDispute,
   getDisputeEvidence,
-  getDisputeHistory
+  getDisputeHistory,
+  getResidentParcelDetails
 } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
+import { formatParcelTableDateTime } from "../utils/parcelTableDateTime.js";
 import {
   disputeIssueLabel,
   residentIssueStatusLabel as disputeStatusLabel,
   formatMalaysiaDate
 } from "../utils/disputes.js";
 
-function formatFileSize(bytes) {
-  const size = Number(bytes || 0);
-  return size >= 1024 * 1024
-    ? `${(size / (1024 * 1024)).toFixed(1)} MB`
-    : `${Math.max(1, Math.ceil(size / 1024))} KB`;
+const PROGRESS_STEPS = ['Submitted', 'In Review', 'Closed'];
+const PROGRESS_ICONS = [SquarePen, Search, Check];
+const PROGRESS_TIMESTAMP = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short',
+  hour: 'numeric', minute: '2-digit', hour12: true
+});
+const PHONE_LAYOUT = '(max-width: 767px), (max-width: 950px) and (max-height: 500px) and (hover: none) and (pointer: coarse)';
+
+function subscribeToPhoneLayout(onChange) {
+  const media = window.matchMedia(PHONE_LAYOUT);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
 }
 
-function statusTone(status) {
-  return `status-${String(status || "open").toLowerCase()}`;
+const isPhoneLayout = () => window.matchMedia(PHONE_LAYOUT).matches;
+
+function IssueProgressTime({ value }) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const { day, month, hour, minute, dayPeriod } = Object.fromEntries(
+    PROGRESS_TIMESTAMP.formatToParts(date).map(({ type, value }) => [type, value])
+  );
+  return <time dateTime={value}>
+    <span>{day} {month},</span>{' '}<span>{hour}:{minute} {dayPeriod.toLowerCase()}</span>
+  </time>;
+}
+
+function IssueProgress({ dispute, history }) {
+  const current = disputeStatusLabel(dispute.status);
+  const activeIndex = Math.max(0, PROGRESS_STEPS.indexOf(current));
+  const transitionDate = label => history.find(event =>
+    disputeStatusLabel(event.new_status) === label && disputeStatusLabel(event.previous_status) !== label
+  )?.created_at;
+  const dates = [dispute.created_at, transitionDate('In Review'), dispute.resolved_at || transitionDate('Closed')];
+  return <section className="resident-issue-panel resident-issue-timeline" aria-label="Issue timeline">
+    <ol key={activeIndex} className="resident-issue-progress" aria-label="Issue progress">
+      {PROGRESS_STEPS.map((label, index) => {
+        const date = index <= activeIndex ? dates[index] : null;
+        const active = index === activeIndex;
+        const Icon = PROGRESS_ICONS[index];
+        return <li key={label} className={index < activeIndex ? 'is-complete' : undefined} aria-current={active ? 'step' : undefined}>
+          <span className="resident-issue-progress-marker" aria-hidden="true"><Icon size={16} strokeWidth={1.8} /></span>
+          <strong>{label}</strong>
+          {date && <IssueProgressTime value={date} />}
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
+
+function IssueReport({ dispute, photos }) {
+  return <section className="resident-issue-panel resident-issue-report" aria-labelledby="resident-report-title">
+    <h2 id="resident-report-title" className="resident-issue-icon-heading"><FileText size={20} aria-hidden="true" />Issue Details</h2>
+    {dispute.summary && <strong className="resident-issue-report-summary">{dispute.summary}</strong>}
+    <p className="resident-dispute-description">{dispute.description}</p>
+    {photos.length > 0 && (
+      <ul className="resident-issue-report-photos" aria-label="Report photos">
+        {photos.map(photo => <li key={photo.evidence_id}>
+          {photo.url ? <IssueAttachmentPreview photo={photo} /> : <span aria-label="Photo unavailable" role="img"><FileImage size={20} aria-hidden="true" /></span>}
+        </li>)}
+      </ul>
+    )}
+  </section>;
 }
 
 export function ResidentDisputeDetailPage({ disputeId }) {
   const objectUrlsRef = useRef([]);
+  const editButtonRef = useRef(null);
+  const isPhone = useSyncExternalStore(subscribeToPhoneLayout, isPhoneLayout);
+  const [editingIssueId, setEditingIssueId] = useState(null);
   const [dispute, setDispute] = useState(null);
   const [history, setHistory] = useState([]);
   const [evidenceImages, setEvidenceImages] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [parcelPreview, setParcelPreview] = useState(null);
+  const [parcelLoading, setParcelLoading] = useState(false);
+  const [parcelError, setParcelError] = useState('');
 
   const clearObjectUrls = useCallback(() => {
     objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -90,12 +158,57 @@ export function ResidentDisputeDetailPage({ disputeId }) {
     return clearObjectUrls;
   }, [clearObjectUrls, loadDispute]);
 
-  return (
-    <ProtectedLayout>
-      <section className="resident-dispute-detail-page animate-rise">
-        <button className="dispute-back-button" type="button" onClick={() => navigate("/issues")}>
-          <ArrowLeft size={17} /> Back to My Issues
-        </button>
+  const issue = !isLoading && !error ? dispute : null;
+  const parcel = issue?.parcel;
+  const isEditing = editingIssueId === disputeId && issue?.dispute_id === disputeId && issue.status === 'OPEN';
+
+  function closeEdit() {
+    setEditingIssueId(null);
+    if (isPhone) requestAnimationFrame(() => editButtonRef.current?.focus({ preventScroll: true }));
+  }
+
+  async function viewParcel() {
+    if (!parcel?.parcel_id || parcelLoading) return;
+    setParcelLoading(true);
+    setParcelError('');
+    try {
+      const data = await getResidentParcelDetails(parcel.parcel_id);
+      setParcelPreview(data.parcel);
+    } catch (requestError) {
+      setParcelError(requestError.message || 'Unable to open this parcel.');
+    } finally {
+      setParcelLoading(false);
+    }
+  }
+
+  const layout = (
+    <ProtectedLayout pageHeading={false}>
+      <section className={'resident-dispute-detail-page animate-rise' + (isPhone ? '' : ' is-fit-viewport')}>
+        <header className="workspace-page-heading resident-dispute-detail-header">
+          <div className="resident-issue-heading-main">
+            {!isPhone && <button className="issue-report-back-button" type="button" aria-label="Back to My Issues" title="Back to My Issues" onClick={() => navigate("/issues")}>
+              <ArrowLeft size={21} aria-hidden="true" />
+            </button>}
+            <div className="resident-issue-heading-text">
+              <div className="resident-dispute-title-line">
+                <h1>{issue ? disputeIssueLabel(issue.issue_type) : 'Issue Details'}</h1>
+                {issue && <ResidentIssueStatusBadge status={issue.status} />}
+              </div>
+              {issue && <div className="resident-issue-meta">
+                <div className="resident-issue-meta-row">
+                  <span><span><Hash size={14} aria-hidden="true" />Issue ID:</span><span className="resident-issue-reference">{issue.dispute_reference}</span></span>
+                </div>
+              </div>}
+            </div>
+          </div>
+          {issue && <ResidentDisputeActions dispute={issue} editButtonRef={editButtonRef} onEdit={() => setEditingIssueId(disputeId)} />}
+          {issue?.status === 'OPEN' && <div className="resident-issue-notice-row">
+            <p className="resident-issue-edit-notice">
+              <Info size={16} aria-hidden="true" />
+              <span>You can edit or withdraw this issue until our team starts reviewing it.</span>
+            </p>
+          </div>}
+        </header>
 
         {isLoading ? (
           <div className="disputes-state"><Spinner label="Loading issue..." /></div>
@@ -106,119 +219,42 @@ export function ResidentDisputeDetailPage({ disputeId }) {
             <span>{error}</span>
             <button className="dispute-secondary-button" type="button" onClick={loadDispute}><RefreshCw size={15} /> Retry</button>
           </div>
-        ) : dispute ? (
-          <>
-            <header className="resident-dispute-detail-header">
-              <div>
-                <div className="resident-dispute-title-line">
-                  <h1>{disputeIssueLabel(dispute.issue_type)}</h1>
-                  <span className={`dispute-status ${statusTone(dispute.status)}`}>{disputeStatusLabel(dispute.status)}</span>
-                </div>
-                <p>Raised {formatMalaysiaDate(dispute.created_at, { hour: "2-digit", minute: "2-digit" })}</p>
-              </div>
-              <strong>{dispute.dispute_reference}</strong>
-            </header>
-
-            <div className="resident-dispute-detail-grid">
-              <main className="resident-dispute-detail-panel">
-                <section className="resident-dispute-section">
-                  {dispute.summary && <><h2>Short Summary</h2><p className="resident-dispute-description">{dispute.summary}</p></>}
-                  <h2>Issue Description</h2>
-                  <p className="resident-dispute-description">{dispute.description}</p>
-                </section>
-
-                <section className="resident-dispute-section">
-                  <div className="resident-dispute-section-heading">
-                    <h2>Uploaded Evidence</h2>
-                    <span>{evidenceImages.length} {evidenceImages.length === 1 ? "photo" : "photos"}</span>
-                  </div>
-                  {evidenceImages.length === 0 ? (
-                    <p className="resident-dispute-muted">No evidence photos were submitted.</p>
-                  ) : (
-                    <div className="resident-dispute-evidence-grid">
-                      {evidenceImages.map((image) => (
-                        <figure key={image.evidence_id}>
-                          {image.unavailable ? (
-                            <span className="resident-evidence-unavailable"><FileImage size={24} /> Image unavailable</span>
-                          ) : (
-                            <a href={image.url} target="_blank" rel="noreferrer" aria-label={`Open ${image.original_filename}`}>
-                              <img src={image.url} alt={`Evidence ${image.original_filename}`} />
-                            </a>
-                          )}
-                          <figcaption><span title={image.original_filename}>{image.original_filename}</span><small>{formatFileSize(image.file_size)}</small></figcaption>
-                        </figure>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section className="resident-dispute-section">
-                  <h2>Related Parcel</h2>
+        ) : issue ? (
+          <div className="resident-dispute-detail-grid">
+            <div className="resident-issue-column">
+              <IssueProgress key={issue.dispute_id} dispute={issue} history={history} />
+              <ResidentDisputeConversation key={issue.dispute_id} disputeId={issue.dispute_id} resolved={issue.status === 'RESOLVED'} />
+            </div>
+            <div className="resident-issue-column">
+              <IssueReport dispute={issue} photos={evidenceImages} />
+              {parcel && (parcel.parcel_id || issue.reported_tracking_number || issue.reported_courier_name || issue.reported_delivery_date) && (
+                <section className="resident-issue-panel" aria-labelledby="resident-related-parcel-title">
+                  <h2 id="resident-related-parcel-title" className="resident-issue-icon-heading"><Package size={20} aria-hidden="true" />Related Parcel</h2>
+                  {parcelError && <p className="dispute-message error" role="alert">{parcelError}</p>}
                   <dl className="resident-related-parcel">
-                    <div><dt>Tracking</dt><dd>{dispute.parcel.tracking_number}</dd></div>
-                    <div><dt>Courier</dt><dd>{dispute.parcel.courier_name}</dd></div>
-                    {dispute.parcel.parcel_id && <div className="dispute-parcel-room-row"><dt>Parcel Room</dt><dd>{parcelRoomLabel(dispute.parcel)}</dd></div>}
-                    <div><dt>Unit</dt><dd>{dispute.parcel.unit_full_code}</dd></div>
-                    {dispute.parcel.parcel_id && <div><dt>Registered</dt><dd>{formatMalaysiaDate(dispute.parcel.created_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
-                    <div><dt>Parcel Status</dt><dd>{!dispute.parcel.parcel_id ? 'Not linked to a registered parcel' : dispute.parcel.status === "COLLECTED" ? "Collected" : "Pending Collection"}</dd></div>
-                    {dispute.reported_delivery_date && <div><dt>Reported delivery</dt><dd>{String(dispute.reported_delivery_date).slice(0,10)}</dd></div>}
-                    {dispute.parcel.collected_at && <div><dt>Collected</dt><dd>{formatMalaysiaDate(dispute.parcel.collected_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
+                    <div><dt>Tracking number</dt><dd>{parcel.parcel_id
+                      ? <button type="button" className="resident-issue-parcel-link" onClick={viewParcel} disabled={parcelLoading} aria-busy={parcelLoading}>{parcel.tracking_number}</button>
+                      : parcel.tracking_number}</dd></div>
+                    <div><dt>Courier</dt><dd>{parcel.courier_name}</dd></div>
+                    {parcel.parcel_id && <div><dt>Parcel room</dt><dd>{parcelRoomLabel(parcel)}</dd></div>}
+                    {parcel.unit_full_code && <div><dt>Unit</dt><dd>{parcel.unit_full_code}</dd></div>}
+                    {parcel.parcel_id && <div><dt>Parcel status</dt><dd>{parcel.status === 'COLLECTED' ? 'Collected' : 'Awaiting Collection'}</dd></div>}
+                    {parcel.parcel_id && <div><dt>Registered</dt><dd>{formatParcelTableDateTime(parcel.created_at)}</dd></div>}
+                    {issue.reported_delivery_date && <div><dt>Reported delivery</dt><dd>{formatMalaysiaDate(`${issue.reported_delivery_date.slice(0, 10)}T00:00:00+08:00`)}</dd></div>}
+                    {parcel.collected_at && <div><dt>Collected</dt><dd>{formatParcelTableDateTime(parcel.collected_at)}</dd></div>}
                   </dl>
                 </section>
-              </main>
-
-              <aside className="resident-dispute-status-panel">
-                <section>
-                  <h2>Current Status</h2>
-                  <div className={`resident-current-status ${statusTone(dispute.status)}`}>
-                    {dispute.status === "RESOLVED" ? <CheckCircle2 size={20} /> : <CalendarClock size={20} />}
-                    <div><strong>{disputeStatusLabel(dispute.status)}</strong><span>Last updated {formatMalaysiaDate(dispute.updated_at, { hour: "2-digit", minute: "2-digit" })}</span></div>
-                  </div>
-                </section>
-
-                {dispute.guard_response && (
-                  <section>
-                    <h2>Guard Response</h2>
-                    <p className="resident-staff-response"><ShieldCheck size={17} /> <span>{dispute.guard_response}</span></p>
-                  </section>
-                )}
-
-                {dispute.admin_resolution_notes && (
-                  <section>
-                    <h2>Admin Resolution Notes</h2>
-                    <p className="resident-staff-response"><ShieldCheck size={17} /> <span>{dispute.admin_resolution_notes}</span></p>
-                  </section>
-                )}
-
-                <section>
-                  <h2>Issue Timeline</h2>
-                  <ol className="resident-dispute-timeline">
-                    {history.map((event) => (
-                      <li key={event.history_id}>
-                        <span />
-                        <div>
-                          <strong>{disputeStatusLabel(event.new_status)}</strong>
-                          <p>{event.note}</p>
-                          <time dateTime={event.created_at}>{formatMalaysiaDate(event.created_at, { hour: "2-digit", minute: "2-digit" })}</time>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-
-                <div className="resident-dispute-readonly-note">
-                  <Package size={17} /> Status and staff responses are read-only for Residents.
-                </div>
-              </aside>
+              )}
             </div>
-            <ResidentDisputeWorkspace
-              dispute={dispute}
-              evidenceImages={evidenceImages}
-              onReload={loadDispute}
-            />
-          </>
+          </div>
         ) : null}
+        {parcelPreview?.parcel_id === parcel?.parcel_id && parcelPreview && <ParcelDetailsDialog resident parcel={parcelPreview} onClose={() => setParcelPreview(null)} />}
       </section>
     </ProtectedLayout>
   );
+
+  return <>
+    <div className="resident-issue-detail-shell" hidden={isEditing && isPhone}>{layout}</div>
+    {isEditing && <ResidentDisputeEditor dispute={issue} evidenceImages={evidenceImages} onClose={closeEdit} onUpdated={loadDispute} fullPage={isPhone} />}
+  </>;
 }
