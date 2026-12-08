@@ -1,5 +1,6 @@
 import {
   createResidentCollection,
+  cancelResidentCollection,
   verifyGuardCollection
 } from "../services/parcelCollection.service.js";
 import { emitToUser } from "../realtime/socket.js";
@@ -10,6 +11,7 @@ function collectionErrorResponse(error) {
     RESIDENT_FORBIDDEN: [403, "Only residents can create parcel collection tokens."],
     GUARD_FORBIDDEN: [403, "Only guards can verify parcel collection tokens."],
     PARCELS_REQUIRED: [400, "At least one parcel must be selected."],
+    MIXED_PARCEL_ROOMS: [409, "Parcels must be collected from one room at a time. Select parcels from a single room and try again."],
     NO_WAITING_PARCELS: [409, "No parcels are currently available for collection. Refresh My Parcels and try again."],
     INVALID_PARCEL_SELECTION: [400, "One or more selected parcel IDs are invalid."],
     DUPLICATE_PARCEL_SELECTION: [400, "The same parcel cannot be selected more than once."],
@@ -46,6 +48,15 @@ export async function createCollection(req, res) {
   }
 
   return res.status(201).json(result);
+}
+
+export async function cancelCollection(req, res) {
+  const result = await cancelResidentCollection({ requester: req.user, collectionId: req.params.collectionId });
+  if (result.error) {
+    const response = collectionErrorResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  return res.json(result);
 }
 
 export async function verifyCollection(req, res) {

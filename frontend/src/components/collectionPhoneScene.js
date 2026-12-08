@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import QRCode from 'qrcode';
 
-export function createCollectionPhone() {
+export function createCollectionPhone(accentColor = '#2563eb') {
   const group = new THREE.Group();
   const material = color => new THREE.MeshStandardMaterial({ color, roughness: .72 });
   const skin = material('#ec9b7e'), thumb = material('#f2b196');
-  const sleeve = material('#783ed1');
+  const sleeve = material(accentColor);
   const frame = material('#27242e');
   function rounded(size, position, surface, radius = .06) {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(...size, 4, Math.min(radius, ...size.map(value => value / 2))), surface);

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Check, ChevronUp, Minus, QrCode, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Ban, Check, CircleCheck, Clock3, ChevronDown, ChevronRight, ClipboardList, Minus, QrCode, RefreshCw, X } from 'lucide-react';
 import { useAuth } from './AuthContext.jsx';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { getCollectionVerification, getGuardActiveCollections, requestCollectionAddition, scanGuardCollectionParcel } from '../services/api.js';
@@ -7,32 +7,106 @@ import { ACTIVE_VERIFICATION, remainingSeconds } from '../utils/collectionVerifi
 import { guardCollectionError, readGuardVerification } from '../utils/guardCollectionVerification.js';
 import { createKeyboardScanner } from '../utils/keyboardScanner.js';
 import { navigate } from '../utils/navigation.js';
+import { parcelRoomLabel } from '../utils/parcelRooms.js';
 import { GuardCollectionStatus } from '../components/GuardCollectionStatus.jsx';
 
 const GuardCollectionsContext = createContext(null);
+const SESSION_GROUPS = [
+  { status: ACTIVE_VERIFICATION, label: 'In Progress', Icon: ClipboardList, tone: 'progress' },
+  { status: 'COMPLETED', label: 'Completed', Icon: CircleCheck, tone: 'completed' },
+  { status: 'EXPIRED', label: 'Expired', Icon: Clock3, tone: 'expired' },
+  { status: 'CANCELLED', label: 'Cancelled', Icon: Ban, tone: 'cancelled' },
+];
+
+function CollectionSessionDock({ sessions, expandedId, onOpen, onDismiss, onClear, onNew, open, setOpen }) {
+  const row = useRef(null), menu = useRef(null), trigger = useRef(null);
+  const [capacity, setCapacity] = useState(1);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      setCapacity(Math.max(1, Math.min(6, Math.floor((entry.contentRect.width - 180) / 180))));
+    });
+    observer.observe(row.current);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const outside = event => {
+      if (!menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = event => {
+      if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    menu.current?.focus({ preventScroll: true });
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [open]);
+  const recent = sessions.map((session, index) => ({ session, index }))
+    .sort((a, b) => (Date.parse(b.session.created_at) || 0) - (Date.parse(a.session.created_at) || 0) || b.index - a.index)
+    .map(({ session }) => session);
+  const visible = recent.slice(0, capacity);
+  const hidden = recent.slice(capacity);
+  const choose = (id, fromMore = false) => { setOpen(false); onOpen(id, fromMore); };
+  return <div className="guard-session-dock-controls">
+    {open && hidden.length > 0 && <section ref={menu} className="guard-session-overflow" role="dialog" tabIndex={-1} aria-label="More sessions">
+      <header><strong>More sessions</strong><button type="button" aria-label="Close more sessions" onClick={() => { setOpen(false); trigger.current?.focus(); }}><X size={17} /></button></header>
+      {SESSION_GROUPS.map(({ status, label, Icon, tone }) => {
+        const items = hidden.filter(session => session.status === status);
+        if (!items.length) return null;
+        return <section key={status} aria-label={label}>
+          <header><span>{label} · {items.length}</span>{['COMPLETED', 'EXPIRED', 'CANCELLED'].includes(status) &&
+            <button type="button" aria-label={`Clear ${label.toLowerCase()} sessions`} onClick={() => onClear(status, items.map(item => item.session_id))}>Clear</button>}</header>
+          {items.map(session => <div className={`guard-session-overflow-row ${tone}`} key={session.session_id}>
+            <button type="button" aria-expanded={session.session_id === expandedId} onClick={() => choose(session.session_id, true)}>
+              <Icon size={17} aria-hidden="true" /><span><strong>{session.unit_reference}</strong><small>{label}</small></span><ChevronRight size={16} aria-hidden="true" />
+            </button>
+            {status !== ACTIVE_VERIFICATION && <button type="button" aria-label={`Dismiss collection ${session.unit_reference}`} onClick={() => onDismiss(session.session_id)}><X size={15} /></button>}
+          </div>)}
+        </section>;
+      })}
+    </section>}
+    <div className="guard-collection-pills" ref={row}>
+      {visible.map(session => {
+        const { label, Icon, tone } = SESSION_GROUPS.find(group => group.status === session.status) || SESSION_GROUPS[0];
+        return <div className={`guard-collection-pill ${tone}`} key={session.session_id}>
+        <button type="button" aria-expanded={session.session_id === expandedId} onClick={() => choose(session.session_id)}>
+          <Icon size={17} aria-hidden="true" /><span><strong>{session.unit_reference}</strong><small>{label}</small></span>
+        </button>
+        {session.status !== ACTIVE_VERIFICATION && <button type="button" className="guard-collection-pill-close" aria-label={`Close collection ${session.unit_reference}`}
+          title="Close collection" onClick={() => onDismiss(session.session_id)}><X size={15} aria-hidden="true" /></button>}
+        </div>;
+      })}
+      {!!hidden.length && <button ref={trigger} type="button" className="guard-more-collections" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => setOpen(value => !value)}>+{hidden.length} more<ChevronDown size={16} aria-hidden="true" /></button>}
+      <button className="guard-new-collection" type="button" aria-label="New collection" title="New collection" onClick={() => { setOpen(false); onNew(); }}><QrCode size={19} aria-hidden="true" /></button>
+    </div>
+  </div>;
+}
 
 function CollectionScanInput({ session, accept, refresh, canReceive }) {
   const [tracking, setTracking] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [messageError, setMessageError] = useState(false);
   const [candidates, setCandidates] = useState([]);
   const busyRef = useRef(false), submitRef = useRef(null), input = useRef(null);
   const hadRequest = useRef(false);
   const active = session.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at) > 0;
   useEffect(() => { if (active) input.current?.focus(); }, [active]);
   useEffect(() => {
-    if (hadRequest.current && !session.pending_additions?.length) setMessage('Parcel list updated by the resident.');
+    if (hadRequest.current && !session.pending_additions?.length) { setMessage('Parcel list updated by the resident.'); setMessageError(false); }
     hadRequest.current = Boolean(session.pending_additions?.length);
   }, [session.pending_additions?.length]);
   async function submit(value, parcelId) {
     if (!active || !canReceive() || busyRef.current || !value.trim()) return;
-    busyRef.current = true; setBusy(true); setMessage(''); setCandidates([]);
+    busyRef.current = true; setBusy(true); setMessage(''); setMessageError(false); setCandidates([]);
     try {
       const response = await scanGuardCollectionParcel(session.session_id, value.trim(), parcelId);
       accept(response); setTracking('');
-      setMessage(response.not_in_collection ? "This parcel isn't in this collection." : response.ambiguous ? 'Choose the courier for this parcel.' : response.already_scanned ? 'Already scanned.' : 'Barcode verified. The resident can now take its photo.');
+      setMessage(response.not_in_collection ? "This parcel isn't in this collection." : response.ambiguous ? 'Choose the courier for this parcel.' : response.already_scanned ? 'Already scanned.' : '');
+      setMessageError(Boolean(response.not_in_collection));
       setCandidates(response.candidates || []);
-    } catch (error) { setMessage(error.message || guardCollectionError(error)); void refresh(); }
+    } catch (error) { setMessage(error.message || guardCollectionError(error)); setMessageError(true); void refresh(); }
     finally { busyRef.current = false; setBusy(false); }
   }
   submitRef.current = submit;
@@ -42,7 +116,7 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
     const path = window.location.pathname;
     function onKey(event) {
       if (!canReceive() || window.location.pathname !== path || document.visibilityState === 'hidden' || !document.hasFocus()
-        || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable=true], [role=dialog]:not(.guard-collection-panel)')) { scanner.reset(); return; }
+        || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable=true], dialog, [role=dialog]:not(.guard-collection-panel)')) { scanner.reset(); return; }
       const code = scanner.read(event, performance.now());
       if (code) { event.preventDefault(); event.stopPropagation(); void submitRef.current(code); }
     }
@@ -54,8 +128,8 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
   async function invite(parcel) {
     if (busyRef.current || !window.confirm(`Ask the resident to add ${parcel.tracking_number} to this collection?`)) return;
     busyRef.current = true; setBusy(true);
-    try { accept(await requestCollectionAddition(session.session_id, parcel)); setCandidates([]); setMessage('Waiting for the resident to approve this parcel.'); }
-    catch (error) { setMessage(error.message); }
+    try { accept(await requestCollectionAddition(session.session_id, parcel)); setCandidates([]); setMessage('Waiting for the resident to approve this parcel.'); setMessageError(false); }
+    catch (error) { setMessage(error.message); setMessageError(true); }
     finally { busyRef.current = false; setBusy(false); }
   }
   if (!active) return null;
@@ -66,19 +140,29 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
         autoComplete="off" maxLength={120} disabled={busy} placeholder="Scan a parcel barcode" />
         <button type="submit" disabled={busy || !tracking.trim()}>{busy ? 'Checking...' : 'Verify'}</button></div>
     </form>
-    {message && <p role="status">{message}</p>}
+    {message && <p className={messageError ? 'collection-inline-error' : undefined} role={messageError ? 'alert' : 'status'}>{message}</p>}
     {candidates.map(parcel => <div className="guard-add-candidate" key={parcel.parcel_id}><span>{parcel.tracking_number} · {parcel.courier_name}</span>
       <button type="button" disabled={busy} onClick={() => parcel.selected ? submit(parcel.tracking_number, parcel.parcel_id) : invite(parcel)}>{parcel.selected ? 'Verify parcel' : 'Add to collection'}</button></div>)}
   </section>;
 }
 
 function GuardCollectionWorkspace({ guardId, children }) {
+  const dock = useRef(null);
   const [sessions, setSessions] = useState([]), [expandedId, updateExpanded] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false), [fromMore, setFromMore] = useState(false);
   const expandedRef = useRef(null);
   const setExpandedId = useCallback(value => {
     const next = typeof value === 'function' ? value(expandedRef.current) : value;
     expandedRef.current = next; updateExpanded(next);
   }, []);
+  useEffect(() => {
+    if (!expandedId) return;
+    function minimiseOutside(event) {
+      if (!dock.current?.contains(event.target)) setExpandedId(null);
+    }
+    document.addEventListener('pointerdown', minimiseOutside);
+    return () => document.removeEventListener('pointerdown', minimiseOutside);
+  }, [expandedId, setExpandedId]);
   const [error, setError] = useState(''), [toast, setToast] = useState('');
   const sessionsRef = useRef([]), refreshRef = useRef(null), knownIds = useRef(null);
   const key = `parcel_nexus_guard_collections:${guardId}`;
@@ -134,7 +218,7 @@ function GuardCollectionWorkspace({ guardId, children }) {
     const socket = acquireRealtimeSocket();
     socket.on('collection:updated', refresh); socket.on('collection:completed', refresh); socket.on('connect', refresh);
     function visible() { if (document.visibilityState === 'hidden') window.clearTimeout(timer); else void refresh(); }
-    function route() { setExpandedId(null); }
+    function route() { setExpandedId(null); setMoreOpen(false); }
     document.addEventListener('visibilitychange', visible); window.addEventListener('popstate', route); window.addEventListener('focus', refresh);
     void refresh();
     return () => { disposed = true; controller?.abort(); window.clearTimeout(timer); refreshRef.current = null;
@@ -143,38 +227,48 @@ function GuardCollectionWorkspace({ guardId, children }) {
   }, [accept]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 7000); return () => clearTimeout(timer); }, [toast]);
   const expanded = sessions.find(item => item.session_id === expandedId);
-  function openSession(id) {
+  const expandedTitle = expanded && [expanded.unit_reference, [...new Set(expanded.parcels.map(parcelRoomLabel))].join(', ')].filter(Boolean).join(' · ');
+  function openSession(id, grouped = false) {
     if (window.location.pathname === '/verify-collection') navigate('/parcels');
+    setFromMore(grouped);
     setExpandedId(current => current === id ? null : id);
   }
   function dismiss(id) {
+    if (sessionsRef.current.find(item => item.session_id === id)?.status === ACTIVE_VERIFICATION) {
+      return;
+    }
     knownIds.current = knownIds.current.filter(item => item !== id);
     sessionsRef.current = sessionsRef.current.filter(item => item.session_id !== id); setSessions([...sessionsRef.current]);
+    if (expandedRef.current === id) setExpandedId(null);
     try { sessionStorage.setItem(key, JSON.stringify(knownIds.current)); } catch { /* Storage is optional. */ }
   }
-  const value = { track(response) { const next = accept(response); setExpandedId(next.session_id); }, minimise() { setExpandedId(null); } };
+  function clearEnded(status, listedIds) {
+    if (!['COMPLETED', 'EXPIRED', 'CANCELLED'].includes(status)) return;
+    const listed = new Set(listedIds);
+    const ids = new Set(sessionsRef.current.filter(item => item.status === status && listed.has(item.session_id)).map(item => item.session_id));
+    knownIds.current = knownIds.current.filter(id => !ids.has(id));
+    sessionsRef.current = sessionsRef.current.filter(item => !ids.has(item.session_id));
+    setSessions([...sessionsRef.current]);
+    if (ids.has(expandedRef.current)) setExpandedId(null);
+    try { sessionStorage.setItem(key, JSON.stringify(knownIds.current)); } catch { /* Storage is optional. */ }
+  }
+  const value = { track(response) { const next = accept(response); setMoreOpen(false); setFromMore(false); setExpandedId(next.session_id); }, minimise() { setExpandedId(null); } };
   return <GuardCollectionsContext.Provider value={value}>{children}
-    {!!sessions.length && <aside className="guard-collection-dock workspace-theme-surface" aria-label="Collection sessions">
-      {expanded && <section className="guard-collection-panel" role="dialog" aria-modal="false" aria-label={`Collection for ${expanded.unit_reference}`}>
-        <header><strong>Collection · {expanded.unit_reference}</strong><button type="button" onClick={() => setExpandedId(null)} title="Minimise collection" aria-label="Minimise collection"><Minus size={19} /></button></header>
+    {!!sessions.length && <aside ref={dock} className="guard-collection-dock workspace-theme-surface" aria-label="Collection sessions">
+      {expanded && <section className="guard-collection-panel" role="dialog" aria-modal="false" aria-labelledby="guard-collection-title">
+        <header>{fromMore && <button className="guard-collection-back" type="button" aria-label="Back to more sessions" onClick={() => { setExpandedId(null); setMoreOpen(true); }}><ArrowLeft size={19} /></button>}
+          <strong id="guard-collection-title">{expandedTitle}</strong><button type="button" onClick={() => setExpandedId(null)} title="Minimise collection" aria-label="Minimise collection"><Minus size={19} /></button></header>
         <div className="guard-collection-panel-body">
           {error && <p className="collection-inline-error" role="alert">{error}<button type="button" onClick={() => refreshRef.current?.()}><RefreshCw size={15} /> Retry</button></p>}
-          <CollectionScanInput key={expanded.session_id} session={expanded} accept={accept} refresh={() => refreshRef.current?.()} canReceive={() => expandedRef.current === expanded.session_id} />
-          <GuardCollectionStatus session={expanded} onScanNext={() => { setExpandedId(null); navigate('/verify-collection'); }} />
+          <GuardCollectionStatus session={expanded}>
+            <CollectionScanInput key={expanded.session_id} session={expanded} accept={accept} refresh={() => refreshRef.current?.()} canReceive={() => expandedRef.current === expanded.session_id} />
+          </GuardCollectionStatus>
         </div>
       </section>}
       {error && !expanded && <button className="guard-collection-sync-error" type="button" onClick={() => refreshRef.current?.()}><RefreshCw size={15} />Progress offline · Retry</button>}
-      <div className="guard-collection-pills">{sessions.map(session => {
-        const scanned = session.parcels.filter(parcel => parcel.barcode_status === 'MATCHED').length;
-        const photos = session.parcels.filter(parcel => parcel.photo_present).length;
-        const terminal = session.status !== ACTIVE_VERIFICATION;
-        return <div className={`guard-collection-pill ${session.status === 'COMPLETED' ? 'completed' : ''}`} key={session.session_id}>
-          <button type="button" aria-expanded={session.session_id === expandedId} onClick={() => openSession(session.session_id)}>
-            {terminal ? <Check size={16} /> : <ChevronUp size={16} />}<span><strong>{session.unit_reference}</strong>
-              <small>{session.status === 'COMPLETED' ? 'Completed' : terminal ? session.status.toLowerCase() : `${scanned}/${session.parcels.length} scanned · ${photos}/${session.parcels.length} photos`}</small></span>
-          </button>{terminal && <button type="button" title="Dismiss collection" aria-label={`Dismiss collection ${session.unit_reference}`} onClick={() => { dismiss(session.session_id); if (expandedId === session.session_id) setExpandedId(null); }}><X size={15} /></button>}
-        </div>;
-      })}<button className="guard-new-collection" type="button" onClick={() => { setExpandedId(null); navigate('/verify-collection'); }}><QrCode size={17} /> New collection</button></div>
+      <CollectionSessionDock sessions={sessions} expandedId={expandedId} onOpen={openSession} onDismiss={dismiss} onClear={clearEnded}
+        open={moreOpen} setOpen={setMoreOpen}
+        onNew={() => { setExpandedId(null); navigate('/verify-collection'); }} />
     </aside>}
     {toast && <div className="guard-collection-toast workspace-theme-surface" role="status"><Check size={18} />{toast}<button type="button" aria-label="Dismiss collection notification" onClick={() => setToast('')}><X size={16} /></button></div>}
   </GuardCollectionsContext.Provider>;

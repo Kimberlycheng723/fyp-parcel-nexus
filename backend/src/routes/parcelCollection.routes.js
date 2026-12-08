@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   createCollection,
+  cancelCollection,
   verifyCollection
 } from "../controllers/parcelCollection.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
@@ -14,6 +15,8 @@ import { collectionPhotoUpload, collectionUploadError, createCollectionVerificat
 const router = Router();
 
 const limitVerification = createCollectionVerificationLimiter();
+
+router.post('/resident/collections/:collectionId/cancel', requireAuth, requireRole('RESIDENT'), asyncHandler(cancelCollection));
 
 router.post(
   "/resident/collections",

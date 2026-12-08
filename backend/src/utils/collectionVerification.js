@@ -25,7 +25,8 @@ export const COLLECTION_ERRORS = Object.freeze({
   AMBIGUOUS_BARCODE: [409, "More than one parcel uses this tracking number. Ask the guard to check the courier."],
   REQUEST_NOT_FOUND: [404, "This parcel request is no longer available."],
   REQUESTS_PENDING: [409, "Accept or decline the pending parcel addition before confirming collection."],
-  LAST_PARCEL: [409, "Cancel verification to leave without collecting any parcels."]
+  LAST_PARCEL: [409, "Cancel collection to leave without collecting any parcels."],
+  PARCEL_ALREADY_SCANNED: [409, "This parcel has already been scanned and cannot be removed. Cancel the collection if you cannot collect it."]
 });
 
 export function validCollectionId(value) {
