@@ -1,6 +1,8 @@
 import { Building2, Filter, Pencil, Plus, Power, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ParcelRoomDialog } from "../components/ParcelRoomDialog.jsx";
+import { ParcelFilterDropdown } from "../components/ParcelFilterDropdown.jsx";
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/MobileFilters.jsx';
 import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { getParcelRooms, setParcelRoomStatus } from "../services/api.js";
@@ -12,6 +14,7 @@ export function ParcelRoomSettings() {
   const [rooms, setRooms] = useState([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
+  const mobileFilters = useMobileFilters(status !== 'ALL');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
@@ -94,13 +97,16 @@ export function ParcelRoomSettings() {
         ) : (
           <>
             <div className="parcel-rooms-toolbar">
-              <label className="accounts-search"><Search size={17} /><span className="sr-only">Search room names</span>
-                <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by room name..." />
+              <div className="accounts-search"><Search size={17} aria-hidden="true" />
+                <input type="search" aria-label="Search room names" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by room name..." />
                 {search && <button className="icon-only-button" type="button" aria-label="Clear room search" title="Clear search" onClick={() => setSearch("")}><X size={15} /></button>}
-              </label>
-              <label className="accounts-status-filter"><Filter size={16} /><span>Status:</span>
-                <select aria-label="Room status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="ALL">All</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
-              </label>
+                <MobileFilterToggle {...mobileFilters.toggle} />
+              </div>
+              <MobileFilterPanel {...mobileFilters.panel} onReset={() => setStatus('ALL')}><div className="room-filter-panel">
+                <ParcelFilterDropdown id="room-status" className="room-status-dropdown" icon={Filter} label="Status:" ariaLabel="Room status"
+                options={[{ value: "ALL", label: "All" }, { value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }]}
+                value={status} onChange={setStatus} />
+              </div></MobileFilterPanel>
               <button className="icon-only-button" type="button" title="Refresh rooms" aria-label="Refresh rooms" disabled={isLoading || Boolean(pendingRoomId)} onClick={loadRooms}><RefreshCw size={17} /></button>
             </div>
             {isLoading ? <div className="parcel-rooms-state" role="status"><Spinner label="Loading parcel rooms" /></div> : error ? (

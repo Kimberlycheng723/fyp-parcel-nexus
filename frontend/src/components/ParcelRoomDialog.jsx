@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Spinner } from "./Spinner.jsx";
 import { createParcelRoom, setParcelRoomStatus, updateParcelRoom } from "../services/api.js";
 import { validateRoomForm } from "../utils/parcelRooms.js";
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 export function ParcelRoomDialog({ mode, room, onClose, onSaved, onForbidden }) {
   const dialogRef = useRef(null);
@@ -63,12 +64,12 @@ export function ParcelRoomDialog({ mode, room, onClose, onSaved, onForbidden }) 
   }
 
   return (
-    <dialog ref={dialogRef} className="account-modal parcel-room-dialog" aria-labelledby="parcel-room-dialog-title"
+    <dialog ref={dialogRef} data-unsaved-changes={!isDeactivation && (name !== (room?.name || '') || description !== (room?.description || ''))} data-unsaved-busy={isSaving} className="account-modal parcel-room-dialog" aria-labelledby="parcel-room-dialog-title"
       onCancel={(event) => { event.preventDefault(); if (!submitting.current) onClose(); }}>
       <form onSubmit={handleSubmit} noValidate>
         <header className="account-modal-heading">
           <div><h2 id="parcel-room-dialog-title">{title}</h2></div>
-          <button className="icon-only-button" type="button" title="Close" aria-label="Close parcel room dialog" onClick={onClose} disabled={isSaving}><X size={18} /></button>
+          <button className="icon-only-button" type="button" title="Close" aria-label="Close parcel room dialog" onClick={() => { if (!blockUnsavedDismissal(dialogRef.current)) onClose(); }} disabled={isSaving}><X size={18} /></button>
         </header>
         {isDeactivation ? (
           <div className="parcel-room-dialog-body">
@@ -96,7 +97,7 @@ export function ParcelRoomDialog({ mode, room, onClose, onSaved, onForbidden }) 
         {error && <p className="parcel-room-request-error" role="alert">{error}</p>}
         <footer className="modal-footer-actions end">
           <button className="secondary-button" type="button" onClick={onClose} disabled={isSaving}>Cancel</button>
-          <button className={isDeactivation ? "danger-confirm-button" : "dark-action-button"} type="submit" disabled={isSaving}>
+          <button data-unsaved-save className={isDeactivation ? "danger-confirm-button" : "dark-action-button"} type="submit" disabled={isSaving}>
             {isSaving ? <Spinner label="Saving" /> : <>{isDeactivation ? <Power size={16} /> : <Check size={16} />}{isDeactivation ? "Deactivate Room" : isCreate ? "Create Room" : "Save Changes"}</>}
           </button>
         </footer>

@@ -85,7 +85,8 @@ export async function updateParcelRoom({ requester, roomId, input, statusOnly = 
       : AUDIT_ACTIONS.PARCEL_ROOM_UPDATED;
     await recordAuditLog({ client, actor: requester, action,
       entityType: "PARCEL_ROOM", entityId: room.id, entityReference: room.name,
-      description: `Parcel room ${room.name} was ${statusOnly ? (room.is_active ? "activated" : "deactivated") : "updated"}.`,
+      description: statusOnly ? `Parcel room ${room.name} was set to ${room.is_active ? 'In Use' : 'Out of Use'}.`
+        : `Parcel room ${room.name} was updated.`,
       metadata: { name: room.name, changes } });
     await client.query("COMMIT");
     return { parcel_room: room };
