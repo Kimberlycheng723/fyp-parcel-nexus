@@ -493,15 +493,15 @@ function ResidentDashboard() {
                   onClick={() => { setSearch(''); setRoomId(''); setSort(''); setPage(1); setOpenFilter(null); }}>
                   <X size={16} aria-hidden="true" />
                 </button>}
-              </div>} actionLabel="Show results" onReset={() => setDraftFilters({ room: '', sort: 'registered_desc' })}
+              </div>} onReset={() => setDraftFilters({ room: '', sort: 'registered_desc' })}
                 onApply={() => {
                   setRoomId(draftFilters.room); setSort(draftFilters.sort === 'registered_desc' ? '' : draftFilters.sort); setPage(1);
                   mobileFilters.panel.onClose();
                 }}>
                 <div className="resident-filter-options">
-                  <ParcelFilterDropdown id="resident-mobile-room" icon={Building2} label="Room:" options={roomOptions} value={draftFilters.room}
+                  <ParcelFilterDropdown id="resident-mobile-room" icon={Building2} label="Parcel Room:" options={roomOptions} value={draftFilters.room}
                     onChange={room => setDraftFilters(current => ({ ...current, room }))} />
-                  <MobileSortOptions legend="Sort by registered date" value={draftFilters.sort}
+                  <MobileSortOptions legend="Sort by" value={draftFilters.sort}
                     options={[{ value: 'registered_desc', label: 'Newest first' }, { value: 'registered_asc', label: 'Oldest first' }]}
                     onChange={sort => setDraftFilters(current => ({ ...current, sort }))} />
                 </div>

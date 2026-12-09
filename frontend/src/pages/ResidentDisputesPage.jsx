@@ -210,7 +210,7 @@ export function ResidentDisputesPage() {
         )}
 
         <MobileFilterPanel {...mobileFilters.panel} heading="Sort" onReset={() => selectSort('NEWEST')}>
-          <MobileSortOptions legend="Sort issues" hideLegend options={MOBILE_SORT_OPTIONS} value={sort} onChange={selectSort} />
+          <MobileSortOptions legend="Sort issues" options={MOBILE_SORT_OPTIONS} value={sort} onChange={selectSort} />
         </MobileFilterPanel>
 
         <div className="resident-issue-results compact-table-frame">

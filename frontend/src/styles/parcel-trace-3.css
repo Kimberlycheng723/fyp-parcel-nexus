@@ -5,7 +5,7 @@
 .trace-finder-filters { display: grid; justify-items: start; min-width: 0; gap: 12px; }
 .trace-finder-filter-row { display: grid; grid-template-columns: minmax(0, 176px) repeat(2, minmax(0, 154px)); align-items: end; gap: 10px; width: min(100%, 504px); }
 .trace-finder-filter-row.has-custom-dates { grid-template-columns: minmax(0, 176px) repeat(4, minmax(0, 154px)); width: min(100%, 832px); }
-.trace-finder-filter-row input[type="date"] { width: 100%; min-width: 0; height: var(--toolbar-control-height); min-height: var(--toolbar-control-height); padding-block: 0; }
+.trace-custom-dates { display: contents; }
 .trace-finder-filters .parcel-filter-trigger:disabled { opacity: .55; cursor: default; }
 .trace-photo-dropzone { display: grid; justify-items: center; gap: 12px; padding: 18px; border: 2px dashed var(--workspace-border); border-radius: 8px; background: var(--workspace-search); }
 .trace-photo-dropzone.is-dragging, .trace-photo-dropzone:has(.trace-similar-upload:hover:not(:has(:disabled))) { border-color: var(--workspace-accent); background: var(--workspace-accent-surface); }
@@ -52,6 +52,7 @@ a.trace-similar-card-tracking { color: var(--workspace-nav-accent); text-decorat
   .trace-finder-filter-row.has-custom-dates { grid-template-columns: repeat(6, minmax(0, 1fr)); width: min(100%, 504px); }
   .trace-finder-filter-row.has-custom-dates > :nth-child(-n+2) { grid-column: span 3; }
   .trace-finder-filter-row.has-custom-dates > :nth-child(n+3) { grid-column: span 2; }
+  .trace-custom-dates > .filter-date-field { grid-column: span 2; }
 }
 @media (max-width: 600px) {
   .trace-finder-filter-row { grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -59,7 +60,6 @@ a.trace-similar-card-tracking { color: var(--workspace-nav-accent); text-decorat
   .trace-finder-filter-row .parcel-filter-trigger { padding-inline: 6px; gap: 4px; }
   .trace-finder-filter-row .parcel-filter-trigger > svg:first-child { display: none; }
   .trace-finder-filter-row:not(.has-custom-dates) > :last-child .parcel-filter-menu { left: auto; right: 0; }
-  .trace-finder-filter-row input[type="date"] { padding-inline: 4px; }
   .trace-similar-grid { gap: 10px; }
   .trace-similar-grid li { padding: 8px; }
 }

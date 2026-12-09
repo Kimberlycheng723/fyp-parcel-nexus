@@ -199,7 +199,7 @@ export function StaffIssuesWorkspace() {
           options={[{ value: '', label: 'All' }, ...DISPUTE_ISSUE_TYPES]} />
         <ParcelFilterDropdown id="assignment" icon={Users} label="Handler:" ariaLabel="Assignment" value={assignment} onChange={setAssignment}
           options={[{ value: '', label: 'All' }, { value: 'MINE', label: 'Assigned to me' }, { value: 'UNASSIGNED', label: 'Unassigned' }]} />
-        <ParcelFilterDropdown id="issue-sort" className="desktop-sort-dropdown" icon={ArrowDownUp} label="Sort:" value={sort} onChange={setSort} options={ISSUE_SORT_OPTIONS} />
+        <ParcelFilterDropdown id="issue-sort" desktopOnly icon={ArrowDownUp} label="Sort:" value={sort} onChange={setSort} options={ISSUE_SORT_OPTIONS} />
         <MobileSortOptions id="issue-sort" options={ISSUE_SORT_OPTIONS} value={sort} onChange={setSort} />
       </div></MobileFilterPanel>
       <button type="button" className="admin-issues-export" aria-busy={exporting} disabled={exporting || queue.loading || !visibleTotal || search.trim() !== debounced} onClick={exportIssues} aria-label="Export issues" title="Export issues">

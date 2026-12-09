@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { Spinner } from "../components/Spinner.jsx";
 import { ParcelFilterDropdown } from "../components/ParcelFilterDropdown.jsx";
-import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/MobileFilters.jsx';
+import { FilterDateField } from '../components/FilterDateField.jsx';
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { useFilterMenuAlignment } from "../hooks/useFilterMenuAlignment.js";
@@ -32,7 +33,7 @@ function ActionIcon({ category }) {
   return <span className="audit-action-icon" role="img" aria-label={category} title={category}><Icon size={16} aria-hidden="true" /></span>;
 }
 
-function ActionFilter({ options, selected, onChange }) {
+function ActionFilter({ options, selected, onChange, inline = false }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const container = useRef(null);
@@ -59,16 +60,16 @@ function ActionFilter({ options, selected, onChange }) {
 
   return (
     <div className="audit-action-filter" ref={container} onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) close();
+      if (!inline && !event.currentTarget.contains(event.relatedTarget)) close();
     }}>
-      <button className={`parcel-filter-trigger${open ? " open" : ""}`} ref={trigger} type="button" aria-expanded={open} aria-controls={open ? "audit-action-options" : undefined} onClick={open ? close : () => setOpen(true)}>
+      {!inline && <button className={`parcel-filter-trigger${open ? " open" : ""}`} ref={trigger} type="button" aria-expanded={open} aria-controls={open ? "audit-action-options" : undefined} onClick={open ? close : () => setOpen(true)}>
         <Filter size={15} aria-hidden="true" /><span className="parcel-filter-context">Actions:</span><strong>{selected.length ? `${selected.length} selected` : "All"}</strong><ChevronDown size={14} aria-hidden="true" />
-      </button>
-      {open && <fieldset ref={menu} className="audit-action-options" id="audit-action-options">
-        <legend className="sr-only">Filter audit actions</legend>
+      </button>}
+      {(open || inline) && <fieldset ref={menu} className={`audit-action-options${inline ? ' audit-action-list' : ''}`} id="audit-action-options">
+        <legend className={inline ? undefined : 'sr-only'}>{inline ? 'Actions' : 'Filter audit actions'}</legend>
         <div className="audit-action-options-top">
           <div className="audit-action-search"><Search size={14} aria-hidden="true" />
-            <input type="search" aria-label="Search actions" placeholder="Search actions" autoFocus value={search} onChange={event => setSearch(event.target.value)} />
+            <input type="search" aria-label="Search actions" placeholder="Search actions" autoFocus={!inline} value={search} onChange={event => setSearch(event.target.value)} />
           </div>
         </div>
         {groups.length === 0 ? <p role="status">No matching actions</p> : groups.map(([name, actions]) => (
@@ -131,6 +132,7 @@ export function AuditTrailPage() {
   const exportController = useRef(null);
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
   const hasFilters = Boolean(filters.search || filters.preset !== 'month' || filters.actions.length || filters.role);
+  const mobileLayout = useMobileFilterLayout();
   const mobileFilters = useMobileFilters(filters.preset !== 'month' || filters.actions.length || filters.role);
   const { from, to } = auditDateRange(filters.preset, filters);
   const today = auditDayKey(new Date());
@@ -236,13 +238,14 @@ export function AuditTrailPage() {
         <ParcelFilterDropdown id="date" className="audit-date" label="Date:" ariaLabel="Date range" icon={Calendar}
           options={DATE_OPTIONS} value={filters.preset} onChange={value => updateFilter("preset", value)} />
         {filters.preset === 'custom' && <div className="audit-custom-dates">
-          <label className="audit-date audit-control">From<input aria-label="Start date" type="date" max={filters.to || today} value={filters.from} onChange={event => updateFilter('from', event.target.value)} /></label>
-          <label className="audit-date audit-control">To<input aria-label="End date" type="date" min={filters.from || undefined} max={today} value={filters.to} onChange={event => updateFilter('to', event.target.value)} /></label>
+          <FilterDateField label="From" accessibleLabel="Start date" max={filters.to || today} value={filters.from} onChange={event => updateFilter('from', event.target.value)} />
+          <FilterDateField label="To" accessibleLabel="End date" min={filters.from || undefined} max={today} value={filters.to} onChange={event => updateFilter('to', event.target.value)} />
         </div>}
-        <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />
+        {!mobileLayout && <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />}
         <ParcelFilterDropdown id="role" className="audit-role" label="Role:" icon={Users}
           options={[{ value: "", label: "All" }, ...(options.roles || []).map(role => ({ value: role, label: auditLabel(role) }))]}
           value={filters.role} onChange={value => updateFilter("role", value)} />
+        {mobileLayout && mobileFilters.panel.open && <ActionFilter inline options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />}
         <button className="audit-icon-button desktop-filter-reset" type="button" onClick={resetFilters} disabled={!hasFilters && !search} title="Reset filters" aria-label="Reset filters"><X size={18} aria-hidden="true" /></button>
         </div></MobileFilterPanel>
         {isAdmin && exportButton()}

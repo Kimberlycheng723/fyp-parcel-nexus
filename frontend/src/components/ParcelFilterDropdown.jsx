@@ -1,8 +1,20 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { useFilterMenuAlignment } from '../hooks/useFilterMenuAlignment.js';
+import { MobileFilterChoices, MobileFilterContext } from './MobileFilters.jsx';
 
-export function ParcelFilterDropdown({ id, icon: Icon, label, ariaLabel = label.replace(':', ''),
+export function ParcelFilterDropdown(props) {
+  const inMobileDrawer = useContext(MobileFilterContext);
+  if (inMobileDrawer && props.desktopOnly) return null;
+  if (inMobileDrawer && props.options.length <= 8) {
+    const { id, label, options, value, onChange, disabled } = props;
+    return <MobileFilterChoices id={id} legend={id === 'date' ? 'Date range' : label.replace(/:$/, '')}
+      options={options} value={value} onChange={onChange} disabled={disabled} />;
+  }
+  return <FilterDropdown {...props} />;
+}
+
+function FilterDropdown({ id, icon: Icon, label, ariaLabel = label.replace(':', ''),
   options, value, openFilter, setOpenFilter, onChange, disabled = false, className = '' }) {
   const menuId = useId();
   const root = useRef(null), trigger = useRef(null), menu = useRef(null);

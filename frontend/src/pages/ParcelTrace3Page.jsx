@@ -1,5 +1,6 @@
 import { Building2, Calendar, Camera, CloudUpload, Image, ImageOff } from 'lucide-react';
 import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
+import { FilterDateField } from '../components/FilterDateField.jsx';
 import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/MobileFilters.jsx';
 import { ParcelDetailsDialog } from '../components/ParcelDetailsDialog.jsx';
 import { useEffect, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ const PHOTO_OPTIONS = [
   { value: 'REGISTRATION', label: 'Registration' },
   { value: 'COLLECTION', label: 'Collection' },
 ];
-const TIME_WINDOWS = { TODAY: 'Today', WEEK: '7 days', MONTH: '30 days', QUARTER: '90 days', CUSTOM: 'Custom' };
+const TIME_WINDOWS = { TODAY: 'Today', WEEK: '7 days', MONTH: '30 days', QUARTER: '90 days', CUSTOM: 'Custom range' };
 const DATE_OPTIONS = Object.entries(TIME_WINDOWS).map(([value, label]) => ({ value, label }));
 
 function Photo({ id, source, label, hasPhoto = true }) {
@@ -244,10 +245,10 @@ function ParcelTraceSearch({ user, owner }) {
         <ParcelFilterDropdown id="date" icon={Calendar} label="Date:" options={DATE_OPTIONS} value={range}
           openFilter={openFilter} setOpenFilter={setOpenFilter}
           onChange={value => changeFilter('range', value, setRange)} />
-        {range === 'CUSTOM' && <>
-          <label>Start date<input type="date" required max={to} value={from} onChange={event => changeFilter('from', event.target.value, setFrom)} /></label>
-          <label>End date<input type="date" required min={from} max={traceDay(Date.now())} value={to} onChange={event => changeFilter('to', event.target.value, setTo)} /></label>
-        </>}
+        {range === 'CUSTOM' && <div className="trace-custom-dates">
+          <FilterDateField label="From" accessibleLabel="Start date" required max={to} value={from} onChange={event => changeFilter('from', event.target.value, setFrom)} />
+          <FilterDateField label="To" accessibleLabel="End date" required min={from} max={traceDay(Date.now())} value={to} onChange={event => changeFilter('to', event.target.value, setTo)} />
+        </div>}
       </div></MobileFilterPanel>
     </div>
     <div className={`trace-photo-dropzone${dragging ? ' is-dragging' : ''}${reference ? ' has-photo' : ''}`}

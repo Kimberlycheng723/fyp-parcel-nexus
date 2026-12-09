@@ -1,5 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowUpDown, SlidersHorizontal, X } from 'lucide-react';
+import { createContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+
+export const MobileFilterContext = createContext(false);
 
 const mobileQuery = '(max-width: 760px)';
 const isMobile = () => window.matchMedia(mobileQuery).matches;
@@ -32,20 +34,29 @@ export function MobileFilterToggle({ id, open, active, onToggle, standalone = fa
   </button>;
 }
 
-export function MobileSortOptions({ id, legend = 'Sort by', hideLegend = false, options, value, onChange }) {
+export function MobileFilterChoices({ id, legend, options, value, onChange, disabled, sort = false }) {
   const name = useId();
-  return <fieldset className="mobile-sort-options" data-sort-filter={id}>
-    <legend className={hideLegend ? 'sr-only' : undefined}><span><ArrowUpDown size={15} aria-hidden="true" />{legend}</span></legend>
-    {options.map(option => <label key={option.value}>
-      <span>{option.label}</span><input type="radio" name={name} value={option.value} checked={value === option.value}
-        onChange={() => onChange(option.value)} />
-    </label>)}
+  return <fieldset className={`mobile-choice-group${sort ? ' mobile-sort-options' : ''}`} data-choice-filter={id}
+    data-filter={sort ? undefined : id} data-value={value} disabled={disabled}>
+    <legend>{legend}</legend>
+    <div className="mobile-choice-grid">
+      {options.map(option => <label key={option.value} title={option.label}>
+        <input className="sr-only" type="radio" name={name} value={option.value} checked={value === option.value}
+          onChange={() => onChange(option.value)} />
+        <span>{option.label}</span>
+      </label>)}
+    </div>
   </fieldset>;
 }
 
-export function MobileFilterPanel({ id, open, onClose, children, desktopContent = children, heading = 'Filter', onReset, onApply, actionLabel = 'Done' }) {
+export function MobileSortOptions({ legend = 'Sort by', ...props }) {
+  return <MobileFilterChoices {...props} legend={legend} sort />;
+}
+
+export function MobileFilterPanel({ id, open, onClose, children, desktopContent = children, heading = 'Filter', onReset, onApply }) {
   const mobile = useMobileFilterLayout();
   const dialog = useRef(null);
+  const body = useRef(null);
 
   useLayoutEffect(() => {
     if (!mobile || !open) return;
@@ -53,6 +64,7 @@ export function MobileFilterPanel({ id, open, onClose, children, desktopContent 
     const trigger = document.getElementById(`${id}-trigger`);
     const overflow = document.body.style.overflow;
     sheet.showModal();
+    body.current?.focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
     return () => {
       sheet.close();
@@ -68,11 +80,11 @@ export function MobileFilterPanel({ id, open, onClose, children, desktopContent 
       const { top, bottom, left, right } = event.currentTarget.getBoundingClientRect();
       if (event.clientY < top || event.clientY > bottom || event.clientX < left || event.clientX > right) onClose();
     }}>
-    <header><h2 id={`${id}-title`}>{heading}</h2><button type="button" autoFocus aria-label="Close filters" onClick={onClose}><X size={20} aria-hidden="true" /></button></header>
-    <div className="mobile-filter-body">{children}</div>
+    <h2 id={`${id}-title`} className="sr-only">{heading}</h2>
+    <MobileFilterContext.Provider value><div ref={body} className="mobile-filter-body" tabIndex={-1}>{children}</div></MobileFilterContext.Provider>
     <footer>
       {onReset && <button type="button" className="secondary-button mobile-filter-reset" onClick={onReset}>Reset</button>}
-      <button type="button" className="primary-button" onClick={onApply ?? onClose}>{actionLabel}</button>
+      <button type="button" className="primary-button" onClick={onApply ?? onClose}>Done</button>
     </footer>
   </dialog> : desktopContent;
 }

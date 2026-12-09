@@ -36,7 +36,7 @@
     .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
     .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
     .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
-    .input-shell, .pr-community-select, .audit-control, .analytics-period, .adm-date, .adm-chart-date,
+    .input-shell, .pr-community-select, .audit-control, .filter-date-field, .analytics-period, .adm-date, .adm-chart-date,
     .profile-input-shell, .profile-phone-shell, .profile-email-input-row):focus-within {
   border-color: var(--field-focus);
   outline: 0;
@@ -48,7 +48,7 @@
     .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
     .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
     .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
-    .input-shell, .pr-community-select, .audit-control, .analytics-period, .adm-date, .adm-chart-date,
+    .input-shell, .pr-community-select, .audit-control, .filter-date-field, .analytics-period, .adm-date, .adm-chart-date,
     .profile-input-shell, .profile-phone-shell, .profile-email-input-row)
   :is(input, select):is(:focus, :focus-visible) {
   outline: 0;

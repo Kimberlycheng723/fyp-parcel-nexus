@@ -203,9 +203,6 @@
   .resident-waiting-room > span { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; }
   .resident-waiting-room strong { font-size: var(--font-size-label); }
   .parcel-management-toolbar.resident-parcel-toolbar { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'search'; }
-  .resident-parcel-toolbar .mobile-filter-drawer > header { position: relative; padding-top: 20px; }
-  .resident-parcel-toolbar .mobile-filter-drawer h2 { font-size: var(--font-size-subsection); }
-  .resident-parcel-toolbar .mobile-filter-drawer > header::before { content: ''; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 34px; height: 4px; border-radius: 4px; background: var(--workspace-border-hover); }
   .resident-filter-options { display: grid; gap: 20px; }
   .resident-mobile-select-all { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: var(--workspace-muted); font-size: var(--font-size-label); border-bottom: 1px solid var(--workspace-border); }
   .resident-mobile-select-all > span { margin-left: auto; }
