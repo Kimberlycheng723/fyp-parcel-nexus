@@ -43,7 +43,7 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    const sessionId = await authorizeSession(token, payload, req.get('user-agent'));
+    const sessionId = await authorizeSession(token, payload, req.get('user-agent'), req.get('x-device-model'));
     if (!sessionId) return res.status(401).json({ message: 'This session has been signed out. Please sign in again.' });
     req.sessionId = sessionId;
     req.user = user;

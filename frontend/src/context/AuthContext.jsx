@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { apiRequest, manageParcelTraceReference } from "../services/api.js";
+import { apiRequest, manageParcelTraceReference, waitForDeviceModel } from "../services/api.js";
 import { clearTraceSession, watchTraceSession } from '../utils/parcelTraceSession.js';
 import { adoptTabAccessToken, getAccessToken, removeAccessToken, setAccessToken, signOutThisTab } from "../services/tokenStorage.js";
 import { navigate, replaceNavigate } from "../utils/navigation.js";
@@ -134,6 +134,7 @@ export function AuthProvider({ children }) {
   }
 
   async function login({ email, password, remember = true }) {
+    await waitForDeviceModel();
     const data = await apiRequest("/auth/login", {
       method: "POST",
       body: { email, password }

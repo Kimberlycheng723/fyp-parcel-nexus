@@ -3,9 +3,9 @@ import { accessTokenHash, describeDevice } from './authSession.service.js';
 import { deliverPersistedNotification, persistNotification } from './notification.service.js';
 import { BROWSER_TRUST_SECONDS, newBrowserToken, newDeviceMessage } from '../utils/securityAlerts.js';
 
-export async function recognizeSignIn({ userId, sessionId, browserToken, userAgent }) {
+export async function recognizeSignIn({ userId, sessionId, browserToken, userAgent, deviceModel = '' }) {
   const token = browserToken || newBrowserToken();
-  const device = describeDevice(userAgent);
+  const device = describeDevice(userAgent, deviceModel);
   const client = await pool.connect();
   let envelope;
   try {
@@ -17,7 +17,7 @@ export async function recognizeSignIn({ userId, sessionId, browserToken, userAge
     if (!active.rows.length) { await client.query('ROLLBACK'); return null; }
     const previous = (await client.query(`SELECT recognized_browser_id,trust_version,
       revoked_at IS NULL AND trusted_until>NOW() AS trusted FROM recognized_browsers
-      WHERE user_id=$1 AND token_hash=$2 AND browser_key=$3`, [userId, accessTokenHash(token), device.name])).rows[0];
+      WHERE user_id=$1 AND token_hash=$2 AND browser_key=$3`, [userId, accessTokenHash(token), device.key])).rows[0];
     const history = (await client.query(`SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE user_id=$1 AND session_id<>$2)
       OR EXISTS(SELECT 1 FROM recognized_browsers WHERE user_id=$1)
       OR EXISTS(SELECT 1 FROM push_subscriptions WHERE user_id=$1 AND is_active=TRUE) AS has_previous`, [userId, sessionId])).rows[0];
@@ -25,7 +25,7 @@ export async function recognizeSignIn({ userId, sessionId, browserToken, userAge
       VALUES($1,$2,$3,NOW()+($4*INTERVAL '1 second'))
       ON CONFLICT(user_id,token_hash,browser_key) DO UPDATE SET last_seen_at=NOW(),trusted_until=EXCLUDED.trusted_until,
         trust_version=recognized_browsers.trust_version+CASE WHEN recognized_browsers.revoked_at IS NOT NULL OR recognized_browsers.trusted_until<=NOW() THEN 1 ELSE 0 END,
-        revoked_at=NULL RETURNING recognized_browser_id,trust_version,last_seen_at`, [userId, accessTokenHash(token), device.name, BROWSER_TRUST_SECONDS])).rows[0];
+        revoked_at=NULL RETURNING recognized_browser_id,trust_version,last_seen_at`, [userId, accessTokenHash(token), device.key, BROWSER_TRUST_SECONDS])).rows[0];
     await client.query('UPDATE auth_sessions SET recognized_browser_id=$3 WHERE user_id=$1 AND session_id=$2', [userId, sessionId, recognized.recognized_browser_id]);
     if (!previous?.trusted && history?.has_previous) {
       envelope = await persistNotification({ client, recipientUserId: userId, type: 'NEW_DEVICE_SIGN_IN', title: 'New device sign-in',

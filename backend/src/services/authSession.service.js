@@ -3,15 +3,35 @@ import { pool } from '../db/pool.js';
 
 export const accessTokenHash = token => createHash('sha256').update(token).digest('hex');
 
-export function describeDevice(agent = '') {
+// Android phones only: Chrome-based browsers can share the model code (e.g. CPH2211) when the frontend asks.
+// Brands are matched by common model-code prefixes, so this is best effort; unknown codes are shown as sent.
+const PHONE_BRANDS = [
+  [/^(SM-|GT-|Galaxy)/i, 'Samsung'], [/^(CPH|OPPO)/i, 'OPPO'], [/^(RMX|realme)/i, 'realme'],
+  [/^(V\d{4}|vivo)/i, 'vivo'], [/^(Redmi|POCO|Mi |Xiaomi)/i, 'Xiaomi'], [/^(M\d{4}[A-Z]|2\d{3}[A-Z0-9]{3,})/, 'Xiaomi'],
+  [/^Pixel/i, 'Google'], [/^OnePlus/i, 'OnePlus'], [/^HONOR/i, 'HONOR'], [/^HUAWEI/i, 'HUAWEI'],
+  [/^Infinix/i, 'Infinix'], [/^TECNO/i, 'TECNO'], [/^moto/i, 'Motorola'], [/^Nokia/i, 'Nokia']
+];
+
+export function describePhoneModel(model = '') {
+  const code = String(model).replace(/[^\w .+()-]/g, '').trim().slice(0, 40);
+  if (!code || code === 'K') return '';
+  const brand = PHONE_BRANDS.find(([pattern]) => pattern.test(code))?.[1];
+  if (!brand) return code;
+  return code.toLowerCase().startsWith(brand.toLowerCase()) ? code : `${brand} ${code}`;
+}
+
+export function describeDevice(agent = '', model = '') {
   const ua = String(agent).slice(0, 1000);
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /(?:Chrome|CriOS)\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   const os = /iPad/.test(ua) ? 'iPadOS' : /iPhone/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Macintosh|Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : null;
-  return { name: os ? `${browser} on ${os}` : 'Unknown browser', type: /iPad|Tablet/.test(ua) ? 'TABLET' : /iPhone|Android.*Mobile/.test(ua) ? 'PHONE' : 'COMPUTER' };
+  const key = os ? `${browser} on ${os}` : 'Unknown browser';
+  const phone = os === 'Android' ? describePhoneModel(model) : '';
+  // key stays "Chrome on Android" so browsers trusted before this change are still recognised.
+  return { name: phone ? `${phone} · ${key}` : key, key, type: /iPad|Tablet/.test(ua) ? 'TABLET' : /iPhone|Android.*Mobile/.test(ua) ? 'PHONE' : 'COMPUTER' };
 }
 
 // The user lock makes first-use registration and account-wide revocation atomic.
-export async function authorizeSession(token, payload, agent = '') {
+export async function authorizeSession(token, payload, agent = '', model = '') {
   if (payload.purpose || !payload.sub || !Number.isFinite(payload.exp)) return null;
   const client = await pool.connect();
   try {
@@ -19,7 +39,7 @@ export async function authorizeSession(token, payload, agent = '') {
     const user = (await client.query('SELECT session_version FROM users WHERE user_id=$1 FOR SHARE', [payload.sub])).rows[0];
     const existing = (await client.query('SELECT account_version FROM auth_sessions WHERE user_id=$1 AND token_hash=$2 AND revoked_at IS NULL AND expires_at > NOW()', [payload.sub, accessTokenHash(token)])).rows[0];
     if (!user || (user.session_version !== (payload.ver ?? 0) && existing?.account_version !== user.session_version)) { await client.query('ROLLBACK'); return null; }
-    const device = describeDevice(agent);
+    const device = describeDevice(agent, model);
     const result = await client.query(`INSERT INTO auth_sessions(user_id,token_hash,device_name,device_type,created_at,expires_at,account_version)
       VALUES($1,$2,$3,$4,to_timestamp($5),to_timestamp($6),$7)
       ON CONFLICT(token_hash) DO UPDATE SET account_version=EXCLUDED.account_version,

@@ -7,6 +7,18 @@ import { traceQuery } from "../utils/parcelTrace.js";
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 const SESSION_EXPIRED_EVENT = "parcel-nexus-session-expired";
 
+// Android phone model (e.g. CPH2211) from Chrome-based browsers, so sessions can show "OPPO CPH2211".
+// Other browsers (Safari, Firefox) don't offer it, and the value simply stays empty.
+let deviceModel = '';
+const deviceModelReady = Promise.resolve()
+  .then(() => navigator.userAgentData?.getHighEntropyValues?.(['model']))
+  .then(data => { deviceModel = String(data?.model || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40); })
+  .catch(() => {});
+
+export function waitForDeviceModel() {
+  return Promise.race([deviceModelReady, new Promise(resolve => window.setTimeout(resolve, 500))]);
+}
+
 function notifySessionExpired() {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
 }
@@ -21,6 +33,8 @@ function buildHeaders(options = {}, isFormData = false) {
   }
 
   const token = options.accessToken ?? getAccessToken();
+
+  if (deviceModel) headers["X-Device-Model"] = deviceModel;
 
   if (token) {
     headers.Authorization = `Bearer ${token}`;

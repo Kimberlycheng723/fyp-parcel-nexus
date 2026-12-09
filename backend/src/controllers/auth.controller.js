@@ -121,7 +121,7 @@ export async function login(req, res) {
     });
   }
 
-  const result = await loginWithEmailAndPassword({ email, password, userAgent: req.get('user-agent'), browserToken: readBrowserToken(req.get('cookie')) });
+  const result = await loginWithEmailAndPassword({ email, password, userAgent: req.get('user-agent'), deviceModel: req.get('x-device-model'), browserToken: readBrowserToken(req.get('cookie')) });
 
   if (result.error) {
     if (result.failureReason) {
@@ -144,7 +144,7 @@ export async function login(req, res) {
     entityId: result.user.user_id,
     entityReference: result.user.email,
     description: `${result.user.role} account ${result.user.email} logged in.`,
-    metadata: { account_role: result.user.role, device: describeDevice(req.get('user-agent')).name }
+    metadata: { account_role: result.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
 
   return res.json({
@@ -233,7 +233,7 @@ export async function logout(req, res) {
     entityId: req.user.user_id,
     entityReference: req.user.email,
     description: `${req.user.role} account ${req.user.email} logged out.`,
-    metadata: { account_role: req.user.role, device: describeDevice(req.get('user-agent')).name }
+    metadata: { account_role: req.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
   return res.json({
     message: "Logout successful. Please remove the access token on the client."
