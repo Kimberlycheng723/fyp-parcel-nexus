@@ -1,4 +1,4 @@
-import { AlertCircle, Clock3, MessageCircle, Package, Plus, RefreshCw, SendHorizontal, X } from "lucide-react";
+import { AlertCircle, Plus, RefreshCw, SendHorizontal, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Spinner } from "./Spinner.jsx";
@@ -8,14 +8,29 @@ import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket
 import { getAccessToken } from '../services/tokenStorage.js';
 import { buildChatbotHistory, chatbotErrorState, chatbotQuestionKind, CHATBOT_LIMITS, CHATBOT_QUESTIONS, formatChatbotIssues, formatChatbotParcels } from "../utils/chatbot.js";
 import { DISPUTE_ISSUE_TYPES } from '../utils/disputes.js';
+import { completeChatEntrance } from '../utils/issueChat.js';
 import { navigate } from '../utils/navigation.js';
 import { IssueParcelSearch } from './IssueParcelSearch.jsx';
 import { topModalLayer } from '../utils/modalBehavior.js';
 import robotStates from '../assets/parcel-assistant-states.png';
 import holdingRobot from '../assets/parcel-assistant-holding.png';
+import waitingParcels from '../assets/dashboard/resident-parcel-stack-waiting.png';
+import overdueParcels from '../assets/dashboard/resident-parcel-stack-clock.png';
+import issueUpdates from '../assets/issues/other-v2.png';
+import issueReport from '../assets/issues/unrecognized-collection-v2.png';
 import { RobotPetCanvas } from './RobotPetCanvas.jsx';
 
 const ROBOT_FRAMES = { idle: [0, 0], thinking: [1, 0], replying: [0, 1] };
+const FULL_PAGE_CHAT = '(max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse)';
+function chatViewport() {
+  const visual = window.visualViewport;
+  return {
+    width: window.innerWidth, height: window.innerHeight,
+    fullPage: window.matchMedia(FULL_PAGE_CHAT).matches,
+    visibleHeight: visual?.scale === 1 ? visual.height : undefined,
+    visibleTop: visual?.scale === 1 ? visual.offsetTop : undefined
+  };
+}
 function AssistantRobot({ className = '', expression = 'idle' }) {
   const holding = expression === 'holding' || expression === 'flying';
   const [column, row] = ROBOT_FRAMES[expression] || ROBOT_FRAMES.idle;
@@ -27,10 +42,10 @@ function AssistantRobot({ className = '', expression = 'idle' }) {
 }
 
 const SUGGESTIONS = [
-  { icon: Package, question: CHATBOT_QUESTIONS.waiting },
-  { icon: Clock3, question: CHATBOT_QUESTIONS.overdue },
-  { icon: MessageCircle, question: CHATBOT_QUESTIONS.issues },
-  { icon: AlertCircle, question: CHATBOT_QUESTIONS.report }
+  { illustration: waitingParcels, question: CHATBOT_QUESTIONS.waiting },
+  { illustration: overdueParcels, question: CHATBOT_QUESTIONS.overdue },
+  { illustration: issueUpdates, question: CHATBOT_QUESTIONS.issues, blueAccents: true },
+  { illustration: issueReport, question: CHATBOT_QUESTIONS.report, blueAccents: true }
 ];
 
 function ChatbotReplyText({ content }) {
@@ -68,12 +83,12 @@ function ChatbotIssueGuide({ onOpen }) {
       <button type="button" className="chatbot-reply-action" disabled={!parcel && !unlisted} onClick={() => setStep(2)}>Continue</button>
     </> : <>
       <ol start={2}><li>Pick the problem.</li><li>Review and submit your report on the form.</li></ol>
-      <label htmlFor={issueTypeId}>Issue type</label>
+      <label htmlFor={issueTypeId}>Issue category</label>
       <select id={issueTypeId} ref={typeSelect} value={issueType} onChange={event => setIssueType(event.target.value)}>
-        <option value="">Select an issue type</option>
+        <option value="">Select an issue category</option>
         {types.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
       </select>
-      <button type="button" className="chatbot-reply-action" disabled={!issueType} onClick={() => onOpen({ parcel, issueType, trackingNumber: tracking.trim() })}>Open report form</button>
+      <button type="button" className="chatbot-reply-action" disabled={!issueType} onClick={() => onOpen({ parcel, issueType, trackingNumber: tracking.trim() })}>Open Report Form</button>
     </>}
   </div>;
 }
@@ -117,10 +132,12 @@ function ResidentChatbotWindow({ onDisabled }) {
   const [flying, setFlying] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [position, setPosition] = useState(null);
-  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  const [viewport, setViewport] = useState(chatViewport);
   const [dragging, setDragging] = useState(false);
   const drag = useRef(null), suppressClick = useRef(false);
   const launcher = useRef(null), panel = useRef(null);
+  const restoreFocus = useRef(false);
+  const fullPage = open && viewport.fullPage;
   const petSize = 96, edge = 12;
   const petExpression = expression === 'idle'
     ? hovered && !dragging ? 'holding' : flying ? 'flying' : 'idle'
@@ -144,14 +161,16 @@ function ResidentChatbotWindow({ onDisabled }) {
   }
   useEffect(() => {
     function resize() {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+      setViewport(chatViewport());
       setPosition(current => current ? clampPosition(current) : null);
     }
     window.addEventListener('resize', resize);
     window.visualViewport?.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('scroll', resize);
     return () => {
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('scroll', resize);
     };
   }, []);
   function startDrag(event) {
@@ -197,17 +216,33 @@ function ResidentChatbotWindow({ onDisabled }) {
     return () => window.removeEventListener('popstate', openRequested);
   }, []);
   useEffect(() => {
-    if (open) panel.current?.querySelector('textarea')?.focus();
+    if (open) {
+      if (window.matchMedia(FULL_PAGE_CHAT).matches) panel.current?.focus({ preventScroll: true });
+      else panel.current?.querySelector('textarea')?.focus();
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false;
+      launcher.current?.focus({ preventScroll: true });
+    }
   }, [open]);
-  function close() { setOpen(false); launcher.current?.focus(); }
-  return <aside data-pet-expression={petExpression} className={`workspace-theme-surface resident-chatbot-widget${dragging ? ' is-dragging' : ''}`}
+  useEffect(() => {
+    if (!fullPage) return;
+    const shell = document.querySelector('.parcel-workspace-shell');
+    const wasInert = shell?.inert;
+    if (shell) shell.inert = true;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+    return () => { if (shell) shell.inert = wasInert; };
+  }, [fullPage]);
+  function close() { restoreFocus.current = true; setOpen(false); }
+  return <aside data-pet-expression={petExpression} className={`workspace-theme-surface resident-chatbot-widget${dragging ? ' is-dragging' : ''}${fullPage ? ' is-full-page' : ''}`}
     style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}>
-    <div ref={panel} id="resident-chatbot-panel" className="resident-chatbot-panel" role="dialog" aria-label="AI Assistant" hidden={!open}
-      style={{ position: 'fixed', left: panelLeft, top: panelTop, width: panelWidth, height: panelHeight }}
+    <div ref={panel} id="resident-chatbot-panel" className="resident-chatbot-panel" role="dialog" aria-label="AI Assistant"
+      aria-modal={fullPage || undefined} tabIndex={-1} hidden={!open}
+      style={fullPage ? { top: viewport.visibleTop, height: viewport.visibleHeight }
+        : { position: 'fixed', left: panelLeft, top: panelTop, width: panelWidth, height: panelHeight }}
       onKeyDown={event => { if (event.key === 'Escape' && !topModalLayer()) { event.stopPropagation(); close(); } }}>
-      <ChatbotConversation onClose={close} onExpressionChange={setExpression} onDisabled={onDisabled} />
+      <ChatbotConversation fullPage={fullPage} onClose={close} onExpressionChange={setExpression} onDisabled={onDisabled} />
     </div>
-    <button ref={launcher} className="resident-chatbot-launcher" type="button" title="AI Assistant — drag to move"
+    <button ref={launcher} className="resident-chatbot-launcher" type="button" title="AI Assistant — drag to move" inert={fullPage}
       onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)} onBlur={() => setHovered(false)}
@@ -231,7 +266,7 @@ function ResidentChatbotWindow({ onDisabled }) {
   </aside>;
 }
 
-function ChatbotConversation({ onClose, onExpressionChange, onDisabled }) {
+function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled }) {
   const { user, token } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
@@ -364,7 +399,7 @@ function ChatbotConversation({ onClose, onExpressionChange, onDisabled }) {
         disabled={!messages.length && !draft && !error && !isSending}>
         <Plus size={18} aria-hidden="true" />
       </button>
-      <button type="button" title="Minimize conversation" aria-label="Minimize conversation" onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
+      <button type="button" title={fullPage ? 'Close AI Assistant' : 'Minimize conversation'} aria-label={fullPage ? 'Close AI Assistant' : 'Minimize conversation'} onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
       <div className="chatbot-surface">
         <div className="chatbot-transcript" ref={transcriptRef} role="log" aria-label="Conversation" aria-live="polite"
           aria-relevant="additions text" tabIndex={0}>
@@ -372,10 +407,11 @@ function ChatbotConversation({ onClose, onExpressionChange, onDisabled }) {
             <section className="chatbot-welcome">
               <h2>How can I help?</h2>
               <div className="chatbot-suggestions">
-                {SUGGESTIONS.map(({ icon: Icon, question }) => (
+                {SUGGESTIONS.map(({ illustration, question, blueAccents }) => (
                   <button type="button" key={question} onClick={() => void submitMessage(question)}
                     disabled={isSending || isDenied || isCoolingDown}>
-                    <Icon size={19} aria-hidden="true" />
+                    <img className={blueAccents ? 'chatbot-suggestion-art has-blue-accents' : 'chatbot-suggestion-art'}
+                      src={illustration} alt="" width="19" height="19" />
                     <span>{question}</span>
                   </button>
                 ))}
@@ -384,8 +420,8 @@ function ChatbotConversation({ onClose, onExpressionChange, onDisabled }) {
           ) : (
             <div className="chatbot-message-list">
               {messages.map((message) => (
-                <article className={`chatbot-message ${message.role}`} key={message.id}>
-                  <span className="chatbot-sender">{message.role === "user" ? "You" : "Parcel Nexus AI"}</span>
+                <article className={`chatbot-message ${message.role}`} key={message.id} onAnimationEnd={completeChatEntrance}>
+                  <span className="chatbot-sender">{message.role === "user" ? "You" : "AI Assistant"}</span>
                   {message.role === 'assistant' ? <div className="chatbot-message-text chatbot-reply-text">
                     <ChatbotReplyText content={message.content} />
                     {message.action === 'report' && message === messages.at(-1) && <ChatbotIssueGuide onOpen={prefill => {
@@ -401,7 +437,7 @@ function ChatbotConversation({ onClose, onExpressionChange, onDisabled }) {
                 </article>
               ))}
               {isSending && (
-                <div className="chatbot-typing" role="status"><Spinner label="Thinking..." /></div>
+                <Spinner label="Thinking..." />
               )}
             </div>
           )}
