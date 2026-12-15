@@ -17,7 +17,7 @@ export function auditLabel(value) {
 
 const ACTION_CATEGORIES = [
   ['Authentication', /^(Login|Log ?out|Logged Out|Device Signed Out|Password|Email Changed)/i],
-  ['User Management', /^(Admin Account Created|User |Account (Created|Updated|Activated|Deactivated|Reactivated)|Activation Email)/],
+  ['User Management', /^(Admin Account Created|User |Account (Created|Updated|Activated|Deactivated|Reactivated)|Activation Email|Email Change (Requested|Link Resent|Cancelled))/],
   ['Configuration', /^(Parcel Room (Created|Updated|Status Changed|Activated|Deactivated)|Courier Company|Collection Policy|AI Assistant|Condominium Information)/],
   ['Parcels', /^(Collection Reversed|Parcel (?!Collected\b)|Tracking Number|Unit Reassigned)/],
   ['Collections', /^(Collection |Barcode|Verification Session|Resident Confirmed Collection|Parcel Collected)/],
@@ -132,7 +132,7 @@ export function auditSummary(log) {
   const status = value => summaryText(value) ? displayValue(value, 'status') : '';
   const accountStatus = value => summaryText(value) ? auditLabel(value) : '';
   const parcels = summaryCount(m.parcel_count, 'parcel');
-  const availability = value => typeof value === 'boolean' ? (value ? 'In Use' : 'Out of Use') : '';
+  const availability = value => typeof value === 'boolean' ? (value ? 'In use' : 'Out of use') : '';
   const device = m.device === 'Unknown browser' ? '' : summaryText(m.device).replace(/^(.+?) on (.+)$/, '$1 ($2)');
 
   switch (log.action) {
@@ -151,6 +151,9 @@ export function auditSummary(log) {
     case 'Password Changed': return 'Password changed while signed in';
     case 'Password Reset Completed': return 'Password reset using an email link';
     case 'Email Changed': return 'Email updated';
+    case 'Email Change Requested': return forRecord('Email change requested', account);
+    case 'Email Change Link Resent': return forRecord(`Verification link sent again to ${summaryText(m.pending_email) || 'the new email'}`, account);
+    case 'Email Change Cancelled': return forRecord(`Pending email change cancelled${summaryText(m.pending_email) ? ` (${summaryText(m.pending_email)})` : ''}`, account);
     case 'Account Created':
     case 'Admin Account Created':
     case 'User Account Created':

@@ -1,5 +1,6 @@
 import { pool } from "../db/pool.js";
 import { auditActionCategory, auditActorName, auditDayKey, auditLabel, auditSummary, malaysiaAuditTime } from "../../shared/auditPresentation.mjs";
+import { maskedLoginEmail } from '../utils/loginAudit.js';
 
 export const AUDIT_ACTIONS = Object.freeze({
   COURIER_ADDED: 'Courier Company Added',
@@ -66,7 +67,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   LOGOUT: "Logout",
   PASSWORD_CHANGED: "Password Changed",
   PASSWORD_RESET_COMPLETED: "Password Reset Completed",
-  EMAIL_CHANGED: "Email Changed"
+  EMAIL_CHANGED: "Email Changed",
+  EMAIL_CHANGE_REQUESTED: 'Email Change Requested',
+  EMAIL_CHANGE_RESENT: 'Email Change Link Resent',
+  EMAIL_CHANGE_CANCELLED: 'Email Change Cancelled'
 });
 
 const ACTION_SET = new Set(Object.values(AUDIT_ACTIONS));
@@ -119,7 +123,8 @@ const FILTER_ROLES = new Set(['SUPER_ADMIN', "ADMIN", "GUARD", "RESIDENT", "SYST
 const ACCOUNT_ACTIONS = [AUDIT_ACTIONS.ACCOUNT_CREATED, AUDIT_ACTIONS.ACCOUNT_UPDATED,
   AUDIT_ACTIONS.ADMIN_ACCOUNT_CREATED, AUDIT_ACTIONS.USER_ACCOUNT_CREATED, AUDIT_ACTIONS.USER_DETAILS_EDITED,
   AUDIT_ACTIONS.ACCOUNT_ACTIVATED, AUDIT_ACTIONS.ACCOUNT_DEACTIVATED, AUDIT_ACTIONS.ACCOUNT_REACTIVATED,
-  AUDIT_ACTIONS.ACTIVATION_EMAIL_RESENT];
+  AUDIT_ACTIONS.ACTIVATION_EMAIL_RESENT, AUDIT_ACTIONS.EMAIL_CHANGE_REQUESTED, AUDIT_ACTIONS.EMAIL_CHANGE_RESENT,
+  AUDIT_ACTIONS.EMAIL_CHANGE_CANCELLED];
 const GUARD_OPERATIONAL_ACTIONS = Object.freeze([
   ...PARCEL_ACTIONS,
   ...COLLECTION_ACTIONS,
@@ -196,6 +201,12 @@ export async function recordAuditLog({
   if (!normalizedEntityType || !normalizedDescription) throw new Error("Audit entity type and description are required.");
   if (entityId && !UUID_PATTERN.test(entityId)) throw new Error("Audit entity ID must be a UUID.");
 
+  const safeMetadata = sanitizeMetadata(metadata);
+  if ([AUDIT_ACTIONS.COLLECTION_COMPLETED, AUDIT_ACTIONS.COLLECTION_VERIFICATION_CANCELLED].includes(normalizedAction)
+    && Array.isArray(metadata?.parcel_tracking_numbers)) {
+    safeMetadata.parcel_tracking_numbers = metadata.parcel_tracking_numbers
+      .map(number => normalizeText(number, 500)).filter(Boolean);
+  }
   const result = await client.query(
     `
       INSERT INTO audit_logs (
@@ -213,7 +224,7 @@ export async function recordAuditLog({
       entityId,
       normalizeText(entityReference, 255) || null,
       normalizedDescription,
-      JSON.stringify(sanitizeMetadata(metadata))
+      JSON.stringify(safeMetadata)
     ]
   );
   return { auditLog: result.rows[0] };
@@ -362,6 +373,11 @@ const AUDIT_BATCH_SIZE = 500;
 function toAuditLog(row) {
   const name = [row.actor_first_name, row.actor_last_name].filter(Boolean).join(" ");
   const metadata = { ...row.metadata };
+  const loginFailed = row.action === AUDIT_ACTIONS.LOGIN_FAILED;
+  let reference = row.entity_reference;
+  if (loginFailed && !row.entity_id && !/^[a-z0-9]{0,2}\*\*\*@[^@\s]+$/i.test(reference || '')) {
+    reference = maskedLoginEmail(reference || '');
+  }
   if (row.entity_type === 'PARCEL') {
     delete metadata.registration_photo;
     if (metadata.changes?.delivery_person_contact) {
@@ -375,7 +391,8 @@ function toAuditLog(row) {
   }
   return {
     audit_log_id: row.audit_log_id,
-    actor: ['SYSTEM', 'UNAUTHENTICATED'].includes(row.actor_role)
+    actor: loginFailed ? { user_id: null, name: 'Unauthenticated', email: null, role: 'UNAUTHENTICATED' }
+      : ['SYSTEM', 'UNAUTHENTICATED'].includes(row.actor_role)
       ? { user_id: null, name: row.actor_role === 'SYSTEM' ? 'System' : 'Unauthenticated', email: null, role: row.actor_role } : {
       user_id: row.actor_user_id,
       name: row.actor_role === 'RESIDENT' ? row.actor_unit || 'Unit not recorded' : name || row.actor_email,
@@ -386,7 +403,7 @@ function toAuditLog(row) {
     action: mainAction(row.action),
     entity_type: row.entity_type,
     entity_id: row.entity_id,
-    entity_reference: row.entity_reference,
+    entity_reference: reference,
     description: row.description,
     metadata,
     created_at: row.created_at
@@ -438,6 +455,13 @@ async function readAuditPage(query) {
     `,
     [...query.params, query.limit, offset]
   );
+  if (offset > 0 && result.rows.length === 0) {
+    // An empty offset page has no row carrying the window count.
+    const { rows: [count] } = await pool.query(
+      `SELECT COUNT(*) AS total_count ${AUDIT_FROM} ${query.whereSql}`, query.params
+    );
+    return { logs: [], total: Number(count.total_count) };
+  }
   return { logs: result.rows.map(toAuditLog), total: Number(result.rows[0]?.total_count || 0) };
 }
 
@@ -477,3 +501,4 @@ export async function exportAuditLogsCsv({ requester, filters = {} }) {
   }
   return { csv: lines.join("\n"), count: lines.length - 1 };
 }
+
