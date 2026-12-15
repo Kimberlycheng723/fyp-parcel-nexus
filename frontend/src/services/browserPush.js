@@ -23,17 +23,6 @@ export function isBrowserPushSupported() {
   );
 }
 
-export async function hasBrowserPushSubscription() {
-  if (!isBrowserPushSupported()) {
-    return false;
-  }
-
-  const registration = await navigator.serviceWorker.getRegistration();
-  const subscription = await registration?.pushManager.getSubscription();
-
-  return Boolean(subscription);
-}
-
 async function getServiceWorkerRegistration() {
   const registration = await navigator.serviceWorker.register(SERVICE_WORKER_PATH, {
     scope: "/"
@@ -46,31 +35,40 @@ async function getServiceWorkerRegistration() {
 export async function enableBrowserPushForCurrentBrowser() {
   if (!isBrowserPushSupported()) {
     throw new Error(
-      "Browser Push is not supported here. Use Parcel Nexus over HTTPS and, on iPhone or iPad, open the installed Home Screen app."
+      "Browser Push is not supported here. Open the Parcel Nexus over HTTPS and, on iPhone or iPad, open the installed Home Screen app."
     );
   }
 
-  const configuration = await getBrowserPushPublicKey();
-
-  if (!configuration.configured || !configuration.public_key) {
-    throw new Error("Browser Push is not configured on the Parcel Nexus server.");
-  }
-
+  // Ask while the browser still recognizes the user's click as a gesture.
   const permission = Notification.permission === "default"
     ? await Notification.requestPermission()
     : Notification.permission;
 
   if (permission !== "granted") {
-    throw new Error("Browser notification permission was not granted.");
+    throw new Error("Allow notifications for Parcel Nexus in your browser or device settings, then try again.");
+  }
+
+  const configuration = await getBrowserPushPublicKey();
+  if (!configuration.configured || !configuration.public_key) {
+    throw new Error("Browser Push is not configured on the server.");
   }
 
   const registration = await getServiceWorkerRegistration();
   let subscription = await registration.pushManager.getSubscription();
+  const applicationServerKey = urlBase64ToUint8Array(configuration.public_key);
+  const existingKey = subscription?.options?.applicationServerKey;
+  if (existingKey) {
+    const bytes = new Uint8Array(existingKey);
+    if (bytes.length !== applicationServerKey.length || bytes.some((byte, index) => byte !== applicationServerKey[index])) {
+      await subscription.unsubscribe();
+      subscription = null;
+    }
+  }
 
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(configuration.public_key)
+      applicationServerKey
     });
   }
 

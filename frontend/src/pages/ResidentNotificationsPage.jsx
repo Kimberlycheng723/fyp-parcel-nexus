@@ -1,21 +1,20 @@
+import { RequestError } from '../components/RequestError.jsx';
+import { NotificationIcon } from '../components/NotificationIcon.jsx';
 import {
-  AlertCircle,
-  Bell,
   CheckCheck,
-  ChevronLeft,
-  ChevronRight,
   Clock3,
-  MessageCircle,
-  Package,
-  RefreshCw,
-  ShieldCheck
+  Inbox,
+  MessageSquare,
+  Package
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import notificationsEmptyArt from '../assets/notifications-empty.png';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { PageNumberNavigation } from '../components/CompactTablePagination.jsx';
-import { Spinner } from "../components/Spinner.jsx";
+import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
+import { useListSessionState } from '../hooks/useListSessionState.js';
 import { useResidentNotifications } from "../context/ResidentNotificationContext.jsx";
 import {
   getNotifications,
@@ -24,54 +23,16 @@ import {
   markNotificationRead
 } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
-import { issueNotificationPath } from '../utils/disputes.js';
-import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
+import { notificationPath, PARCEL_NOTIFICATION_TYPES } from '../utils/notificationDestinations.js';
 
 const PAGE_LIMIT = 10;
-const PARCEL_NOTIFICATION_TYPES = new Set([
-  "PARCEL_ARRIVAL",
-  "PARCEL_OVERDUE",
-  "PARCEL_UNIT_CHANGED",
-  "PARCEL_ROOM_CHANGED",
-  "PARCEL_COMMUNITY_ALERT"
-]);
 const RESIDENT_TABS = [
-  { key: "all", label: "All" },
-  { key: "unread", label: "Unread" },
-  { key: "parcels", label: "Parcels" },
-  { key: "disputes", label: "Issues" }
+  { key: "all", label: "All", icon: Inbox },
+  { key: "unread", label: "Unread", icon: Clock3 },
+  { key: "parcels", label: "Parcels", icon: Package },
+  { key: "disputes", label: "Issues", icon: MessageSquare }
 ];
-const STAFF_TABS = [
-  { key: "all", label: "All" },
-  { key: "unread", label: "Unread" },
-  { key: "disputes", label: "Issues" }
-];
-
-function notificationTone(type) {
-  if (type === 'NEW_DEVICE_SIGN_IN') return 'dispute';
-  if (type === "PARCEL_OVERDUE") return "overdue";
-  if (type === "DISPUTE_UPDATED") return "dispute";
-  return "parcel";
-}
-
-function NotificationIcon({ type }) {
-  if (type === 'NEW_DEVICE_SIGN_IN') return <ShieldCheck size={18} />;
-  if (type === "PARCEL_OVERDUE") return <Clock3 size={18} />;
-  if (type === "DISPUTE_UPDATED") return <MessageCircle size={18} />;
-  return <Package size={18} />;
-}
-
-function typeBadge(type) {
-  return {
-    NEW_DEVICE_SIGN_IN: 'Security',
-    PARCEL_ARRIVAL: "Parcel",
-    PARCEL_OVERDUE: "Overdue",
-    PARCEL_UNIT_CHANGED: 'Unit changed',
-    PARCEL_ROOM_CHANGED: 'Room changed',
-    DISPUTE_UPDATED: "Update",
-    PARCEL_COMMUNITY_ALERT: "Community Alert"
-  }[type] || "Notification";
-}
+const STAFF_TABS = RESIDENT_TABS.filter(tab => tab.key !== 'parcels');
 
 function relativeTimestamp(value) {
   const timestamp = new Date(value).getTime();
@@ -129,33 +90,12 @@ function matchesTab(notification, tab) {
   return true;
 }
 
-function emptyMessage(tab) {
-  return {
-    all: "No notifications yet.",
-    unread: "You’re all caught up.",
-    parcels: "No parcel notifications.",
-    disputes: "No issue notifications."
-  }[tab];
-}
-
-function notificationDestination(notification, isResident) {
-  if (notification.type === 'NEW_DEVICE_SIGN_IN') return { path: ACTIVE_SESSIONS_PATH };
-  if (PARCEL_NOTIFICATION_TYPES.has(notification.type)) {
-    return {
-      path: "/dashboard",
-      relatedParcelId: notification.related_parcel_id || null
-    };
-  }
-
-  if (notification.type === "DISPUTE_UPDATED") {
-    return {
-      path: issueNotificationPath(notification, isResident),
-      relatedDisputeId: notification.related_dispute_id || null
-    };
-  }
-
-  return null;
-}
+const EMPTY_COPY = {
+  all: { title: 'No notifications yet', description: 'New notifications will appear here.' },
+  unread: { title: 'You\u2019re all caught up', description: 'You\u2019ve read all your notifications.' },
+  parcels: { title: 'No parcel notifications', description: 'Updates about your parcels will appear here.' },
+  disputes: { title: 'No issue notifications', description: 'Updates about issues will appear here.' }
+};
 
 export function ResidentNotificationsPage() {
   const { user } = useAuth();
@@ -168,7 +108,7 @@ export function ResidentNotificationsPage() {
     refreshUnreadCount,
     unreadCount
   } = useResidentNotifications();
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useListSessionState(!isResident && user ? `${user.user_id}:${user.role}` : null, 'notifications:tab', 'all');
   const [notifications, setNotifications] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: PAGE_LIMIT, total: 0, total_pages: 0 });
   const [notificationCounts, setNotificationCounts] = useState({
@@ -178,33 +118,47 @@ export function ResidentNotificationsPage() {
     disputes: 0
   });
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useListSessionState(user ? `${user.user_id}:${user.role}` : null, 'notifications:page-size', PAGE_LIMIT);
   const [unit, setUnit] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [error, setError] = useState("");
+  const requestRef = useRef(null);
+  const lastNotification = useRef(latestNotification);
 
   const loadNotifications = useCallback(async () => {
+    requestRef.current?.abort();
+    const request = new AbortController();
+    requestRef.current = request;
     setIsLoading(true);
     setError("");
 
     try {
       const data = await getNotifications({
         page,
-        limit: PAGE_LIMIT,
-        unreadOnly: activeTab === "unread"
-      });
+        limit: pageSize,
+        unreadOnly: activeTab === "unread",
+        category: activeTab === 'parcels' || activeTab === 'disputes' ? activeTab : undefined
+      }, { signal: request.signal });
+      if (request.signal.aborted) return;
+      const lastPage = Math.max(1, Number(data.pagination?.total_pages) || 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setNotifications(data.notifications || []);
-      setPagination(data.pagination || { page, limit: PAGE_LIMIT, total: 0, total_pages: 0 });
+      setPagination(data.pagination || { page, limit: pageSize, total: 0, total_pages: 0 });
       setNotificationCounts(data.counts || { all: 0, unread: 0, parcels: 0, disputes: 0 });
     } catch (requestError) {
-      setError(requestError.message || "Unable to load notifications.");
+      if (!request.signal.aborted) setError(requestError.message || "Unable to load notifications.");
     } finally {
-      setIsLoading(false);
+      if (!request.signal.aborted) setIsLoading(false);
     }
-  }, [activeTab, page]);
+  }, [activeTab, page, pageSize]);
 
   useEffect(() => {
     void loadNotifications();
+    return () => requestRef.current?.abort();
   }, [loadNotifications]);
 
   useEffect(() => {
@@ -220,28 +174,10 @@ export function ResidentNotificationsPage() {
   }, [isResident]);
 
   useEffect(() => {
-    if (!latestNotification || page !== 1) return;
-
-    setNotifications((current) => {
-      if (current.some((item) => item.notification_id === latestNotification.notification_id)) {
-        return current;
-      }
-
-      return [latestNotification, ...current].slice(0, PAGE_LIMIT);
-    });
-    setPagination((current) => ({
-      ...current,
-      total: Number(current.total || 0) + 1,
-      total_pages: Math.max(1, Math.ceil((Number(current.total || 0) + 1) / PAGE_LIMIT))
-    }));
-    setNotificationCounts((current) => ({
-      ...current,
-      all: current.all + 1,
-      unread: current.unread + 1,
-      parcels: current.parcels + (PARCEL_NOTIFICATION_TYPES.has(latestNotification.type) ? 1 : 0),
-      disputes: current.disputes + (latestNotification.type === "DISPUTE_UPDATED" ? 1 : 0)
-    }));
-  }, [latestNotification, page]);
+    if (!latestNotification || latestNotification === lastNotification.current) return;
+    lastNotification.current = latestNotification;
+    void loadNotifications();
+  }, [latestNotification, loadNotifications]);
 
   const visibleNotifications = useMemo(
     () => notifications.filter((notification) => matchesTab(notification, activeTab)),
@@ -294,11 +230,9 @@ export function ResidentNotificationsPage() {
       }
     }
 
-    const destination = notificationDestination(notification, isResident);
-
-    if (destination) {
-      navigate(destination.path);
-    }
+    const destination = notificationPath(notification, isResident);
+    if (destination) navigate(destination);
+    else if (!notification.is_read && activeTab === 'unread') void loadNotifications();
   }
 
   async function handleMarkAllRead() {
@@ -314,6 +248,7 @@ export function ResidentNotificationsPage() {
       markAllReadLocally();
       void refreshUnreadCount();
       if (activeTab === "unread") {
+        setPage(1);
         setNotifications([]);
         setPagination((current) => ({ ...current, total: 0, total_pages: 0 }));
       }
@@ -334,23 +269,18 @@ export function ResidentNotificationsPage() {
   return (
     <ProtectedLayout profile={layoutProfile} pageActions={
       <button
-        className="notifications-mark-all"
+        className="dispute-secondary-button notifications-mark-all"
         type="button"
         disabled={unreadCount === 0 || isMarkingAll}
+        aria-busy={isMarkingAll}
         onClick={handleMarkAllRead}
       >
-        {isMarkingAll ? (
-          <Spinner label="Marking..." />
-        ) : (
-          <>
-            <CheckCheck size={16} />
-            Mark all as read
-          </>
-        )}
+        <CheckCheck size={17} aria-hidden="true" />
+        Mark All as Read
       </button>
     }>
-      <section className="notifications-page animate-rise">
-        <div className="notification-tabs" role="tablist" aria-label="Notification filters">
+      <section className="notifications-page compact-data-page animate-rise">
+        <div className="notification-tabs accounts-tabs" role="tablist" aria-label="Notification filters">
           {tabs.map((tab) => (
             <button
               className={activeTab === tab.key ? "active" : ""}
@@ -360,34 +290,27 @@ export function ResidentNotificationsPage() {
               onClick={() => handleTabChange(tab.key)}
               key={tab.key}
             >
-              {tab.label}
+              <tab.icon size={16} aria-hidden="true" />{tab.label}
               <span>{tabCounts[tab.key]}</span>
             </button>
           ))}
         </div>
 
-        {error && (
-          <div className="notifications-error" role="alert">
-            <AlertCircle size={18} />
-            <span>{error}</span>
-            <button type="button" onClick={loadNotifications}>
-              <RefreshCw size={15} /> Retry
-            </button>
-          </div>
-        )}
+        {error && <RequestError message={error} onRetry={loadNotifications} />}
 
+        <div className="notification-list compact-table-frame">
         {isLoading ? (
           <div className="notifications-state">
-            <Spinner />
-            <span>Loading notifications...</span>
+            <LoadingSkeleton label="Loading notifications" variant="rows" />
           </div>
         ) : visibleNotifications.length === 0 ? (
-          <div className="notifications-state empty">
-            <Bell size={24} />
-            <strong>{emptyMessage(activeTab)}</strong>
+          <div className="notifications-state empty illustrated-empty-state">
+            <img className="notifications-empty-art" src={notificationsEmptyArt} alt="" />
+            <strong className="illustrated-empty-title">{EMPTY_COPY[activeTab].title}</strong>
+            <p className="illustrated-empty-description">{EMPTY_COPY[activeTab].description}</p>
           </div>
         ) : (
-          <div className="notification-list">
+          <>
             {groups.map((group) => (
               <section className="notification-group" key={group.label}>
                 <h2>{group.label}</h2>
@@ -398,15 +321,10 @@ export function ResidentNotificationsPage() {
                     onClick={() => handleNotificationClick(notification)}
                     key={notification.notification_id}
                   >
-                    <span className={`notification-icon ${notificationTone(notification.type)}`}>
-                      <NotificationIcon type={notification.type} />
-                    </span>
+                    <NotificationIcon type={notification.type} />
                     <span className="notification-copy">
                       <span className="notification-title-line">
                         <strong>{notification.title}</strong>
-                        <em className={`notification-type ${notificationTone(notification.type)}`}>
-                          {typeBadge(notification.type)}
-                        </em>
                         {!notification.is_read && <i aria-label="Unread notification" />}
                       </span>
                       <span>{notification.message}</span>
@@ -416,24 +334,12 @@ export function ResidentNotificationsPage() {
                 ))}
               </section>
             ))}
-          </div>
+          </>
         )}
 
-        {!isLoading && Number(pagination.total_pages || 0) > 1 && (
-          <><nav className="notification-pagination is-desktop-pagination" aria-label="Notification pages">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
-              <ChevronLeft size={16} /> Previous
-            </button>
-            <span>Page {page} of {pagination.total_pages}</span>
-            <button
-              type="button"
-              disabled={page >= Number(pagination.total_pages || 1)}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next <ChevronRight size={16} />
-            </button>
-          </nav><PageNumberNavigation mobileOnly page={page} pages={Number(pagination.total_pages)} onPage={setPage} label="Notification pages" /></>
-        )}
+        <CompactTablePagination pagination={pagination} page={page} pageSize={pageSize} shown={isLoading ? 0 : visibleNotifications.length}
+          loading={isLoading} onPage={setPage} onPageSize={value => { setPageSize(value); setPage(1); }} label="Notification pages" />
+        </div>
       </section>
     </ProtectedLayout>
   );

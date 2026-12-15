@@ -1,15 +1,81 @@
 /* Approved semantic red colours and readable alert weights are permanent. */
 :root {
+  --request-error-type: 550 12px/1.6 var(--font-body);
+  --field-error-type: 550 var(--font-size-label)/1.5 var(--font-body);
   --alert-ink: #dc1515;
   --alert-surface: #fff0f2;
   --alert-border: #f1b5bd;
   --alert-dot: #ff0a0a;
 }
 
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .auth-page, .login-redesign, .parcel-registration-shell)
+  :is(.auth-field-error, .issue-field-error, .parcel-correction-error, .parcel-room-field-error, .parcel-room-selection-error, .collection-inline-error) {
+  display: block;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--alert-ink);
+  font: var(--field-error-type);
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 :root[data-workspace-theme=dark] {
   --alert-ink: #ff9b9b;
+  --dark-alert-ink: var(--alert-ink);
   --alert-surface: #44282d;
   --alert-border: #8d5059;
+}
+
+:root[data-workspace-theme=dark] body :is(
+  .danger-action, .parcel-mobile-actions button.danger, .session-parcel-item button:hover,
+  .account-modal-field em, .account-phone-field em, .parcel-modal-field em, .parcel-field em,
+  .dispute-form-field > span b, .issue-parcel-search > label b, .issue-parcel-related legend b,
+  .dispute-form-field > small.invalid, .issue-resolution-composer label > span,
+  .parcel-record-fields .parcel-detail-row > label em, .parcel-record-fields .parcel-field-label em,
+  .parcel-collection-correction em, .chatbot-message small, .resident-chatbot-panel .chatbot-error,
+  .collection-session-deadline.expired, .collection-verification-closed > svg, .collection-barcode-camera > p,
+  .staff-dispute-card-tags .issue-stolen, .admin-case-more p
+) {
+  color: var(--alert-ink);
+}
+
+.request-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--alert-border);
+  border-radius: 6px;
+  background: var(--alert-surface);
+  color: var(--alert-ink);
+  font: var(--request-error-type);
+  text-align: start;
+}
+.request-error > svg { flex: none; }
+.request-error > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.request-error > .request-error-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-inline-start: auto;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.request-error-retry:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.request-error-retry:focus-visible { outline: 2px solid var(--workspace-nav-accent); outline-offset: 2px; }
+.request-error-retry:disabled { opacity: .55; cursor: default; }
+@media (max-width: 599px) {
+  .request-error > .request-error-retry { min-height: 44px; }
 }
 
 :root[data-workspace-palette=bright-blue] :is(
@@ -34,9 +100,9 @@
 }
 
 :root[data-workspace-palette=bright-blue] body :is(
-  .accounts-toast.error, .parcel-management-toast.error, .collection-message.error,
+  .collection-message.error,
   .dispute-message.error, .notifications-error, .form-error, .pr-error-summary,
-  .parcel-toast.error, .chatbot-error, .analytics-request-error,
+  .chatbot-error, .analytics-request-error,
   .guard-collection-sync-error, .admin-disputes-error, .dashboard-error,
   .dashboard-report-error
 ) {
@@ -50,7 +116,7 @@
   .parcel-form-error, .parcel-room-selection-error, .collection-inline-error,
   .collection-room-error, .parcel-history-error, .parcel-correction-error,
   .audit-error, .trace-error, .analytics-error, .account-error,
-  .account-activation-error, .profile-crop-error, .local-save-message.error,
+  .profile-crop-error, .local-save-message.error,
   .guided-camera-error, .resident-detail-error, .parcel-room-chart-error,
   .parcel-room-field-error, .parcel-room-request-error, .ops-error
 ) {
@@ -71,7 +137,7 @@
 :root[data-workspace-palette=bright-blue] body :is(
   .admin-issue-open-age.is-overdue, .account-status-badge, .parcel-status-badge,
   .ops-recent-meta em, .resident-status-pill, .dispute-status, .trace-status,
-  .ops-unresolved-status, .unit-status-pill, .resident-current-status,
+  .ops-unresolved-status, .resident-current-status,
   .collection-verification-badge, .profile-email-status,
   .notification-type, .collection-parcel-list article em
 ) {
@@ -87,7 +153,7 @@
   .pr-error, .parcel-form-error, .parcel-room-selection-error, .collection-inline-error,
   .collection-room-error, .parcel-history-error, .parcel-correction-error,
   .audit-error, .trace-error, .analytics-error, .account-error,
-  .account-activation-error, .profile-crop-error, .local-save-message.error,
+  .profile-crop-error, .local-save-message.error,
   .guided-camera-error, .resident-detail-error, .parcel-room-chart-error,
   .parcel-room-field-error, .parcel-room-request-error, .ops-error,
   .issue-handler-inline-error, .issue-handler-error

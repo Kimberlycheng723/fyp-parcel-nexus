@@ -2,6 +2,7 @@ import webPush from "web-push";
 
 import { pool } from "../db/pool.js";
 import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
+import { browserNotificationCopy } from '../utils/notificationCopy.js';
 
 let configuredSignature = "";
 
@@ -42,18 +43,6 @@ function isPermanentSubscriptionError(error) {
   return error?.statusCode === 404 || error?.statusCode === 410;
 }
 
-function safePushBody(type) {
-  const messages = {
-    PARCEL_ARRIVAL: "Your parcel has arrived and is ready for collection.",
-    PARCEL_OVERDUE: "Your parcel has passed its collection deadline.",
-    PARCEL_UNIT_CHANGED: "A parcel assignment for your unit has been updated.",
-    PARCEL_ROOM_CHANGED: "The storage room for your parcel has been updated.",
-    DISPUTE_UPDATED: "Your issue has been updated."
-  };
-
-  return messages[type] || "You have a new Parcel Nexus notification.";
-}
-
 async function deactivateSubscription(pushSubscriptionId) {
   await pool.query(
     `
@@ -74,7 +63,7 @@ export function getWebPushPublicConfiguration() {
   };
 }
 
-export async function sendBrowserPush({ userId, notification, subscriptionIds }) {
+export async function sendBrowserPush({ userId, notification, subscriptionIds, pushVariant, role }) {
   const targetIds = notification.type === 'NEW_DEVICE_SIGN_IN' ? subscriptionIds || [] : subscriptionIds;
   const configuration = configureWebPush();
 
@@ -111,12 +100,24 @@ export async function sendBrowserPush({ userId, notification, subscriptionIds })
     };
   }
 
+  let url = '/dashboard';
+  let actionLabel = null;
+  if (notification.type === 'NEW_DEVICE_SIGN_IN') { url = ACTIVE_SESSIONS_PATH; actionLabel = 'Review sessions'; }
+  else if (notification.type === 'PARCEL_COLLECTED') { url = '/dashboard?tab=history'; actionLabel = 'View history'; }
+  else if (notification.type === 'DISPUTE_UPDATED') {
+    const id = notification.related_dispute_id;
+    url = !id ? '/issues' : role === 'RESIDENT' ? `/issues/${id}` : `/issues?dispute_id=${id}`;
+    actionLabel = 'Open issue';
+  } else if (notification.type === 'PASSWORD_CHANGED') { url = '/dashboard?account_settings=security'; actionLabel = 'Open security'; }
+  else if (notification.related_parcel_id) {
+    url = `/dashboard?parcel_id=${encodeURIComponent(notification.related_parcel_id)}`;
+    actionLabel = 'View parcel';
+  }
   const payload = JSON.stringify({
-    title: "Parcel Nexus",
-    body: ['PARCEL_ARRIVAL', 'NEW_DEVICE_SIGN_IN'].includes(notification.type) && typeof notification.message === "string" && notification.message.trim()
-      ? notification.message : safePushBody(notification.type),
+    ...browserNotificationCopy(notification.type, pushVariant),
     data: {
-      url: notification.type === 'NEW_DEVICE_SIGN_IN' ? ACTIVE_SESSIONS_PATH : "/dashboard",
+      url,
+      action_label: actionLabel,
       notification_id: notification.notification_id,
       type: notification.type,
       related_parcel_id: notification.related_parcel_id || null
@@ -138,7 +139,7 @@ export async function sendBrowserPush({ userId, notification, subscriptionIds })
           },
           payload,
           {
-            TTL: 120,
+            TTL: 86400,
             urgency: "normal"
           }
         );

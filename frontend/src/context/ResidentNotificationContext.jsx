@@ -1,21 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ToastCard } from '../components/ToastCard.jsx';
 
 import { useAuth } from "./AuthContext.jsx";
 import { getUnreadNotificationCount } from "../services/api.js";
 import { acquireRealtimeSocket, releaseRealtimeSocket } from "../services/socket.js";
 import { navigate } from "../utils/navigation.js";
-import { issueNotificationPath } from '../utils/disputes.js';
-import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
+import { notificationPath } from '../utils/notificationDestinations.js';
 
 const ResidentNotificationContext = createContext(null);
-const PARCEL_NOTIFICATION_TYPES = new Set([
-  "PARCEL_ARRIVAL",
-  "PARCEL_OVERDUE",
-  "PARCEL_UNIT_CHANGED",
-  "PARCEL_ROOM_CHANGED",
-  "PARCEL_COMMUNITY_ALERT"
-]);
 
 export function ResidentNotificationProvider({ children }) {
   const { token, user } = useAuth();
@@ -95,16 +87,8 @@ export function ResidentNotificationProvider({ children }) {
     const notification = realtimeToast;
     setRealtimeToast(null);
 
-    if (notification?.type === 'NEW_DEVICE_SIGN_IN') { navigate(ACTIVE_SESSIONS_PATH); return; }
-
-    if (notification && PARCEL_NOTIFICATION_TYPES.has(notification.type)) {
-      navigate("/dashboard");
-      return;
-    }
-
-    if (notification?.type === "DISPUTE_UPDATED") {
-      navigate(issueNotificationPath(notification, user?.role === 'RESIDENT'));
-    }
+    const destination = notification && notificationPath(notification, user?.role === 'RESIDENT');
+    if (destination) navigate(destination);
   }
 
   const value = useMemo(
@@ -126,29 +110,10 @@ export function ResidentNotificationProvider({ children }) {
     <ResidentNotificationContext.Provider value={value}>
       {children}
       {realtimeToast && (
-        <aside
-          className="resident-realtime-toast workspace-theme-surface"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <button
-            className="resident-realtime-toast-content"
-            type="button"
-            onClick={handleToastClick}
-          >
-            <strong>{realtimeToast.title || "New notification"}</strong>
-            <span>{realtimeToast.message || "You have a new notification."}</span>
-          </button>
-          <button
-            className="resident-realtime-toast-close"
-            type="button"
-            aria-label="Dismiss notification"
-            onClick={() => setRealtimeToast(null)}
-          >
-            <X size={16} />
-          </button>
-        </aside>
+        <ToastCard className="resident-realtime-toast workspace-theme-surface"
+          notificationType={realtimeToast.type || 'NOTIFICATION'} title={realtimeToast.title || 'New notification'}
+          message={realtimeToast.message || 'You have a new notification.'}
+          onOpen={handleToastClick} onClose={() => setRealtimeToast(null)} closeLabel="Dismiss notification" />
       )}
     </ResidentNotificationContext.Provider>
   );

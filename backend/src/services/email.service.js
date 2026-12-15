@@ -1,7 +1,42 @@
 import nodemailer from "nodemailer";
-import { buildPasswordResetEmail } from "../templates/passwordResetEmail.js";
+import { readFile } from "node:fs/promises";
+import { buildIllustratedEmail, buildPasswordResetEmail } from "../templates/passwordResetEmail.js";
 
 let transporter;
+const systemName = 'Parcel Nexus';
+
+function hostedEmailIllustration(filename) {
+  if (!/^(account|notice)-[a-z-]+\.jpg$/.test(filename || '')) return null;
+  try {
+    const base = new URL(process.env.EMAIL_ASSET_BASE_URL?.trim() || getFrontendUrl());
+    const host = base.hostname.replace(/\.$/, '');
+    const privateHost = !host.includes('.') || /\.(localhost|local|internal)$/.test(host)
+      || /^(0\.|127\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host);
+    if (base.protocol !== 'https:' || privateHost || base.username || base.password) return null;
+    return new URL(`/email/${filename}`, base).href;
+  } catch {
+    return null;
+  }
+}
+
+async function emailIllustration(filename) {
+  if (!/^(account|notice)-[a-z-]+\.jpg$/.test(filename || '')) return {};
+  try {
+    const content = await readFile(new URL(`../../assets/email/${filename}`, import.meta.url));
+    const cid = `${filename}@parcel-nexus`;
+    return {
+      imageUrl: `cid:${cid}`,
+      attachments: [{ filename, content, contentType: 'image/jpeg', contentDisposition: 'inline', cid }]
+    };
+  } catch {
+    return { imageUrl: hostedEmailIllustration(filename) };
+  }
+}
+
+// The sender name already shows the system name, so the subject is the title only.
+function emailSubject(title) {
+  return String(title).replace(/[\r\n]+/g, ' ');
+}
 
 function isSmtpConfigured() {
   return Boolean(
@@ -33,13 +68,10 @@ function getSmtpTransporter() {
   return transporter;
 }
 
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+// SMTP_FROM supplies the address. Older "Name <address>" values still work.
+function senderAddress() {
+  const value = String(process.env.SMTP_FROM || '').trim();
+  return (value.match(/<([^<>]+)>\s*$/)?.[1] || value).trim();
 }
 
 async function sendMail({ to, subject, text, html, attachments }) {
@@ -56,12 +88,12 @@ async function sendMail({ to, subject, text, html, attachments }) {
   }
 
   const result = await getSmtpTransporter().sendMail({
-    from: process.env.SMTP_FROM,
+    from: { name: systemName, address: senderAddress() },
     to,
     subject,
     text,
     html,
-    ...(attachments ? { attachments } : {})
+    ...(attachments?.length ? { attachments } : {})
   });
 
   return {
@@ -87,113 +119,72 @@ export function buildEmailChangeVerificationLink(rawToken) {
   return `${getFrontendUrl()}/verify-email-change?token=${encodedToken}`;
 }
 
-export async function sendActivationEmail({ to, activationLink }) {
-  return sendMail({
-    to,
-    subject: "Activate your Parcel Nexus account",
-    text: [
-      "Hello,",
-      "",
-      "Your Parcel Nexus account has been created.",
-      "Please activate your account and set your password using the link below:",
-      activationLink,
-      "",
-      "This activation link expires in 30 days.",
-      "",
-      "Parcel Nexus"
-    ].join("\n"),
-    html: `
-      <p>Hello,</p>
-      <p>Your Parcel Nexus account has been created.</p>
-      <p>Please activate your account and set your password using the link below:</p>
-      <p><a href="${activationLink}">Activate your Parcel Nexus account</a></p>
-      <p>This activation link expires in 30 days.</p>
-      <p>Parcel Nexus</p>
-    `
-  });
+async function sendAccountEmail({ to, title, message, asset, note, actionUrl, actionLabel }) {
+  const brand = systemName;
+  const { imageUrl, attachments } = await emailIllustration(`account-${asset}.jpg`);
+  return sendMail({ to, subject: emailSubject(title), attachments, ...buildIllustratedEmail({ title, brand, imageUrl,
+    message: typeof message === 'function' ? message(brand) : message, note, actionUrl, actionLabel }) });
+}
+
+export function sendActivationEmail({ to, activationLink }) {
+  return sendAccountEmail({ to, title: 'Welcome! Activate your account', asset: 'activation',
+    message: brand => `Your ${brand} account is ready. Just click the button below to set your password, and you'll be all set to track your parcels.`,
+    actionUrl: activationLink, actionLabel: 'Activate account',
+    note: 'This activation link expires in 30 days. Not expecting this email? Please let your condominium management office know.' });
 }
 
 export async function sendPasswordResetEmail({ to, resetLink }) {
-  return sendMail({
-    to,
-    subject: "Reset your Parcel Nexus password",
-    ...buildPasswordResetEmail(resetLink)
-  });
+  const brand = systemName;
+  const { imageUrl, attachments } = await emailIllustration('account-password-reset.jpg');
+  return sendMail({ to, subject: emailSubject('Reset your password'), attachments,
+    ...buildPasswordResetEmail(resetLink, { brand, imageUrl }) });
 }
 
 export async function sendAccountStatusEmail({ to, status }) {
-  const reactivated = status === "ACTIVE";
-  const title = `Your Parcel Nexus account has been ${reactivated ? "reactivated" : "deactivated"}`;
-  const message = reactivated
-    ? "Your access to Parcel Nexus has been restored. You can sign in using your existing email address and password."
-    : "You can no longer sign in to Parcel Nexus. Your account records have been retained by the management office.";
-  const support = "If you have any questions or believe this change was made in error, please contact your condominium management office.";
-  const signInUrl = `${getFrontendUrl()}/login`;
-  const result = await sendMail({
-    to,
-    subject: title,
-    text: [title, "", message, ...(reactivated ? ["", `Sign in: ${signInUrl}`] : []), "", support, "", "Parcel Nexus"].join("\n"),
-    html: `<p><strong>${title}</strong></p><p>${message}</p>
-      ${reactivated ? `<p><a href="${escapeHtml(signInUrl)}">Sign in to Parcel Nexus</a></p>` : ""}
-      <p>${support}</p><p>Parcel Nexus</p>`
+  const result = await sendAccountEmail(status === 'ACTIVE' ? {
+    to, title: 'Welcome back!', asset: 'reactivated',
+    message: 'Good news! Your account has been reactivated. You can sign in again with your existing email address and password.',
+    actionUrl: new URL('/login', getFrontendUrl()).href, actionLabel: 'Sign in',
+    note: 'Have questions? Your condominium management office is happy to help.'
+  } : {
+    to, title: 'Your account has been deactivated', asset: 'deactivated',
+    message: "Your account has been deactivated, so you won't be able to sign in for now. Your records are kept safely by the management office.",
+    note: 'Have questions, or think this was a mistake? Please contact your condominium management office.'
   });
   if (result.sent && Array.isArray(result.accepted) && result.accepted.length === 0) {
-    return { sent: false, failed: true, reason: "RECIPIENT_NOT_ACCEPTED" };
+    return { sent: false, failed: true, reason: 'RECIPIENT_NOT_ACCEPTED' };
   }
   return result;
 }
 
-export async function sendEmailChangeVerificationEmail({ to, verificationLink }) {
-  return sendMail({
-    to,
-    subject: "Verify your new Parcel Nexus email address",
-    text: [
-      "Hello,",
-      "",
-      "A request was made to update your Parcel Nexus registered email address.",
-      "Please verify this email address using the link below:",
-      verificationLink,
-      "",
-      "This verification link expires in 30 minutes.",
-      "If you did not request this change, you can ignore this email.",
-      "",
-      "Parcel Nexus"
-    ].join("\n"),
-    html: `
-      <p>Hello,</p>
-      <p>A request was made to update your Parcel Nexus registered email address.</p>
-      <p>Please verify this email address using the link below:</p>
-      <p><a href="${verificationLink}">Verify your new email address</a></p>
-      <p>This verification link expires in 30 minutes.</p>
-      <p>If you did not request this change, you can ignore this email.</p>
-      <p>Parcel Nexus</p>
-    `
-  });
+export function sendEmailChangeVerificationEmail({ to, verificationLink, source = 'SELF' }) {
+  if (source === 'MANAGEMENT') {
+    return sendAccountEmail({ to, title: 'Confirm your new email address', asset: 'verify-email',
+      message: brand => `Your condominium management office has asked to change the sign-in email for your ${brand} account to this address. Confirm it's yours to start using it.`,
+      actionUrl: verificationLink, actionLabel: 'Verify email address',
+      note: 'This verification link expires in 24 hours. Until you confirm, keep signing in with your current email address and password. Not expecting this email? Please contact your condominium management office.' });
+  }
+  return sendAccountEmail({ to, title: 'Verify your new email address', asset: 'verify-email',
+    message: "Almost done! Just confirm this is your new email address and we'll update your account.",
+    actionUrl: verificationLink, actionLabel: 'Verify email address',
+    note: "This verification link expires in 30 minutes. Didn't ask for this change? No worries. Simply ignore this message, and your current email address will stay the same." });
 }
 
-export async function sendNotificationEmail({ to, title, message, subject, actionUrl, actionLabel }) {
-  const safeTitle = escapeHtml(title);
-  const safeMessage = escapeHtml(message);
+// Sent to the current address when management requests a change, so the account holder can object.
+export function sendEmailChangeRequestedEmail({ to, maskedNewEmail }) {
+  return sendAccountEmail({ to, title: 'Email change requested', asset: 'verify-email',
+    message: brand => `Your condominium management office has requested to change the sign-in email for your ${brand} account to ${maskedNewEmail}. Your current email address and password keep working until the new address is verified.`,
+    note: "Didn't ask for this change? Please contact your condominium management office." });
+}
 
-  return sendMail({
-    to,
-    subject: subject || `Parcel Nexus: ${title}`,
-    text: [
-      title,
-      "",
-      message,
-      ...(actionUrl ? ['', `${actionLabel}: ${actionUrl}`] : []),
-      "",
-      "Sign in to Parcel Nexus to view your notification history.",
-      "",
-      "Parcel Nexus"
-    ].join("\n"),
-    html: `
-      <p><strong>${safeTitle}</strong></p>
-      <p>${safeMessage}</p>
-      ${actionUrl ? `<p><a href="${escapeHtml(actionUrl)}">${escapeHtml(actionLabel)}</a></p>` : ''}
-      <p>Sign in to Parcel Nexus to view your notification history.</p>
-      <p>Parcel Nexus</p>
-    `
-  });
+export async function sendNotificationEmail({ to, name, title, message, group, actionPath, actionLabel, required }) {
+  if (!isSmtpConfigured()) return sendMail({ to });
+  const brand = systemName;
+  const actionUrl = actionPath ? new URL(actionPath, getFrontendUrl()).href : undefined;
+  const { imageUrl, attachments } = await emailIllustration(group ? `notice-${group}.jpg` : null);
+  return sendMail({ to, subject: emailSubject(title), attachments,
+    ...buildIllustratedEmail({ title, greeting: name ? `Hi ${name},` : 'Hi there,', message, brand,
+      imageUrl,
+      actionUrl, actionLabel,
+      note: required ? 'If this was you, you can ignore this email.' : undefined }) });
 }
