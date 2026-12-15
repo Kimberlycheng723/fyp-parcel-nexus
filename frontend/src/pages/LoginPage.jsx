@@ -2,7 +2,6 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AuthLayout } from "../components/AuthLayout.jsx";
 import { AuthFieldError } from "../components/AuthFieldError.jsx";
-import { Spinner } from "../components/Spinner.jsx";
 import { OTHER_TAB_SIGNED_OUT_MESSAGE, SESSION_EXPIRED_MESSAGE, useAuth } from "../context/AuthContext.jsx";
 import { navigate } from "../utils/navigation.js";
 import { signInDestination } from '../utils/securityAlerts.js';
@@ -15,7 +14,7 @@ export function LoginPage({ resetPassword = false }) {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -59,7 +58,7 @@ export function LoginPage({ resetPassword = false }) {
     <AuthLayout titleId={resetPassword ? "reset-password-title" : "sign-in"}
       skipTarget={resetPassword ? "#forgot-email" : "#email"} transitionKey={resetPassword}>
               {resetPassword ? <ForgotPasswordPage /> : <>
-              <h2 id="sign-in">Welcome Back !</h2>
+              <h2 id="sign-in">Welcome Back!</h2>
               <p className="pr-intro login-sign-in-intro">Sign in to see what&apos;s waiting for you.</p>
               <form onSubmit={handleSubmit} noValidate>
                 {notice && <p className="login-notice auth-form-error" role="status">{notice}</p>}
@@ -90,13 +89,13 @@ export function LoginPage({ resetPassword = false }) {
                 <div className="login-form-options">
                   <label className="pr-remember">
                     <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} disabled={isLoading} />
-                    <span>Remember me</span>
+                    <span>Keep me signed in</span>
                   </label>
                   <button className="pr-text-button login-forgot-mobile" type="button" onClick={() => navigate("/forgot-password")}>Forgot password?</button>
                 </div>
                 {error && <p className="auth-form-error" role="alert">{error}</p>}
-                <button className="pr-primary" type="submit" disabled={isLoading}>
-                  {isLoading ? <Spinner label="Signing in" /> : "Sign in"}
+                <button className="pr-primary" type="submit" disabled={isLoading} aria-busy={isLoading}>
+                  {isLoading ? "Signing in…" : "Sign In"}
                 </button>
               </form>
               </>}

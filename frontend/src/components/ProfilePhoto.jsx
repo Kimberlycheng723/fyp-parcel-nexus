@@ -1,4 +1,5 @@
 import { ImagePlus, Pencil, Trash2 } from 'lucide-react';
+import { residentAvatarInitial } from '../../../backend/shared/residentAvatar.mjs';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiRequest } from '../services/api.js';
@@ -12,7 +13,9 @@ export function ProfileAvatar({ profile, className = '', fallback }) {
   const url = useProfilePhoto(owner?.profile_photo_updated_at ? '/profile/photo' : null, owner?.profile_photo_updated_at, token);
   const [failed, setFailed] = useState('');
   const initials = fallback || [profile?.first_name, profile?.last_name].filter(Boolean).map(part => part[0]).slice(0, 2).join('').toUpperCase() || 'U';
-  return <span className={`account-avatar ${className}`} aria-hidden="true">{url && failed !== url ? <img src={url} alt="" onError={() => setFailed(url)} /> : initials}</span>;
+  return <span className={`account-avatar ${className}`} aria-hidden="true">{url && failed !== url
+    ? <img src={url} alt="" onError={() => setFailed(url)} />
+    : owner?.role === 'RESIDENT' ? residentAvatarInitial(owner.email) : initials}</span>;
 }
 
 export function ProfilePhoto({ profile, onUpdated, panel = false, overview = false, onBusyChange }) {
@@ -75,7 +78,7 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
     finally { if (alive.current) setBusy(false); }
   }
   return <section className={`account-photo-section${panel ? ' is-profile-panel' : ''}${overview ? ' is-overview-photo' : ''}`} aria-labelledby={headingId}>
-    <div><h2 id={headingId}>Profile photo</h2></div>
+    <div><h2 id={headingId}>Profile Photo</h2></div>
     <div className="account-photo-controls"><div className="profile-photo-preview"><ProfileAvatar profile={profile} className="account-avatar-large" />
       {panel && <button ref={editButton} type="button" className="profile-camera-button" aria-label="Edit profile photo" title="Edit profile photo" aria-haspopup={hasPhoto ? 'menu' : undefined} aria-expanded={hasPhoto ? menuOpen : undefined} aria-controls={hasPhoto ? menuId : undefined} disabled={busy} onClick={editPhoto}><Pencil size={17} aria-hidden="true" /></button>}
       </div>
@@ -86,7 +89,7 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
         if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) { setError('Choose a JPG or PNG photo smaller than 2 MB.'); return; }
         setSelectedPhoto(file);
       }} />
-      <div className="profile-photo-information">{panel && <div className="profile-photo-identity"><strong>{name}</strong><span>{profile.email}</span></div>}<button type="button" className="dispute-secondary-button profile-change-photo" disabled={busy} onClick={() => input.current?.click()}>{!panel && <Pencil size={16} aria-hidden="true" />}{busy ? 'Saving...' : panel ? 'Change photo' : 'Upload photo'}</button></div>
+      <div className="profile-photo-information">{panel && <div className="profile-photo-identity"><strong>{name}</strong><span>{profile.email}</span></div>}<button type="button" className="dispute-secondary-button profile-change-photo" aria-busy={busy} disabled={busy} onClick={() => input.current?.click()}>{!panel && <Pencil size={16} aria-hidden="true" />}{panel ? 'Change Photo' : 'Upload Photo'}</button></div>
     </div>
     {error && <p className="account-error" role="alert">{error}</p>}
     {menuOpen && createPortal(<div ref={menu} id={menuId} popover="auto" className="profile-photo-menu workspace-theme-surface" role="menu" aria-label="Profile photo options" style={menuPosition} onToggle={event => { if (event.newState === 'closed') setMenuOpen(false); }} onKeyDown={event => {

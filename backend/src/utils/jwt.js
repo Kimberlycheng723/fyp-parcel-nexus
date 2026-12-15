@@ -1,7 +1,10 @@
 import jwt from "jsonwebtoken";
 import { randomUUID } from 'node:crypto';
 
-const ACCESS_TOKEN_EXPIRES_IN = "1h";
+// "Remember me" keeps a device signed in for 14 days; otherwise the sign-in lasts 12 hours.
+// Keep the remembered lifetime under about 24 days: the browser sign-out timer cannot wait longer.
+const REMEMBERED_ACCESS_TOKEN_EXPIRES_IN = "14d";
+const ACCESS_TOKEN_EXPIRES_IN = "12h";
 const EMAIL_CHANGE_TOKEN_EXPIRES_IN = "30m";
 
 function getAccessTokenSecret() {
@@ -12,7 +15,7 @@ function getAccessTokenSecret() {
   return process.env.JWT_ACCESS_SECRET;
 }
 
-export function signAccessToken(user) {
+export function signAccessToken(user, { remember = false } = {}) {
   return jwt.sign(
     {
       sub: user.user_id,
@@ -23,7 +26,7 @@ export function signAccessToken(user) {
     },
     getAccessTokenSecret(),
     {
-      expiresIn: ACCESS_TOKEN_EXPIRES_IN
+      expiresIn: remember ? REMEMBERED_ACCESS_TOKEN_EXPIRES_IN : ACCESS_TOKEN_EXPIRES_IN
     }
   );
 }

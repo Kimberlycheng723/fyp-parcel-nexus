@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 
 import { apiRequest, manageParcelTraceReference, waitForDeviceModel } from "../services/api.js";
 import { clearTraceSession, watchTraceSession } from '../utils/parcelTraceSession.js';
-import { adoptTabAccessToken, getAccessToken, removeAccessToken, setAccessToken, signOutThisTab } from "../services/tokenStorage.js";
+import { clearListSession } from '../hooks/useListSessionState.js';
+import { adoptTabAccessToken, getAccessToken, isTabSignedOut, removeAccessToken, setAccessToken, signOutThisTab } from "../services/tokenStorage.js";
 import { navigate, replaceNavigate } from "../utils/navigation.js";
 import { acquireRealtimeSocket, pauseRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { assertCurrentAuthAccount, bindAuthAccount, browserAuthToken, publishBrowserAuth, readBrowserAuth,
@@ -46,7 +47,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getAccessToken());
   const [user, setUser] = useState(null);
   const [staffPhotoVersions, setStaffPhotoVersions] = useState({});
-  const [isCheckingSession, setIsCheckingSession] = useState(Boolean(getAccessToken()));
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [accountChange, setAccountChange] = useState(null);
   const userRef = useRef(user);
   userRef.current = user;
@@ -77,6 +78,7 @@ export function AuthProvider({ children }) {
       try { assertCurrentAuthAccount(); } catch { return false; }
     }
     clearTraceSession();
+    clearListSession();
     if (external || thisTabOnly) signOutThisTab();
     else { removeAccessToken(); publishBrowserAuth(null); }
     bindAuthAccount(null);
@@ -101,7 +103,7 @@ export function AuthProvider({ children }) {
     const currentToken = getAccessToken();
 
     if (!currentToken) {
-      clearSession({ thisTabOnly: true });
+      if (userRef.current) clearSession({ thisTabOnly: true });
       setIsCheckingSession(false);
       return null;
     }
@@ -133,12 +135,24 @@ export function AuthProvider({ children }) {
     }
   }
 
-  async function login({ email, password, remember = true }) {
+  async function login({ email, password, remember = false }) {
     await waitForDeviceModel();
-    const data = await apiRequest("/auth/login", {
-      method: "POST",
-      body: { email, password }
-    });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    let data;
+    try {
+      data = await apiRequest("/auth/login", {
+        method: "POST",
+        body: { email, password, remember: remember === true },
+        signal: controller.signal
+      });
+      if (controller.signal.aborted) throw controller.signal.reason;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Sign-in is taking too long. Check your connection and try again.');
+      throw error;
+    } finally {
+      window.clearTimeout(timeout);
+    }
 
     setAccessToken(data.accessToken, remember);
     bindAuthAccount(data.user.user_id);
@@ -167,8 +181,31 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const unsubscribe = subscribeBrowserAuth(checkBrowserAccount);
-    void refreshUser();
-    return () => { unsubscribe(); bindAuthAccount(null); };
+    let cancelled = false;
+    async function restoreSession() {
+      if (!getAccessToken() && !isTabSignedOut()) {
+        let requestedRevision;
+        for (let attempt = 0; attempt <= 20 && !cancelled; attempt += 1) {
+          if (getAccessToken() || isTabSignedOut()) break;
+          const snapshot = readBrowserAuth();
+          if (snapshot?.status !== 'signed-in') break;
+          const sharedToken = browserAuthToken(snapshot);
+          const expiresAt = tokenExpiryTime(sharedToken);
+          if (sharedToken && expiresAt > Date.now()) {
+            adoptTabAccessToken(sharedToken);
+            break;
+          }
+          if (requestedRevision !== snapshot.revision) {
+            requestBrowserAuthToken(snapshot);
+            requestedRevision = snapshot.revision;
+          }
+          if (attempt < 20) await new Promise(resolve => window.setTimeout(resolve, 100));
+        }
+      }
+      if (!cancelled) await refreshUser();
+    }
+    void restoreSession();
+    return () => { cancelled = true; unsubscribe(); bindAuthAccount(null); };
   }, []);
 
   useEffect(() => {

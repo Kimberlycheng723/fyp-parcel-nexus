@@ -1,10 +1,8 @@
 import { Headset, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { LoginStory } from "./LoginStory.jsx";
-import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
 
-export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
-  const { information } = useCondominiumInformation();
+export function AuthLayout({ children, titleId, skipTarget, transitionKey, showPolicyLinks = true }) {
   const formRef = useRef(null);
   const firstAppearance = useRef(true);
   const helpRef = useRef(null);
@@ -49,6 +47,11 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
               <button ref={helpTriggerRef} className="pr-help-link login-help-trigger" type="button" onClick={() => helpRef.current?.showModal()}>
                 <Headset aria-hidden="true" /> Need help?
               </button>
+              {showPolicyLinks && <p className="login-legal-links">
+                <a href="/privacy">Privacy Notice</a>
+                <span aria-hidden="true">·</span>
+                <a href="/terms">Terms of Use</a>
+              </p>}
             </div>
           </section>
           <LoginStory />
@@ -58,11 +61,7 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
         onClose={() => helpTriggerRef.current?.focus()}>
         <button className="pr-dialog-close" type="button" aria-label="Close help" onClick={() => helpRef.current?.close()}><X aria-hidden="true" /></button>
         <h2 id="login-help-title">Having trouble signing in?</h2>
-        <p>
-          Please contact the {information.name} management office or email us at{" "}
-          <a href={`mailto:${information.management_email}`} className="text-blue-600 hover:underline">{information.management_email}</a>{" "}
-          for assistance.
-        </p>
+        <p>Please contact your property management office for assistance.</p>
       </dialog>
     </main>
   );

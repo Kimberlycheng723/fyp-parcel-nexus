@@ -2,7 +2,7 @@ import { Building2, Check, Clock3, Lock, Mail, Pencil, Save, UserRound, X } from
 import { useEffect, useId, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { Spinner } from "../components/Spinner.jsx";
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
 import { ProfilePhoto } from '../components/ProfilePhoto.jsx';
 import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
@@ -10,6 +10,7 @@ import { EmailVerificationDialog } from '../components/EmailVerificationDialog.j
 import { AuthFieldError } from '../components/AuthFieldError.jsx';
 import { useSaveFeedback } from '../hooks/useSaveFeedback.js';
 import { splitProfilePhone, profilePhoneNumber, formatProfilePhone } from '../utils/profilePhone.js';
+import { isValidAccountEmail } from '../utils/authValidation.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useResendCooldown } from "../hooks/useResendCooldown.js";
 import {
@@ -25,6 +26,12 @@ import {
 } from "../services/api.js";
 
 const NOTIFICATION_TYPE_DETAILS = {
+  PARCEL_COLLECTED: { label: 'Parcel Collections', description: 'Notices when parcels are collected for your unit.' },
+  COLLECTION_REVERSED: { label: 'Collection Corrections', description: 'Notices when a parcel is returned to your collection list.' },
+  PARCEL_REMOVED: { label: 'Parcel Removals', description: 'Notices when a parcel is removed from your unit’s records.' },
+  PASSWORD_CHANGED: { label: 'Password Changes', description: 'Notices when your account password changes.' },
+  PASSWORD_RESET_COMPLETED: { label: 'Password Resets', description: 'Notices after a password reset is completed.', requiredEmail: true },
+  ACCOUNT_EMAIL_CHANGED: { label: 'Email Changes', description: 'Notices when your sign-in email changes.', requiredEmail: true },
   NEW_DEVICE_SIGN_IN: {
     label: 'New Device Sign-ins',
     description: 'Alerts when a new or unrecognised browser signs in. In-app alerts are always on.'
@@ -48,10 +55,6 @@ const NOTIFICATION_TYPE_DETAILS = {
   DISPUTE_UPDATED: {
     label: "Issue Updates",
     description: "Notifications about changes to your issues."
-  },
-  PARCEL_COMMUNITY_ALERT: {
-    label: "Community Parcel Alerts",
-    description: "Privacy-safe alerts when another resident may need help locating a parcel."
   }
 };
 
@@ -107,6 +110,15 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
   const baseline = emptyProfileForm(profile, sentEmail);
   const profileDirty = Boolean(profile && isEditing && (['email', 'full_name',
     ...(separateSettings ? ['phone_country', 'phone_national'] : ['phone_number'])].some(key => form[key] !== baseline[key])));
+  const phone = separateSettings ? profilePhoneNumber(form.phone_country, form.phone_national) : form.phone_number.trim();
+  const validation = {};
+  if (!form.email.trim()) validation.email = 'Email is required.';
+  else if (!isValidAccountEmail(form.email.trim())) validation.email = 'Enter a valid email address.';
+  if (!phone) validation.phone_number = phone === '' ? 'Phone number is required.' : 'Enter a valid phone number for the selected country.';
+  else if (!separateSettings && !/^\+?[0-9 ()-]{7,25}$/.test(phone)) validation.phone_number = 'Enter a valid phone number.';
+  if (isNamedRole && !form.full_name.trim()) validation.full_name = 'Full name is required.';
+  const hasPhone = (separateSettings ? form.phone_national : form.phone_number).trim();
+  const canSaveProfile = !isSaving && !photoBusy && Boolean(hasPhone && form.email.trim()) && !validation.full_name;
 
   async function loadProfile() {
     setIsLoading(true);
@@ -114,8 +126,12 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
 
     try {
       const data = await apiRequest("/profile");
+      // A pending change (requested here or by management) stays visible after a refresh.
+      const pending = data.profile.pending_email_change;
+      const pendingEmail = pending && !pending.expired ? pending.email.toLowerCase() : '';
       setProfile(data.profile);
-      setForm(emptyProfileForm(data.profile));
+      setSentEmail(pendingEmail);
+      setForm(emptyProfileForm(data.profile, pendingEmail));
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -192,12 +208,6 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
     setError("");
     setEmailError('');
     saveFeedback.clearSaved();
-    const validation = {};
-    if (!form.email.trim()) validation.email = 'Email is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) validation.email = 'Enter a valid email address.';
-    const phone = separateSettings ? profilePhoneNumber(form.phone_country, form.phone_national) : form.phone_number.trim();
-    if (!phone) validation.phone_number = phone === '' ? 'Phone number is required.' : 'Enter a valid phone number for the selected country.';
-    if (isNamedRole && !form.full_name.trim()) validation.full_name = 'Full name is required.';
     setFieldErrors(validation);
     if (Object.keys(validation).length) {
       focusField(['full_name', 'email', 'phone_number'].find(field => validation[field]));
@@ -253,12 +263,12 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
     }
   }
 
-  if (!isLoading && !profile) return <ProfileLayout embedded={embedded}><p role="alert" className="account-error">{error || 'Profile could not be loaded.'}</p><button type="button" className="dispute-secondary-button" onClick={loadProfile}>Try again</button></ProfileLayout>;
+  if (!isLoading && !profile) return <ProfileLayout embedded={embedded}><p role="alert" className="account-error">{error || 'Profile could not be loaded.'}</p><button type="button" className="dispute-secondary-button" onClick={loadProfile}>Try Again</button></ProfileLayout>;
   if (isLoading) {
     return (
       <ProfileLayout embedded={embedded} profile={profile}>
         <Content className="profile-loading">
-          <Spinner label="Loading profile" />
+          <LoadingSkeleton label="Loading profile" />
         </Content>
       </ProfileLayout>
     );
@@ -332,12 +342,12 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
 
             {!separateSettings && <div className="profile-actions">
               <button className="link-button danger-action" type="button" onClick={() => setIsPasswordModalOpen(true)}>
-                <Lock size={15} /> Change password
+                <Lock size={15} /> Change Password
               </button>
 
               {isEditing && (
-                <button data-unsaved-save className="save-button" type="submit" disabled={isSaving}>
-                  {isSaving ? <Spinner label="Saving" /> : saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : <><Save size={16} /> Save changes</>}
+                <button data-unsaved-save className="save-button" type="submit" aria-busy={isSaving} disabled={!canSaveProfile}>
+                  {saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : <><Save size={16} /> Save Changes</>}
                 </button>
               )}
             </div>}
@@ -346,8 +356,8 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
         </div>
 
         {separateSettings && <div className="profile-external-actions">
-          {isEditing && <button data-unsaved-save className="save-button settings-profile-save" type="submit" form="profile-contact-form" disabled={isSaving || photoBusy} aria-live="polite" data-saved={saveFeedback.saved}>
-            {isSaving ? <Spinner label="Saving" /> : saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : 'Save Changes'}
+          {isEditing && <button data-unsaved-save className="save-button settings-profile-save" type="submit" form="profile-contact-form" aria-busy={isSaving} disabled={!canSaveProfile} aria-live="polite" data-saved={saveFeedback.saved}>
+            {saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : 'Save Changes'}
           </button>}
           <button className="secondary-button profile-cancel-button" type="button" disabled={isSaving} onClick={() => { setForm(emptyProfileForm(profile, sentEmail)); setError(''); setEmailError(''); setFieldErrors({}); saveFeedback.clearSaved(); if (embedded) onCancel?.(); else setIsEditing(value => !value); }}>
             {!embedded && (isEditing ? <X size={17} /> : <Pencil size={17} />)}{isEditing ? 'Cancel' : 'Edit'}
@@ -444,6 +454,7 @@ export function NotificationPreferences({ role }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingPushType, setPendingPushType] = useState("");
+  const [pushDeviceReady, setPushDeviceReady] = useState(false);
   const [preferenceError, setPreferenceError] = useState("");
 
   async function loadPreferences() {
@@ -516,6 +527,7 @@ export function NotificationPreferences({ role }) {
     try {
       setPendingPushType(notificationType);
       await enableBrowserPushForCurrentBrowser();
+      setPushDeviceReady(true);
       setPreferences((current) =>
         current.map((preference) =>
           preference.notification_type === notificationType
@@ -527,6 +539,19 @@ export function NotificationPreferences({ role }) {
       setPreferenceError(requestError.message || "Unable to enable Browser Push.");
     } finally {
       setPendingPushType("");
+    }
+  }
+
+  async function setUpPushOnDevice() {
+    setPendingPushType('DEVICE');
+    setPreferenceError('');
+    try {
+      await enableBrowserPushForCurrentBrowser();
+      setPushDeviceReady(true);
+    } catch (error) {
+      setPreferenceError(error.message || 'Unable to set up Browser Push on this device.');
+    } finally {
+      setPendingPushType('');
     }
   }
 
@@ -553,6 +578,7 @@ export function NotificationPreferences({ role }) {
       saveFeedback.markSaved();
 
       if (rows.every((preference) => !preference.browser_push_enabled)) {
+        setPushDeviceReady(false);
         void disableBrowserPushForCurrentBrowser().catch(() => {});
       }
     } catch (requestError) {
@@ -573,7 +599,7 @@ export function NotificationPreferences({ role }) {
 
       {isLoading ? (
         <div className="preference-loading">
-          <Spinner label="Loading notification preferences" />
+          <LoadingSkeleton label="Loading notification preferences" variant="rows" />
         </div>
       ) : preferences.length === 0 ? (
         <div className="preference-loading">No notification preferences are available.</div>
@@ -603,12 +629,13 @@ export function NotificationPreferences({ role }) {
                   <PreferenceChannel
                     label="Email"
                     enabled={Boolean(preference.email_enabled)}
+                    required={details.requiredEmail}
                     onToggle={() => toggleEmail(preference.notification_type)}
                   />
                   <PreferenceChannel
                     label="Browser Push"
                     enabled={Boolean(preference.browser_push_enabled)}
-                    disabled={pendingPushType === preference.notification_type}
+                    disabled={Boolean(pendingPushType)}
                     onToggle={() => toggleBrowserPush(preference.notification_type)}
                   />
                 </div>
@@ -618,19 +645,24 @@ export function NotificationPreferences({ role }) {
         </div>
       )}
 
+      {savedPreferences.some(preference => preference.browser_push_enabled) && <button type="button" className="dispute-secondary-button push-device-setup"
+        disabled={isSaving || Boolean(pendingPushType)} onClick={setUpPushOnDevice} aria-busy={pendingPushType === 'DEVICE'}>
+        {pendingPushType === 'DEVICE' ? 'Setting up Browser Push...' : 'Set Up Browser Push on This Device'}
+      </button>}
+      <p className="push-device-status" role="status">{pushDeviceReady ? 'Browser Push is set up on this device.' : ''}</p>
       <div className="preference-card-action">
         <AuthFieldError id="notification-save-error" message={preferenceError} />
         {hasChanges && <button type="button" className="secondary-button" disabled={isSaving || Boolean(pendingPushType)}
-          onClick={() => { setPreferences(savedPreferences); setPreferenceError(''); saveFeedback.clearSaved(); }}>Discard changes</button>}
+          onClick={() => { setPreferences(savedPreferences); setPreferenceError(''); saveFeedback.clearSaved(); }}>Discard Changes</button>}
         <button
           data-unsaved-save
           className="save-preferences-button"
           data-saved={saveFeedback.saved} aria-live="polite"
           type="button"
-          disabled={!hasChanges || isSaving || isLoading}
+          aria-busy={isSaving} disabled={!hasChanges || isSaving || isLoading}
           onClick={savePreferences}
         >
-          {isSaving ? <Spinner label="Saving" /> : saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : "Save preferences"}
+          {saveFeedback.saved ? <><Check size={16} aria-hidden="true" /> Saved</> : "Save Preferences"}
         </button>
       </div>
     </section>
@@ -695,7 +727,7 @@ export function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown
   }
 
   return (
-    <ModalBackdrop className="modal-backdrop workspace-theme-surface" onClose={onClose} disabled={isLoading}>
+    <ModalBackdrop className="modal-backdrop workspace-theme-surface" onClose={onClose} disabled={isLoading} mobileForm>
       <section ref={root} className="password-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="change-password-title" onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busyRef.current) closeRef.current(); }
         if (event.key === 'Tab') {
@@ -707,7 +739,7 @@ export function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown
       }}>
         <div className="modal-heading">
           <div>
-            <h2 id="change-password-title">Change password</h2>
+            <h2 id="change-password-title">Change Password</h2>
             <p>A password reset link will be sent to your registered email address.</p>
           </div>
           <button className="icon-button" type="button" aria-label="Close password dialog" disabled={isLoading} onClick={onClose}>
@@ -716,8 +748,10 @@ export function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown
         </div>
 
         <div className="password-email-panel">
+          <div className="mobile-form-fields password-email-copy">
           {email && <span>Registered email: {email}</span>}
           <AuthFieldError id="password-email-error" message={error} />
+          </div>
           <div className="password-email-actions">
             <button className="secondary-button" type="button" onClick={onClose} disabled={isLoading}>
               Cancel
@@ -726,16 +760,14 @@ export function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown
               className="save-button"
               type="button"
               onClick={handleSendEmail}
-              disabled={isLoading || isCoolingDown}
+              disabled={isLoading || isCoolingDown} aria-busy={isLoading}
             >
-              {isLoading ? (
-                <Spinner label="Sending..." />
-              ) : isCoolingDown ? (
+              {isCoolingDown ? (
                 `Resend email in ${secondsRemaining}s`
               ) : hasSentEmail ? (
-                "Resend email"
+                "Resend Email"
               ) : (
-                "Send email"
+                "Send Email"
               )}
             </button>
           </div>

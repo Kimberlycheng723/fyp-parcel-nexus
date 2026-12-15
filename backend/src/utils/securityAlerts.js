@@ -19,5 +19,5 @@ export function browserCookieOptions() {
 
 export function newDeviceMessage(device, loginTime) {
   const time = new Intl.DateTimeFormat('en-MY', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(loginTime));
-  return `A new sign-in to your Parcel Nexus account was detected on ${device} at ${time} (MYT). If this wasn't you, review your active sessions and sign out of unfamiliar devices.`;
+  return `A new sign-in to your account was detected on ${device} at ${time} (MYT). If this wasn't you, review your active sessions and sign out of unfamiliar devices.`;
 }

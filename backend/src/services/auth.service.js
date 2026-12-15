@@ -37,7 +37,7 @@ function toSafeUser(userRow) {
   };
 }
 
-export async function loginWithEmailAndPassword({ email, password, userAgent = '', deviceModel = '', browserToken = null }) {
+export async function loginWithEmailAndPassword({ email, password, remember = false, userAgent = '', deviceModel = '', browserToken = null }) {
   const normalizedEmail = email.trim().toLowerCase();
   const result = await pool.query(
     `
@@ -60,7 +60,7 @@ export async function loginWithEmailAndPassword({ email, password, userAgent = '
   if (failureReason) return { error: 'INVALID_CREDENTIALS', failureReason, target: user ? toSafeUser(user) : null };
 
   const safeUser = toSafeUser(user);
-  const accessToken = signAccessToken(user);
+  const accessToken = signAccessToken(user, { remember });
   const sessionId = await authorizeSession(accessToken, verifyAccessToken(accessToken), userAgent, deviceModel);
   if (!sessionId) return { error: 'INVALID_CREDENTIALS' };
   const recognizedToken = await recognizeSignIn({ userId: user.user_id, sessionId, browserToken, userAgent, deviceModel });

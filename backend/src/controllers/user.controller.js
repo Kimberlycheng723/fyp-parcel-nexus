@@ -2,9 +2,12 @@ import {
   createManagedUser,
   getAllowedManagedRoles,
   getManagedUserById,
+  getManagedUserDeactivationIssues,
   getManagedUserPhoto,
   listManagedUsers,
+  cancelManagedEmailChange,
   resendManagedActivationEmail,
+  resendManagedEmailChange,
   updateManagedUser,
   updateManagedUserStatus
 } from "../services/user.service.js";
@@ -17,26 +20,29 @@ function validationResponse(error) {
     EMAIL_REQUIRED: [400, "Email is required."],
     INVALID_EMAIL: [400, "Email format is invalid."],
     PHONE_REQUIRED: [400, "Phone number is required."],
-    NAME_REQUIRED: [400, "First name and last name are required for this role."],
+    INVALID_PHONE: [400, "Enter a valid phone number for the selected country."],
+    ACCOUNT_CHANGED: [409, "This account changed. Refresh the Accounts page and try again."],
+    ACCOUNT_EDIT_DEACTIVATED: [409, "Reactivate this account before editing its details."],
+    NAME_REQUIRED: [400, "Full name is required for this role."],
     UNIT_REQUIRED: [400, "Unit code is required for resident accounts."],
+    RESIDENT_UNIT_LOCKED: [409, "The unit number can no longer be changed after activation."],
     EMAIL_ALREADY_EXISTS: [409, "Email is already used by another account."],
     UNIT_ALREADY_HAS_RESIDENT: [409, "This unit already has an active or pending resident account. Deactivate it before creating or activating another account."],
     UNIQUE_CONSTRAINT_FAILED: [409, "A unique account rule was violated. Please check email and unit information."],
     INVALID_STATUS: [400, "Status must be ACTIVE or DEACTIVATED."],
     INVALID_SORT: [400, "Sort by name or date created for staff, or unit or date created for residents, in ascending or descending order."],
     CANNOT_UPDATE_SELF_STATUS: [400, "You cannot deactivate or reactivate your own account."],
-    CANNOT_ACTIVATE_WITHOUT_PASSWORD: [
-      400,
-      "This account has not set a password yet. Resend the activation email instead."
-    ],
+    ISSUE_HANDOVER_REQUIRED: [409, 'Hand over the active issues before deactivating this account.'],
     USER_NOT_PENDING_ACTIVATION: [400, "Activation email can only be resent for pending activation accounts."],
+    EMAIL_CHANGE_DEACTIVATED: [409, "Reactivate this account before changing its email address."],
+    NO_PENDING_EMAIL_CHANGE: [404, "This account has no pending email change."],
     FORBIDDEN: [403, "You do not have permission to access this user account."],
     USER_NOT_FOUND: [404, "User account was not found."],
     PROFILE_PHOTO_NOT_FOUND: [404, "No profile photo."]
   };
 
   const [status, message] = responses[error] || [500, "Unable to complete user management request."];
-  return { status, body: { message } };
+  return { status, body: { message, code: error } };
 }
 
 function ensureUserManager(req, res) {
@@ -160,6 +166,16 @@ export async function updateUser(req, res) {
   return res.json(result);
 }
 
+export async function getUserDeactivationIssues(req, res) {
+  if (!ensureUserManager(req, res) || !ensureValidUserId(req, res)) return;
+  const result = await getManagedUserDeactivationIssues({ requester: req.user, userId: req.params.userId });
+  if (result.error) {
+    const response = validationResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  return res.json(result);
+}
+
 export async function updateUserStatus(req, res) {
   if (!ensureUserManager(req, res)) {
     return;
@@ -177,7 +193,7 @@ export async function updateUserStatus(req, res) {
 
   if (result.error) {
     const response = validationResponse(result.error);
-    return res.status(response.status).json(response.body);
+    return res.status(response.status).json({ ...response.body, ...(result.issues && { issues: result.issues }) });
   }
 
   return res.json(result);
@@ -203,4 +219,27 @@ export async function resendActivationEmail(req, res) {
   }
 
   return res.json(result);
+}
+
+async function handleEmailChangeAction(req, res, action) {
+  if (!ensureUserManager(req, res) || !ensureValidUserId(req, res)) {
+    return;
+  }
+
+  const result = await action({ requester: req.user, userId: req.params.userId });
+
+  if (result.error) {
+    const response = validationResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+
+  return res.json(result);
+}
+
+export function resendEmailChange(req, res) {
+  return handleEmailChangeAction(req, res, resendManagedEmailChange);
+}
+
+export function cancelEmailChange(req, res) {
+  return handleEmailChangeAction(req, res, cancelManagedEmailChange);
 }

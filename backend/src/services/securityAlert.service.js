@@ -1,7 +1,8 @@
 import { pool } from '../db/pool.js';
 import { accessTokenHash, describeDevice } from './authSession.service.js';
 import { deliverPersistedNotification, persistNotification } from './notification.service.js';
-import { BROWSER_TRUST_SECONDS, newBrowserToken, newDeviceMessage } from '../utils/securityAlerts.js';
+import { BROWSER_TRUST_SECONDS, newBrowserToken } from '../utils/securityAlerts.js';
+import { mytDate, mytTime } from '../utils/notificationCopy.js';
 
 export async function recognizeSignIn({ userId, sessionId, browserToken, userAgent, deviceModel = '' }) {
   const token = browserToken || newBrowserToken();
@@ -28,9 +29,9 @@ export async function recognizeSignIn({ userId, sessionId, browserToken, userAge
         revoked_at=NULL RETURNING recognized_browser_id,trust_version,last_seen_at`, [userId, accessTokenHash(token), device.key, BROWSER_TRUST_SECONDS])).rows[0];
     await client.query('UPDATE auth_sessions SET recognized_browser_id=$3 WHERE user_id=$1 AND session_id=$2', [userId, sessionId, recognized.recognized_browser_id]);
     if (!previous?.trusted && history?.has_previous) {
-      envelope = await persistNotification({ client, recipientUserId: userId, type: 'NEW_DEVICE_SIGN_IN', title: 'New device sign-in',
-        message: newDeviceMessage(device.name, recognized.last_seen_at),
-        deduplicationKey: `new-device:${recognized.recognized_browser_id}:${recognized.trust_version}`, emailSubject: 'New sign-in to your Parcel Nexus account' });
+      envelope = await persistNotification({ client, recipientUserId: userId, type: 'NEW_DEVICE_SIGN_IN', title: 'New sign-in to your account',
+        message: `There was a new sign-in to your account on ${device.name} on ${mytDate(recognized.last_seen_at)} at ${mytTime(recognized.last_seen_at)} (MYT).`,
+        deduplicationKey: `new-device:${recognized.recognized_browser_id}:${recognized.trust_version}` });
       if (envelope) {
         const push = await client.query('SELECT push_subscription_id FROM push_subscriptions WHERE user_id=$1 AND is_active=TRUE', [userId]);
         envelope.deliveryContext = { excludedSessionId: sessionId, pushSubscriptionIds: push.rows.map(row => row.push_subscription_id) };
@@ -39,6 +40,9 @@ export async function recognizeSignIn({ userId, sessionId, browserToken, userAge
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
-  if (envelope) await deliverPersistedNotification(envelope);
+  if (envelope) {
+    // The alert is saved; slow outbound providers must not block sign-in.
+    void deliverPersistedNotification(envelope).catch(error => console.error('Unable to deliver new-device sign-in alert.', error));
+  }
   return token;
 }

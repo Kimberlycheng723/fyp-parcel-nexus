@@ -6,6 +6,7 @@ import {
   updateProfile
 } from "../services/profile.service.js";
 import { createPasswordResetToken } from '../services/passwordReset.service.js';
+import { describeDevice } from '../services/authSession.service.js';
 
 export async function requestOwnPasswordReset(req, res) {
   const result = await createPasswordResetToken({ email: req.user.email, requireDelivery: true });
@@ -212,7 +213,8 @@ export async function changePassword(req, res) {
   const result = await changeOwnPassword({
     userId: req.user.user_id,
     currentPassword,
-    newPassword
+    newPassword,
+    device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name
   });
 
   if (result.error) {

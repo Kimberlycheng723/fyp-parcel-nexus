@@ -169,13 +169,17 @@
   color: #fff;
 }
 
-.save-button:disabled,
-.secondary-button:disabled {
+.secondary-button:disabled,
+:is(.dispute-secondary-button, .dispute-delete-button, .dispute-danger-button):disabled,
+.dispute-delete-modal .danger-confirm-button:disabled {
   border-color: var(--workspace-dark-border, #d7dce2);
   background: var(--workspace-dark-soft, #edf1f5);
   color: var(--workspace-dark-muted, #7b8794);
+  box-shadow: none;
   transform: none;
 }
+
+.dispute-delete-modal .danger-confirm-button:disabled { opacity: 1; }
 
 .password-email-panel {
   color: var(--workspace-dark-muted, #596575);
@@ -183,11 +187,11 @@
   line-height: 1.55;
 }
 
-.password-email-panel > p:first-child {
+.password-email-copy > p:first-child {
   margin: 0;
 }
 
-.password-email-panel > span {
+.password-email-copy > span {
   display: block;
   margin-top: 14px;
   border-radius: 10px;
@@ -435,7 +439,7 @@
   color: #b3312a;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .profile-page {
     width: 100%;
     margin-right: 0;
@@ -454,7 +458,7 @@
 
 }
 
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .profile-page,
   .settings-card {
     min-width: 0;
@@ -528,7 +532,7 @@
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .typed-preference-heading {
     padding: 14px;
   }
@@ -610,7 +614,7 @@
 .account-error, .account-photo-section .account-error { color: var(--workspace-status-overdue, #b4233b); font-size: 13px; }
 .account-success, .account-photo-section .account-success { color: var(--workspace-status-collected, #237442); font-size: 13px; }
 .account-muted { color: var(--workspace-muted); }
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .account-settings-section, .parcel-workspace-shell .account-settings-page .settings-card { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 24px 0; }
   .account-settings-page :is(.card-heading, .typed-preference-list, .preference-card-action, .preference-loading) { grid-column: 1; }
   .account-settings-page .preference-channel-grid { gap: 10px; }

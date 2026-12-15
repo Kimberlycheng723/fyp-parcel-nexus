@@ -6,6 +6,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { generateSecureToken, hashToken } from "../utils/token.js";
 import { revokeAllSessions } from './authSession.service.js';
 import { disconnectAuthSessions } from '../realtime/socket.js';
+import { deliverPersistedNotification, persistAccountSecurityNotice } from './notification.service.js';
 
 const RESET_TOKEN_EXPIRY_MINUTES = 15;
 const FORGOT_PASSWORD_MESSAGE =
@@ -110,7 +111,7 @@ export async function createPasswordResetToken({ email, requireDelivery = false 
   }
 }
 
-export async function resetPassword({ token, newPassword }) {
+export async function resetPassword({ token, newPassword, device }) {
   const passwordValidation = validatePasswordStrength(newPassword);
 
   if (!passwordValidation.isValid) {
@@ -122,6 +123,7 @@ export async function resetPassword({ token, newPassword }) {
 
   const tokenHash = hashToken(token.trim());
   const client = await pool.connect();
+  let notice, resetUserId;
 
   try {
     await client.query("BEGIN");
@@ -219,7 +221,7 @@ export async function resetPassword({ token, newPassword }) {
       [resetToken.token_id]
     );
 
-    await recordAuditLog({
+    const { auditLog } = await recordAuditLog({
       client,
       actor: { user_id: user.user_id, role: user.role },
       action: AUDIT_ACTIONS.PASSWORD_RESET_COMPLETED,
@@ -227,19 +229,19 @@ export async function resetPassword({ token, newPassword }) {
       entityId: user.user_id,
       entityReference: user.email,
       description: `${user.role} account ${user.email} completed a password reset.`,
-      metadata: { account_role: user.role }
+      metadata: { account_role: user.role, device }
     });
 
+    notice = await persistAccountSecurityNotice({ client, recipientUserId: user.user_id, type: 'PASSWORD_RESET_COMPLETED', auditLog });
     await client.query("COMMIT");
-
-    disconnectAuthSessions(user.user_id);
-    return {
-      success: true
-    };
+    resetUserId = user.user_id;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+  disconnectAuthSessions(resetUserId);
+  await deliverPersistedNotification(notice);
+  return { success: true };
 }

@@ -83,9 +83,11 @@ export async function renameOwnSession(userId, sessionId, name) {
 
 export async function revokeAllSessions(userId, client = pool) {
   // A single statement holds the user lock until all old sessions are revoked.
-  await client.query(`WITH changed AS (UPDATE users SET session_version=session_version+1 WHERE user_id=$1 RETURNING user_id),
-    forgotten AS (UPDATE recognized_browsers SET revoked_at=NOW() WHERE user_id IN (SELECT user_id FROM changed))
-    UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id IN (SELECT user_id FROM changed) AND revoked_at IS NULL`, [userId]);
+  const result = await client.query(`WITH changed AS (UPDATE users SET session_version=session_version+1 WHERE user_id=$1 RETURNING user_id),
+    forgotten AS (UPDATE recognized_browsers SET revoked_at=NOW() WHERE user_id IN (SELECT user_id FROM changed)),
+    revoked AS (UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id IN (SELECT user_id FROM changed) AND revoked_at IS NULL RETURNING expires_at)
+    SELECT COUNT(*) FILTER (WHERE expires_at > NOW())::integer AS session_count FROM revoked`, [userId]);
+  return result.rows?.[0]?.session_count ?? 0;
 }
 
 export async function revokeOtherSessions(userId, currentId) {
