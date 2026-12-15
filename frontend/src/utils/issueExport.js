@@ -1,30 +1,34 @@
-import { adminIssueCardTitle, issueOpenAge } from './adminDisputes.js';
-import { disputeStatusLabel, formatMalaysiaDate, issueHandlers } from './disputes.js';
-
-function csvCell(value) {
-  let text = String(value ?? '');
-  // Treat user-entered values as text, never spreadsheet formulas.
-  if (/^\s*[=+\-@]|^[\t\r\n]/.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
+import { issueOpenAge } from './adminDisputes.js';
+import { disputeIssueLabel, disputeStatusLabel, issueHandlers } from './disputes.js';
+import { csvCell, csvMalaysiaDateTime as date } from './csv.js';
+import { issueParcelStatusLabel } from './parcelStatusCopy.js';
 
 export function issuesCsv(issues, now = Date.now()) {
-  const rows = [['Issue ID', 'Issue category', 'Status', 'Parcel room', 'Unit', 'Reported', 'Open for', 'Handler', 'Resident messages', 'Staff mentions']];
+  const rows = [['Issue ID', 'Issue category', 'Tracking number', 'Courier', 'Parcel room', 'Unit', 'Parcel status',
+    'Reported', 'Last activity', 'Closed', 'Time open', 'Issue status', 'Handlers']];
   for (const issue of issues) {
+    const tracking = issue.parcel?.tracking_number;
+    const courier = issue.parcel?.courier_name;
+    const category = disputeIssueLabel(issue.issue_type);
+    const summary = issue.issue_type === 'OTHER' && issue.summary?.trim();
+    const notRegistered = issue.issue_type === 'PARCEL_NOT_IN_SYSTEM' && !issue.parcel?.parcel_id;
     rows.push([
       issue.dispute_reference,
-      adminIssueCardTitle(issue),
-      disputeStatusLabel(issue.status),
-      issue.parcel?.parcel_room_name?.trim() || '\u2014',
+      summary ? `${category}: ${summary}` : category,
+      tracking && tracking !== 'Not provided' ? tracking : issue.reported_tracking_number,
+      courier && courier !== 'Not provided' ? courier : issue.reported_courier_name,
+      notRegistered ? '' : issue.parcel?.parcel_room_name?.trim(),
       issue.resident?.unit_full_code || issue.parcel?.unit_full_code || 'No unit',
-      formatMalaysiaDate(issue.created_at, { hour: '2-digit', minute: '2-digit', hour12: false }),
-      issueOpenAge(issue, now)?.label || '\u2014',
-      issueHandlers(issue).map(person => person.name).filter(Boolean).join(' / ') || 'Unassigned',
-      issue.message_counts?.resident || 0,
-      issue.staff_mention_count || 0
+      notRegistered ? 'Not registered' : issueParcelStatusLabel(issue.parcel, now),
+      date(issue.created_at),
+      date(issue.latest_activity_at || issue.updated_at),
+      issue.status === 'RESOLVED' ? date(issue.resolved_at) : '',
+      issueOpenAge(issue, now, { includeClosed: true })?.label,
+      disputeStatusLabel(issue.status),
+      issueHandlers(issue).map(person => person.name).filter(Boolean).join(', ') || 'Unassigned'
     ]);
   }
-  return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  return '\uFEFF' + rows.map(row => row.map(value => csvCell(value, { quote: true })).join(',')).join('\r\n');
 }
 
 export async function loadIssueExport(filters, statuses, getPage, signal) {

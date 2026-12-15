@@ -89,7 +89,7 @@ export function IssueCourierSelect({ couriers, value, onChange, disabled, status
       aria-labelledby={`${id}-label`} aria-required="true" aria-haspopup="listbox" aria-controls={`${id}-options`} aria-expanded={open}
       aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-value ${id}-error` : `${id}-value`} aria-activedescendant={open ? `${id}-option-${active}` : undefined}
       onClick={() => open ? setOpen(false) : expand()} onKeyDown={keyDown}>
-      {value && badge(value)}<span id={`${id}-value`} title={value?.courier_name} className={`issue-courier-name${value ? '' : ' is-placeholder'}`}>{value?.courier_name || (status === 'loading' ? 'Loading couriers...' : 'Select courier')}</span><ChevronDown size={17} aria-hidden="true" />
+      {value && badge(value)}<span id={`${id}-value`} title={value?.courier_name} className={`issue-courier-name${value ? '' : ' is-placeholder'}`}>{value?.courier_name || (status === 'loading' ? <span className="sr-only" role="status">Loading couriers</span> : 'Select courier')}</span><ChevronDown size={17} aria-hidden="true" />
     </button>}
     <AuthFieldError id={`${id}-error`} message={error} />
     {status === 'error' && <small role="alert">Unable to load couriers. <button type="button" onClick={onRetry}>Retry</button></small>}

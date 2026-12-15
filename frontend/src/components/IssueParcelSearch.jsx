@@ -1,4 +1,4 @@
-import { ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { getEligibleDisputeParcels } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -112,8 +112,7 @@ export function IssueParcelSearch({ value, onChange, disabled, onNotFound, searc
         aria-activedescendant={open && rows[active] ? `${id}-option-${active}` : undefined}
         placeholder="Search by tracking number or courier" value={query} maxLength={120} disabled={disabled}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={event => search(event.target.value)} onKeyDown={keyDown} />
-      {query ? <button type="button" disabled={disabled} aria-label="Clear selected parcel" onClick={() => { search(''); input.current?.focus(); }}><X size={16} /></button>
-        : <button type="button" disabled={disabled} aria-label={residentUserId ? 'Show resident parcels' : 'Show my parcels'} title={residentUserId ? 'Show resident parcels' : 'Show my parcels'} onClick={() => { input.current?.focus(); setOpen(!open); }}><ChevronDown size={16} /></button>}
+      <button type="button" disabled={disabled} aria-label={open ? 'Hide parcels' : residentUserId ? 'Show resident parcels' : 'Show my parcels'} onClick={() => { input.current?.focus(); setOpen(!open); }}><ChevronDown size={16} /></button>
     </div>
     <AuthFieldError id={`${id}-error`} message={fieldError} />
     {open && <div className="issue-parcel-popover">
@@ -130,7 +129,7 @@ export function IssueParcelSearch({ value, onChange, disabled, onNotFound, searc
           </span>
         </div>)}
       </div>
-      {loading && <p className="issue-parcel-search-state" role="status">{residentUserId ? 'Loading resident parcels...' : 'Loading your parcels...'}</p>}
+      {loading && <p className="sr-only issue-parcel-search-state" role="status">{residentUserId ? 'Loading resident parcels...' : 'Loading your parcels...'}</p>}
       {error && <div className="issue-parcel-search-state" role="alert">{error} <button type="button" onClick={() => setRetry(count => count + 1)}>Retry</button></div>}
       {!loading && !error && rows.length === 0 && <p className="issue-parcel-search-state" role="status">{residentUserId ? "No matching parcels found for the resident's unit." : 'No matching parcels found for your unit.'}</p>}
       <button className="issue-parcel-more" type="button" disabled={disabled} onClick={() => onNotFound(query)}>{residentUserId ? "Can't find the resident's parcel?" : "Can't find your parcel?"}</button>

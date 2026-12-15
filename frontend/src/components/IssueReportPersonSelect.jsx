@@ -1,8 +1,10 @@
-import { ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
+import { residentAvatarInitial } from '../../../backend/shared/residentAvatar.mjs';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiRequest } from '../services/api.js';
 import { getAccessToken } from '../services/tokenStorage.js';
+import { useProfilePhoto } from '../hooks/useProfilePhoto.js';
 
 function personName(person) {
   return [person.first_name, person.last_name].filter(Boolean).join(' ') || person.email;
@@ -10,6 +12,17 @@ function personName(person) {
 
 function selectedLabel(person) {
   return `${person.unit.full_unit_code} - ${person.email}`;
+}
+
+function RecipientAvatar({ person, token }) {
+  const name = personName(person);
+  const version = person.profile_photo_updated_at;
+  const url = useProfilePhoto(version ? `/issues/report-recipients/${encodeURIComponent(person.user_id)}/photo` : null, version, token);
+  const [failed, setFailed] = useState('');
+  return <span className="workspace-profile-avatar issue-person-avatar" aria-hidden="true" title={name}>
+    {url && url !== failed ? <img src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
+      : residentAvatarInitial(person.email)}
+  </span>;
 }
 
 export function IssueReportPersonSelect({ value, onChange, disabled }) {
@@ -74,7 +87,7 @@ export function IssueReportPersonSelect({ value, onChange, disabled }) {
   function choose(person) {
     onChange(person);
     setQuery(selectedLabel(person));
-    setOpen(false); setActive(0); input.current?.focus();
+    input.current?.focus(); setOpen(false); setActive(0);
   }
   function keyDown(event) {
     if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
@@ -96,10 +109,10 @@ export function IssueReportPersonSelect({ value, onChange, disabled }) {
         aria-activedescendant={open && rows[active] ? `${id}-option-${active}` : undefined}
         placeholder="Search by unit number or email address" maxLength={254} value={query} disabled={disabled}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={event => search(event.target.value)} onKeyDown={keyDown} />
-      <button type="button" disabled={disabled} aria-label={query ? 'Clear selected person' : 'Show people'} onClick={() => {
-        if (query) search(''); else setOpen(!open);
+      <button type="button" disabled={disabled} aria-label={open ? 'Hide people' : 'Show people'} onClick={() => {
         input.current?.focus();
-      }}>{query ? <X size={16} /> : <ChevronDown size={16} />}</button>
+        setOpen(!open);
+      }}><ChevronDown size={16} /></button>
     </div>
     {open && <div className="issue-parcel-popover">
       <div id={`${id}-list`} className="issue-parcel-results" role="listbox" aria-labelledby={`${id}-label`} aria-busy={loading}>
@@ -107,13 +120,13 @@ export function IssueReportPersonSelect({ value, onChange, disabled }) {
           id={`${id}-option-${index}`} role="option" aria-selected={value?.user_id === person.user_id}
           className={`issue-type-option${active === index ? ' is-active' : ''}`}
           onPointerMove={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => choose(person)}>
-          <span className="workspace-profile-avatar issue-person-avatar" aria-hidden="true" title={personName(person)}>{personName(person).split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
+          <RecipientAvatar person={person} token={token} />
           <span className="issue-type-copy"><span className="issue-type-title">{person.unit.full_unit_code}</span>
             <span className="issue-person-meta">{person.email}</span>
           </span>
         </div>)}
       </div>
-      {loading && <p className="issue-parcel-search-state" role="status">Loading residents...</p>}
+      {loading && <p className="sr-only issue-parcel-search-state" role="status">Loading residents...</p>}
       {error && <div className="issue-parcel-search-state" role="alert">{error} <button type="button" onClick={() => setRetry(count => count + 1)}>Retry</button></div>}
       {!loading && !error && rows.length === 0 && <p className="issue-parcel-search-state" role="status">No matching resident found.</p>}
     </div>}

@@ -40,11 +40,12 @@ export function useChatScroll(root, messages, active, userId, listSelector = '.s
       position.current.lastId = latest?.message_id;
     }
     const track = () => { position.current.atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 48; };
-    const observer = new ResizeObserver(() => {
-      if (position.current.atEnd) list.scrollTop = list.scrollHeight;
-    });
+    const stickToEnd = () => { if (position.current.atEnd) list.scrollTop = list.scrollHeight; };
+    const observer = new ResizeObserver(stickToEnd);
     observer.observe(list);
     list.addEventListener('scroll', track, { passive: true });
-    return () => { observer.disconnect(); list.removeEventListener('scroll', track); };
+    // Photos load after the first scroll and make the chat taller; keep the newest message in view.
+    list.addEventListener('load', stickToEnd, true);
+    return () => { observer.disconnect(); list.removeEventListener('scroll', track); list.removeEventListener('load', stickToEnd, true); };
   }, [root, messages, active, userId, listSelector]);
 }

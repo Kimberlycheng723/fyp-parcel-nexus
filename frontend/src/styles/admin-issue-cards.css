@@ -1,6 +1,5 @@
 .admin-disputes-page .admin-dispute-board { grid-template-columns: repeat(var(--dispute-columns, 5), minmax(232px, 1fr)); }
-.admin-disputes-page .admin-dispute-board-scroll:focus-visible,
-.parcel-workspace-shell .ops-dispute-cards:focus-visible { outline: 2px solid #737373; outline-offset: 2px; }
+.admin-disputes-page .admin-dispute-board-scroll:focus-visible { outline: 2px solid #737373; outline-offset: 2px; }
 :is(.admin-disputes-page, .ops-dispute-cards) .admin-case-card.admin-issue-card { position: relative; min-width: 0; margin: 0; padding: 15px 15px 0; border: 1px solid var(--workspace-border); border-radius: 7px; background: var(--workspace-surface); box-shadow: none; color: var(--workspace-ink); font-family: var(--font-body); letter-spacing: 0; cursor: pointer; transition: border-color 150ms; }
 :is(.admin-disputes-page, .ops-dispute-cards) .admin-case-card.admin-issue-card:hover { transform: none; border-color: var(--workspace-border-hover); box-shadow: none; }
 :is(.admin-disputes-page, .ops-dispute-cards) .admin-case-card.admin-issue-card:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
@@ -18,21 +17,21 @@
 :is(.admin-issue-card, .admin-dispute-list) .issue-handler-group.admin-issue-avatar-stack { display: inline-flex; flex: 0 0 auto; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 0; max-width: 100%; }
 .admin-issue-avatar-stack > :not(:first-child) { margin-left: -8px; }
 :is(.admin-issue-card, .admin-dispute-list) .admin-issue-avatar-stack .admin-case-handler i { display: inline-grid; width: 32px; flex-basis: 32px; height: 32px; border: 2px solid var(--workspace-surface); font-size: var(--font-size-badge); }
-.admin-issue-avatar-more { display: inline-grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border: 2px solid var(--workspace-surface); border-radius: 50%; background: var(--workspace-search); color: var(--workspace-muted); font-size: var(--font-size-caption); font-weight: var(--weight-semibold); }
 .admin-issue-avatar-empty { display: inline-grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; margin: 4px; color: #949494; }
 .admin-issue-avatar-empty svg > circle { stroke-dasharray: 3 4; }
 .admin-issue-avatar-empty svg > path { transform: scale(.85); transform-origin: 12px 12px; }
+.admin-issue-unassigned-label { color: var(--workspace-muted); font-size: var(--font-size-label); }
 .admin-issue-handler-tooltip { position: fixed; z-index: 1000; width: max-content; max-width: min(260px, calc(100vw - 16px)); padding: 6px 9px; border: 1px solid var(--workspace-border); border-radius: 4px; background: var(--workspace-surface); color: var(--workspace-ink); box-shadow: 0 4px 12px rgb(0 0 0 / 12%); font: var(--weight-regular) var(--font-size-label)/1.4 var(--font-body); overflow-wrap: anywhere; pointer-events: none; }
 :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metrics { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; margin-left: auto; }
 :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metrics > .admin-issue-card-metric { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 24px; color: var(--workspace-muted); white-space: nowrap; }
 .admin-issue-metric-symbol { position: relative; display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 22px; }
-.admin-issue-card-metric.is-staff .admin-issue-metric-symbol { color: #315e89; }
 :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric strong { color: var(--workspace-ink); font-size: var(--font-size-caption); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-resident { color: var(--workspace-muted); }
 .admin-issue-card-metric.is-resident strong { color: inherit; }
 :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-awaiting-reply { color: #4f46e5; }
 .admin-issue-reply-dot { position: absolute; top: 1px; right: -2px; width: 6px; height: 6px; border-radius: 50%; background: #dc3545; box-shadow: 0 0 0 2px var(--workspace-surface); }
-:root[data-workspace-theme=dark] .admin-disputes-page .admin-dispute-board-scroll:focus-visible,
-:root[data-workspace-theme=dark] .parcel-workspace-shell .ops-dispute-cards:focus-visible { outline-color: #b3b3b3; }
-:root[data-workspace-theme=dark] .admin-issue-card-metric.is-staff .admin-issue-metric-symbol { color: #97b9e6; }
+:is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metrics > .admin-issue-card-metric.is-unread-mention { color: var(--workspace-nav-accent); font-weight: var(--weight-bold); }
+:is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-staff strong { color: inherit; }
+:is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-unread-mention strong { color: inherit; font-weight: inherit; }
+:root[data-workspace-theme=dark] .admin-disputes-page .admin-dispute-board-scroll:focus-visible { outline-color: #b3b3b3; }
 :root[data-workspace-theme=dark] :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-awaiting-reply { color: #aaa5ff; }

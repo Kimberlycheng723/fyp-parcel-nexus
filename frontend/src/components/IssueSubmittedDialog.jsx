@@ -2,7 +2,7 @@ import { Check, Sparkle } from 'lucide-react';
 import { AuthSuccessDialog } from './AuthSuccessDialog.jsx';
 
 export function IssueSubmittedDialog({ issue, onView, onBack }) {
-  return <AuthSuccessDialog open={Boolean(issue)} title="Issue submitted!"
+  return <AuthSuccessDialog open={Boolean(issue)} title="Issue Submitted!"
     message="Your report has been sent to the Guard team for review."
     reference={issue ? { label: 'Issue ID', value: issue.issue_reference || issue.dispute_reference } : undefined}
     continueLabel="View issue" onContinue={onView} onDismiss={onBack} secondaryLabel="Back to issues"

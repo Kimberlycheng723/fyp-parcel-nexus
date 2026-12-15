@@ -52,10 +52,19 @@ export const residentIssueUpdateJoin = `
     ORDER BY event_at DESC, priority DESC, event_id DESC LIMIT 1
   ) resident_update ON TRUE`;
 
-export const issueHandledBy = viewer => `EXISTS (SELECT 1 FROM dispute_collaborators handler
+const issueHasHandler = (condition = '') => `EXISTS (SELECT 1 FROM dispute_collaborators handler
   JOIN users hu ON hu.user_id = handler.user_id WHERE handler.dispute_id = d.dispute_id
-    AND handler.user_id = ${viewer} AND handler.joined_at IS NOT NULL AND handler.ended_at IS NULL
+    ${condition} AND handler.joined_at IS NOT NULL AND handler.ended_at IS NULL
     AND hu.status = 'ACTIVE' AND hu.role IN ('ADMIN', 'GUARD'))`;
+
+export const issueHandledBy = viewer => issueHasHandler(`AND handler.user_id = ${viewer}`);
+export const issueUnassigned = `NOT ${issueHasHandler()}`;
+
+const issueMentions = viewer => `FROM dispute_message_mentions mm
+    JOIN dispute_messages dm ON dm.message_id = mm.message_id
+    WHERE dm.dispute_id = d.dispute_id AND dm.is_internal AND mm.user_id = ${viewer}`;
+
+export const issueUnreadMentionsViewer = viewer => `EXISTS (SELECT 1 ${issueMentions(viewer)} AND mm.read_at IS NULL)`;
 
 export const issueMessagesSelect = viewer => `
   (SELECT jsonb_build_object(
@@ -66,9 +75,8 @@ export const issueMessagesSelect = viewer => `
       AND NOT EXISTS (SELECT 1 FROM dispute_message_reads reads
         WHERE reads.message_id = dm.message_id AND reads.user_id = ${viewer})))
     FROM dispute_messages dm WHERE dm.dispute_id = d.dispute_id) AS message_counts,
-  (SELECT COUNT(*)::integer FROM dispute_message_mentions mm
-    JOIN dispute_messages dm ON dm.message_id = mm.message_id
-    WHERE dm.dispute_id = d.dispute_id AND dm.is_internal AND mm.user_id = ${viewer}) AS staff_mention_count,
+  (SELECT COUNT(*)::integer ${issueMentions(viewer)}) AS staff_mention_count,
+  (SELECT COUNT(*)::integer ${issueMentions(viewer)} AND mm.read_at IS NULL) AS unread_staff_mention_count,
   COALESCE((SELECT dm.sender_user_id = d.resident_user_id FROM dispute_messages dm
     WHERE dm.dispute_id = d.dispute_id AND NOT dm.is_internal
     ORDER BY dm.created_at DESC, dm.message_id DESC LIMIT 1), FALSE) AS resident_awaiting_reply`;

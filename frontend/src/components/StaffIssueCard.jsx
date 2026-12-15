@@ -9,10 +9,8 @@ import { parcelRoomLabel } from '../utils/parcelRooms.js';
 const count = value => (Number(value) || 0).toLocaleString('en-MY');
 const metricCount = value => value == null ? '--' : count(value);
 
-export function Handler({ dispute, maxVisible = 3 }) {
+export function Handler({ dispute, showUnassignedLabel = false }) {
   const handlers = issueHandlers(dispute);
-  const extra = handlers.slice(maxVisible);
-  const extraNames = extra.map(handler => handler.name || handler.role).join(', ');
   const tooltipId = useId(), tooltipRef = useRef(null);
   const [tooltip, setTooltip] = useState(null), [tooltipPosition, setTooltipPosition] = useState(null);
   function showName(event, name) {
@@ -49,21 +47,26 @@ export function Handler({ dispute, maxVisible = 3 }) {
     onFocus: event => showName(event, name), onBlur: () => setTooltip(null)
   });
   return <span className="issue-handler-group admin-issue-avatar-stack" role="group" aria-label="Handling staff">
-    {handlers.length ? <>{handlers.slice(0, maxVisible).map(handler => <span key={handler.user_id} className="admin-case-handler" {...avatarEvents(handler.name || handler.role)} role="img" aria-label={`${handler.name || handler.role}, ${handler.role === 'GUARD' ? 'Guard' : 'Admin'}`}><i aria-hidden="true"><StaffAvatar person={handler} /></i></span>)}
-      {extra.length > 0 && <span className="admin-issue-avatar-more" role="img" {...avatarEvents(extraNames)} aria-label={`${extra.length} more handling staff: ${extraNames}`}>+{extra.length}</span>}</>
-      : <span className="admin-issue-avatar-empty" role="img" aria-label="Unassigned" title="No staff assigned"><CircleHelp size={24} strokeWidth={1.75} aria-hidden="true" /></span>}
+    {handlers.length ? handlers.map(handler => <span key={handler.user_id} className="admin-case-handler" {...avatarEvents(handler.name || handler.role)} role="img" aria-label={`${handler.name || handler.role}, ${handler.role === 'GUARD' ? 'Guard' : 'Admin'}`}><i aria-hidden="true"><StaffAvatar person={handler} /></i></span>)
+      : showUnassignedLabel
+        ? <span className="admin-issue-unassigned-label">Unassigned</span>
+        : <span className="admin-issue-avatar-empty" role="img" aria-label="Unassigned" title="No staff assigned"><CircleHelp size={24} strokeWidth={1.75} aria-hidden="true" /></span>}
     {tooltip && createPortal(<span ref={tooltipRef} role="tooltip" id={tooltipId} className="admin-issue-handler-tooltip workspace-theme-surface" style={{ ...tooltipPosition, visibility: tooltipPosition ? 'visible' : 'hidden' }}>{tooltip.name}</span>, document.body)}
   </span>;
 }
 
 export function IssueActivity({ dispute, residentFirst = false }) {
   const awaitingReply = dispute.status !== 'RESOLVED' && dispute.resident_awaiting_reply === true;
+  const mentions = Number(dispute.staff_mention_count) || 0;
+  const unread = Number(dispute.unread_staff_mention_count) || 0;
+  const mentionText = unread ? `${count(unread)} unread ${unread === 1 ? 'mention' : 'mentions'}`
+    : `Mentioned in ${count(mentions)} staff ${mentions === 1 ? 'note' : 'notes'}`;
   const metrics = [
-    ...(Number(dispute.staff_mention_count) > 0 ? [{ label: 'Staff notes mentioning you', value: dispute.staff_mention_count, icon: AtSign, kind: 'staff', title: 'Staff notes mentioning you' }] : []),
+    ...(mentions || unread ? [{ value: unread || mentions, icon: AtSign, kind: 'staff', description: mentionText, unread: Boolean(unread) }] : []),
     { label: 'Resident chat', value: dispute.message_counts?.resident, icon: MessageCircleMore, kind: 'resident', title: awaitingReply ? 'Resident awaiting a reply' : 'Resident conversation', awaitingReply }
   ];
   if (residentFirst) metrics.reverse();
-  return <div className="admin-issue-card-metrics">{metrics.map(({ label, value, icon: Icon, kind, title: hint, awaitingReply: waiting }) => <span key={label} className={`admin-issue-card-metric is-${kind}${waiting ? ' is-awaiting-reply' : ''}`} title={`${hint}: ${metricCount(value)}`} aria-label={`${label}: ${metricCount(value)}${waiting ? ', awaiting reply' : ''}`}><span className="admin-issue-metric-symbol" aria-hidden="true"><Icon size={17} />{waiting && <i className="admin-issue-reply-dot" />}</span><strong>{metricCount(value)}</strong></span>)}</div>;
+  return <div className="admin-issue-card-metrics">{metrics.map(({ label, value, icon: Icon, kind, title: hint, awaitingReply: waiting, unread: highlighted, description }) => <span key={kind} className={`admin-issue-card-metric is-${kind}${waiting ? ' is-awaiting-reply' : ''}${highlighted ? ' is-unread-mention' : ''}`} title={description || `${hint}: ${metricCount(value)}`} aria-label={description || `${label}: ${metricCount(value)}${waiting ? ', awaiting reply' : ''}`}><span className="admin-issue-metric-symbol" aria-hidden="true"><Icon size={17} />{(waiting || highlighted) && <i className="admin-issue-reply-dot" />}</span><strong>{metricCount(value)}</strong></span>)}</div>;
 }
 
 export function IssueOpenAge({ age, durationOnly = false }) {
@@ -73,7 +76,7 @@ export function IssueOpenAge({ age, durationOnly = false }) {
   </time>;
 }
 
-export function StaffIssueCard({ dispute, onOpen, disabled = false, showOpenAge = false, now = Date.now() }) {
+export function StaffIssueCard({ dispute, onOpen, disabled = false, showOpenAge = false, showUnassignedLabel = false, now = Date.now() }) {
   const title = adminIssueCardTitle(dispute);
   const age = issueOpenAge(dispute, now);
   const parcel = dispute.parcel;
@@ -89,6 +92,6 @@ export function StaffIssueCard({ dispute, onOpen, disabled = false, showOpenAge 
       <div className="admin-issue-card-unit"><dt><Building2 size={12} aria-hidden="true" />Unit</dt><dd><span className="admin-issue-unit-number" title={dispute.resident?.unit_full_code || parcel?.unit_full_code}>{dispute.resident?.unit_full_code || parcel?.unit_full_code || 'No unit'}</span></dd></div>
       <div className="admin-issue-card-reported"><dt><CalendarDays size={12} aria-hidden="true" />Reported</dt><dd><time dateTime={dispute.created_at} title={`Reported ${formatMalaysiaDate(dispute.created_at, { hour: '2-digit', minute: '2-digit' })}`}>{formatMalaysiaDate(dispute.created_at)}</time></dd></div>
     </dl>
-    <footer className="admin-issue-card-footer"><Handler dispute={dispute} /><IssueActivity dispute={dispute} /></footer>
+    <footer className="admin-issue-card-footer"><Handler dispute={dispute} showUnassignedLabel={showUnassignedLabel} /><IssueActivity dispute={dispute} /></footer>
   </article>;
 }

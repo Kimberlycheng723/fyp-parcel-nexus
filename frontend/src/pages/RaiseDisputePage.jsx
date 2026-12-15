@@ -1,4 +1,5 @@
-import { AlertCircle, ArrowLeft, CalendarDays, Check, FileText, Info, MapPin, MessageSquareWarning, Truck } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarDays, Check, FileText, Info, MapPin, Truck, X } from "lucide-react";
+import { SingleDatePicker } from '../components/SingleDatePicker.jsx';
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
@@ -11,9 +12,11 @@ import { IssueDraftConfirmDialog } from "../components/IssueDraftConfirmDialog.j
 import { IssueDraftBanner } from "../components/IssueDraftBanner.jsx";
 import { IssueParcelPhoto } from "../components/IssueParcelPhoto.jsx";
 import { IssuePhotoUpload, MAX_ISSUE_PHOTOS } from "../components/IssuePhotoUpload.jsx";
-import { Spinner } from "../components/Spinner.jsx";
+import { isIssuePhoto, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { useIssueReportDraft } from "../hooks/useIssueReportDraft.js";
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { checkIssueTrackingNumber, createStaffIssue, createResidentDispute, getIssueCouriers } from "../services/api.js";
 import { getAccessToken } from "../services/tokenStorage.js";
 import { navigate } from "../utils/navigation.js";
@@ -22,7 +25,6 @@ import { hasIssueDraftProgress } from '../utils/issueDraft.js';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 4000;
-const ALLOWED_TYPES = new Set(["image/jpeg", "image/png"]);
 const REPORT_DESCRIPTION_PLACEHOLDER = 'Please describe what happened and provide any details that may help us resolve your issue.';
 
 function SelectedParcelDetails({ parcel }) {
@@ -43,6 +45,7 @@ function fileIdentity(file) {
 
 export function RaiseDisputePage() {
   const { user, token } = useAuth();
+  const isPhone = usePhoneLayout();
   const onBehalf = ['ADMIN', 'GUARD'].includes(user?.role);
   const [reportingResident, setReportingResident] = useState(null);
   const formRef = useRef(null);
@@ -85,6 +88,7 @@ export function RaiseDisputePage() {
     if (onBehalf) setReportingResident(values.reportingResident || null);
   } });
   const previousDraftPhase = useRef(draft.phase);
+  const reportHeading = useRef(null);
   const appliedReportPrefill = useRef(null);
   const reportPrefill = window.history.state?.issueReport;
 
@@ -104,8 +108,9 @@ export function RaiseDisputePage() {
   }, [reportPrefill, draft.phase, draftValues, user?.role, user?.user_id]);
 
   useEffect(() => {
-    if (draft.phase === 'editing' && ['restoring', 'discarding'].includes(previousDraftPhase.current)) {
-      formRef.current?.querySelector('[role="combobox"]')?.focus();
+    if (draft.phase === 'editing') {
+      if (previousDraftPhase.current === 'restoring') reportHeading.current?.focus({ preventScroll: true });
+      else if (previousDraftPhase.current === 'discarding') formRef.current?.querySelector('[role="combobox"]')?.focus();
     }
     previousDraftPhase.current = draft.phase;
   }, [draft.phase]);
@@ -159,14 +164,13 @@ export function RaiseDisputePage() {
   const fieldsDisabled = isSubmitting || duplicateRegistered;
   const trimmedDescription = description.trim();
   const fieldErrors = submitAttempted ? {
-    issueType: issueType ? '' : 'Please select an issue type.',
+    issueType: issueType ? '' : onBehalf ? 'Please select an issue type.' : 'Please select an issue category.',
     parcel: useParcel && !parcel ? 'Please select a parcel from the list.' : '',
     trackingNumber: isUnregistered && !trackingNumber.trim() ? 'Tracking number is required.' : '',
     courier: isUnregistered && !selectedCourier ? 'Please select a courier.' : '',
     otherCourierName: isUnregistered && isOtherCourier && !otherCourierName.trim() ? 'Courier name is required.' : '',
     deliveryDate: isUnregistered && !deliveryDate ? 'Delivery date is required.' : '',
-    summary: isOther && !summary.trim() ? 'Short summary is required.' : '',
-    description: !trimmedDescription ? 'Description is required.' : ''
+    summary: isOther && !summary.trim() ? 'Short summary is required.' : ''
   } : {};
   const isValid = Boolean(
     issueType
@@ -191,11 +195,6 @@ export function RaiseDisputePage() {
     setSubmitAttempted(false);
   }
 
-  function requestIssueTypeChange() {
-    const trigger = formRef.current?.querySelector('.issue-type-select [role="combobox"]');
-    trigger?.focus(); trigger?.click(); trigger?.scrollIntoView({block: 'center'});
-  }
-
   function changeReportingPerson(person) {
     if (person?.user_id !== reportingResident?.user_id) {
       setParcel(null); setParcelSearch(''); setError(''); setSubmitAttempted(false);
@@ -213,13 +212,8 @@ export function RaiseDisputePage() {
     const accepted = [];
 
     for (const file of incoming) {
-      const extension = file.name.split(".").pop()?.toLowerCase();
-      const hasAllowedExtension = file.type === "image/jpeg"
-        ? ["jpg", "jpeg"].includes(extension)
-        : extension === "png";
-
-      if (!ALLOWED_TYPES.has(file.type) || !hasAllowedExtension) {
-        setError("Evidence must be a JPG, JPEG, or PNG image.");
+      if (!isIssuePhoto(file)) {
+        setError(`Evidence must be a ${PHOTO_FORMATS} image.`);
         continue;
       }
       if (file.size > MAX_FILE_SIZE) {
@@ -277,28 +271,30 @@ export function RaiseDisputePage() {
   }
 
   return (
-    <ProtectedLayout pageHeading={false}>
-      <section className="raise-dispute-page animate-rise">
+    <ProtectedLayout pageHeading={false} showTopBar={!isPhone}>
+      <section className={`raise-dispute-page${isPhone ? ' is-phone-report' : ' animate-rise'}`}>
         <header className="workspace-page-heading issue-report-page-heading">
-          <button type="button" className="issue-report-back-button" aria-label="Back to issues" title="Back to issues" disabled={isSubmitting || Boolean(success)} onClick={() => navigate('/issues')}>
-            <ArrowLeft size={21} aria-hidden="true" />
-          </button>
-          <h1>Report an issue</h1>
+          {!isPhone && <button type="button" className="issue-report-back-button" aria-label="Back to issues" title="Back to issues" disabled={isSubmitting || Boolean(success)} onClick={() => navigate('/issues')}>
+            <ArrowLeft size={20} aria-hidden="true" />
+          </button>}
+          <h1 ref={reportHeading} tabIndex={-1}>Report an Issue</h1>
+          {isPhone && <button type="button" className="issue-detail-close" aria-label="Close report" disabled={isSubmitting || Boolean(success)} onClick={() => navigate('/issues')}><X size={19} aria-hidden="true" /></button>}
           <div className="issue-draft-heading">
             {draft.phase === 'editing' && draft.status === 'saved' && !success && <span className="issue-draft-status" role="status" title={draft.savedAt ? `Last saved ${formatMalaysiaDate(draft.savedAt, { hour: '2-digit', minute: '2-digit' })}` : undefined}><Check size={14} aria-hidden="true" />Draft saved</span>}
-            {draft.phase === 'editing' && draft.status === 'saving' && <span className="issue-draft-status" role="status">Saving draft...</span>}
+            {draft.phase === 'editing' && draft.status === 'saving' && <span className="sr-only issue-draft-status" role="status">Saving draft...</span>}
           </div>
         </header>
         <form ref={formRef} className="raise-dispute-form" onSubmit={handleSubmit}>
 
           {error && <div className="dispute-message error" role="alert"><AlertCircle size={18} /> {error}</div>}
-          {draft.error && <div className="dispute-message error issue-draft-error" role="alert"><AlertCircle size={18} aria-hidden="true" /><span>{draft.error}</span>{(draft.phase === 'load-error' || draft.status === 'error' || draft.status === 'conflict' || draft.phase === 'prompt' || draft.phase === 'account-changed') && <button type="button" onClick={() => draft.status === 'conflict' && draft.phase !== 'account-changed' ? setDraftConfirmation('reload') : draft.retry()}>{draft.phase === 'account-changed' ? 'Reopen page' : draft.status === 'conflict' || draft.phase === 'prompt' ? 'Reload draft' : 'Retry draft save'}</button>}</div>}
-          {(draft.phase === 'loading' || draft.phase === 'restoring') && <div className="issue-draft-loading" role="status"><Spinner label={draft.phase === 'loading' ? 'Checking for a saved draft...' : 'Restoring your draft and photos...'} /></div>}
+          {draft.error && <div className="dispute-message error issue-draft-error" role="alert"><AlertCircle size={18} aria-hidden="true" /><span>{draft.error}</span>{(draft.phase === 'load-error' || draft.status === 'error' || draft.status === 'conflict' || draft.phase === 'prompt' || draft.phase === 'account-changed') && <button type="button" onClick={() => draft.status === 'conflict' && draft.phase !== 'account-changed' ? setDraftConfirmation('reload') : draft.retry()}>{draft.phase === 'account-changed' ? 'Reopen Page' : draft.status === 'conflict' || draft.phase === 'prompt' ? 'Reload Draft' : 'Retry Draft Save'}</button>}</div>}
+          {(draft.phase === 'loading' || draft.phase === 'restoring') && <div className="issue-draft-loading"><LoadingSkeleton label={draft.phase === 'loading' ? 'Checking for a saved draft' : 'Restoring your draft and photos'} /></div>}
           {(draft.phase === 'prompt' || draft.phase === 'discarding') && <IssueDraftBanner savedAt={draft.savedDraft?.saved_at}
             busy={draft.phase === 'discarding'} onStartNew={() => setDraftConfirmation('discard')} onContinue={draft.continueDraft} />}
           {draft.phase === 'editing' && <>
           {onBehalf && <IssueReportPersonSelect value={reportingResident} onChange={changeReportingPerson} disabled={isSubmitting} />}
-          <IssueTypeSelect value={issueType} onChange={changeIssueType} disabled={isSubmitting} error={fieldErrors.issueType} />
+          <IssueTypeSelect value={issueType} onChange={changeIssueType} disabled={isSubmitting} error={fieldErrors.issueType}
+            label={onBehalf ? 'Issue Type' : undefined} placeholder={onBehalf ? 'Choose the type of issue' : undefined} />
 
           {issueType && <>
           {isOther && <fieldset className="issue-parcel-related">
@@ -310,22 +306,25 @@ export function RaiseDisputePage() {
             {(!onBehalf || reportingResident) && <IssueParcelSearch key={`${issueType}:${reportingResident?.user_id || ''}`} residentUserId={onBehalf ? reportingResident.user_id : undefined} value={parcel} onChange={setParcel} searchText={parcelSearch} onSearchChange={setParcelSearch} disabled={isSubmitting} error={fieldErrors.parcel} onNotFound={tracking => { setTrackingNumber(tracking.trim()); changeIssueType('PARCEL_NOT_IN_SYSTEM'); }} />}
             {parcel && <SelectedParcelDetails parcel={parcel} />}
           </> : isUnregistered && <>
-            <label className="dispute-form-field"><span>Tracking number <b>*</b></span><input value={trackingNumber} placeholder="Enter your tracking number" maxLength={120} required disabled={isSubmitting} aria-invalid={Boolean(fieldErrors.trackingNumber)} aria-describedby={fieldErrors.trackingNumber ? 'issue-tracking-error' : undefined} onChange={event => setTrackingNumber(event.target.value)} />{fieldErrors.trackingNumber && <small className="issue-field-error" id="issue-tracking-error" role="alert">{fieldErrors.trackingNumber}</small>}</label>
-            {trackingNumber.trim() && trackingMatch.status === 'loading' && <p className="issue-lookup-status" role="status">Checking for a registered parcel...</p>}
+            <label className="dispute-form-field"><span>Tracking number <b>*</b></span><input value={trackingNumber} placeholder="Enter your tracking number" maxLength={120} required disabled={isSubmitting} aria-invalid={Boolean(fieldErrors.trackingNumber || duplicateRegistered)} aria-describedby={duplicateRegistered ? 'issue-duplicate-error' : fieldErrors.trackingNumber ? 'issue-tracking-error' : undefined} onChange={event => setTrackingNumber(event.target.value)} />{fieldErrors.trackingNumber && <small className="issue-field-error" id="issue-tracking-error" role="alert">{fieldErrors.trackingNumber}</small>}
+              {duplicateRegistered && <small role="alert" id="issue-duplicate-error" className="issue-field-error">This tracking number is already registered in the system. If you’re experiencing an issue with this parcel, please select a different issue {onBehalf ? 'type' : 'category'}.</small>}
+            </label>
+            {trackingNumber.trim() && trackingMatch.status === 'loading' && <p className="sr-only issue-lookup-status" role="status">Checking for a registered parcel...</p>}
             {trackingMatch.status === 'error' && <p className="issue-lookup-status" role="alert">Unable to check for a registered parcel. <button type="button" onClick={() => setRetryTracking(value => value + 1)}>Retry</button></p>}
-            {duplicateRegistered && <section className="issue-duplicate-match" aria-label="Registered parcel found">
-              <div className="issue-duplicate-notice" role="status"><Info size={18} aria-hidden="true" /><p>This tracking number is already registered in the system. If you’re experiencing an issue with this parcel, please select a different issue type.</p>
-                <button type="button" className="dispute-secondary-button" onClick={requestIssueTypeChange}>Change Issue Type</button></div>
-            </section>}
             <div className="issue-delivery-fields">
               <IssueCourierSelect couriers={courierChoices} value={selectedCourier} status={courierStatus} disabled={fieldsDisabled} error={fieldErrors.courier || fieldErrors.otherCourierName}
                 customName={otherCourierName} onCustomNameChange={setOtherCourierName}
                 onChange={courier => { setCourierId(courier.courier_id); setCourierName(courier.courier_name); }} onRetry={() => setRetryCouriers(value => value + 1)} />
-              <label className="dispute-form-field"><span>Delivery Date <b>*</b></span><input type="date" value={deliveryDate} required disabled={fieldsDisabled} aria-invalid={Boolean(fieldErrors.deliveryDate)} onChange={event => setDeliveryDate(event.target.value)} />{fieldErrors.deliveryDate && <small className="issue-field-error" role="alert">{fieldErrors.deliveryDate}</small>}</label>
+              <div className="dispute-form-field">
+                <span id="issue-delivery-date-label">Delivery date <b aria-hidden="true">*</b></span>
+                <SingleDatePicker id="issue-delivery-date" labelId="issue-delivery-date-label" value={deliveryDate} onChange={setDeliveryDate}
+                  disabled={fieldsDisabled} invalid={Boolean(fieldErrors.deliveryDate)} describedBy={fieldErrors.deliveryDate ? 'issue-delivery-date-error' : undefined} />
+                {fieldErrors.deliveryDate && <small className="issue-field-error" id="issue-delivery-date-error" role="alert">{fieldErrors.deliveryDate}</small>}
+              </div>
             </div>
           </>}
 
-          {isOther && <label className="dispute-form-field"><span>Short Summary <b>*</b></span>
+          {isOther && <label className="dispute-form-field"><span>Short summary <b>*</b></span>
             <span className="dispute-description-control"><input value={summary} maxLength={60} required placeholder="Briefly describe your issue" disabled={isSubmitting} aria-invalid={Boolean(fieldErrors.summary)} onChange={event => setSummary(event.target.value)} />
               <span className="dispute-description-counter issue-summary-counter" aria-hidden="true">{summary.length} / 60</span></span>
             {fieldErrors.summary && <small className="issue-field-error" role="alert">{fieldErrors.summary}</small>}
@@ -339,15 +338,12 @@ export function RaiseDisputePage() {
                 maxLength={descriptionLimit}
                 rows={6}
                 required
-                aria-invalid={Boolean(fieldErrors.description)}
-                aria-describedby={fieldErrors.description ? 'issue-description-error' : undefined}
                 placeholder={isOther || isUnregistered ? REPORT_DESCRIPTION_PLACEHOLDER : 'Please provide as much detail as possible to help us investigate and resolve your issue faster.'}
                 onChange={(event) => setDescription(event.target.value)}
                 disabled={fieldsDisabled}
               />
               <span className="dispute-description-counter" aria-hidden="true">{description.length} / {descriptionLimit}</span>
             </span>
-            {fieldErrors.description && <small className="issue-field-error" id="issue-description-error" role="alert">{fieldErrors.description}</small>}
           </label>
 
           <IssuePhotoUpload
@@ -372,8 +368,8 @@ export function RaiseDisputePage() {
             </div>
           </aside>}
             <div className="issue-report-submit">
-              <button className="dispute-primary-button" type="submit" disabled={!isValid || isSubmitting || draft.status === 'conflict'}>
-                {success ? <><Check size={17} aria-hidden="true" />Submitted</> : isSubmitting ? <Spinner label="Submitting..." /> : <><MessageSquareWarning size={17} aria-hidden="true" />Submit Issue</>}
+              <button className="dispute-primary-button" type="submit" aria-busy={isSubmitting} disabled={!isValid || isSubmitting || draft.status === 'conflict'}>
+                {success ? 'Submitted' : 'Submit Issue'}
               </button>
             </div>
           </div>

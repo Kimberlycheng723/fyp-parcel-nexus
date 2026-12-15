@@ -15,6 +15,7 @@ import {
   createStaffIssueRecord,
   getStaffIssueParcels,
   getIssueReportResidents,
+  getIssueReportRecipientPhoto,
   deleteResidentDisputeRecord,
   getDisputeEvidence,
   getDisputeHistoryRecords,
@@ -63,6 +64,7 @@ router.get("/eligible-parcels", requireRole("RESIDENT"), asyncHandler(getEligibl
 router.get('/couriers', requireRole('RESIDENT', 'ADMIN', 'GUARD'), asyncHandler(getIssueCouriers));
 router.get('/tracking-check', requireRole('RESIDENT', 'ADMIN', 'GUARD'), asyncHandler(getIssueTrackingCheck));
 router.get('/report-recipients', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueReportResidents));
+router.get('/report-recipients/:userId/photo', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueReportRecipientPhoto));
 router.get('/collaboration-staff', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueCollaborationStaff));
 router.get('/invitations', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueInvitations));
 router.get('/on-behalf/draft', requireRole('ADMIN', 'GUARD'), asyncHandler(getStaffIssueDraft));

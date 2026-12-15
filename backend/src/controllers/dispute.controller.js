@@ -15,6 +15,7 @@ import {
   createStaffIssue,
   listStaffIssueParcels,
   listIssueReportResidents,
+  getIssueReportResidentPhoto,
   deleteResidentDispute,
   getDispute,
   getDisputeEvidenceFile,
@@ -39,6 +40,7 @@ import {
 
 const ERROR_RESPONSES = Object.freeze({
   INVALID_RESOLUTION_RESPONSE: [400, 'Explain how this issue was resolved using 1 to 2000 characters.'],
+  INVALID_CLOSURE_OUTCOME: [400, 'Enter a closure outcome using 1 to 200 characters.'],
   INVALID_MENTIONS: [400, 'Mention up to 10 active Admins or Guards in a staff-only message. You cannot mention yourself.'],
   COLLABORATION_NOT_INVITED: [403, 'You do not have a pending invitation to this handling team.'],
   COLLABORATION_ALREADY_INVITED: [409, 'This staff member is already handling the issue.'],
@@ -50,7 +52,12 @@ const ERROR_RESPONSES = Object.freeze({
   ISSUE_HANDLER_LIMIT: [409, 'All 5 handler slots are occupied. A handler must leave before another person can be added.'],
   HANDLER_NOT_FOUND: [409, 'This staff member is no longer handling the issue.'],
   INVALID_HANDLER_REASON: [400, 'The optional reason must be text of up to 1000 characters.'],
+  INVALID_INVESTIGATION_SUCCESSOR: [409, 'Choose another active admin to take over the investigation before leaving.'],
+  INVALID_HANDOVER_SUCCESSOR: [409, 'Choose another active guard or admin to take over the issue before leaving.'],
+  HANDOVER_NOT_REQUIRED: [409, 'Another handler is already assigned. Refresh the issue before leaving.'],
   ISSUE_NOT_UNDER_REVIEW: [409, 'Start review before adding handlers.'],
+  ISSUE_SELF_ASSIGN_REVIEW_ONLY: [409, 'You can assign yourself to issues in review. Admins can also join investigations.'],
+  ISSUE_ALREADY_HAS_HANDLER: [409, 'This issue already has a handler. Ask an assigned handler or admin to add you.'],
   INVALID_REPORT_RESIDENT: [400, 'Select a valid resident.'],
   REPORT_RESIDENT_NOT_FOUND: [404, 'The selected resident must be active and assigned to an existing unit.'],
   INVALID_DRAFT_PAYLOAD: [400, 'Draft fields must be valid: use a summary up to 60 characters, parcel search/tracking/courier text up to 120 characters, a description up to 4000 characters, a valid courier selection, and a valid delivery date or blank.'],
@@ -59,12 +66,13 @@ const ERROR_RESPONSES = Object.freeze({
   FORBIDDEN: [403, "You do not have permission to access Issue Management."],
   INVALID_PARCEL_ID: [400, "Parcel ID format is invalid."],
   PARCEL_ID_REQUIRED: [400, "Select one of your registered parcels for this issue type."],
-  PARCEL_LINK_NOT_ALLOWED: [400, "Parcel Not In System cannot be linked to a registered parcel."],
+  PARCEL_LINK_NOT_ALLOWED: [400, "Parcel not in system cannot be linked to a registered parcel."],
   PARCEL_NOT_FOUND: [404, "The selected parcel is not available for your unit. Choose a Pending or Collected parcel."],
   REPORTED_TRACKING_REQUIRED: [400, "Enter a tracking number when reporting without a registered parcel."],
   INVALID_REPORTED_COURIER: [400, 'Select an active courier from the list, or choose Other.'],
   REPORTED_COURIER_NAME_REQUIRED: [400, 'Enter the courier name when choosing Other.'],
   DELIVERY_DATE_REQUIRED: [400, 'Delivery date is required.'],
+  ISSUE_DELIVERY_DETAILS_REQUIRED: [400, 'Tracking number, courier, and delivery date are required.'],
   INVALID_SUMMARY: [400, 'Short summary is required and must be at most 60 characters.'],
   INVALID_OTHER_DESCRIPTION: [400, 'Description is required and must be at most 1000 characters for Other issues.'],
   PARCEL_ALREADY_REGISTERED: [409, 'This tracking number is already registered in the system. If you\u2019re experiencing an issue with this parcel, please select a different issue type.'],
@@ -74,6 +82,7 @@ const ERROR_RESPONSES = Object.freeze({
   INVALID_EVIDENCE_ID: [400, "Evidence ID format is invalid."],
   EVIDENCE_NOT_FOUND: [404, "Issue evidence was not found."],
   INVALID_ISSUE_TYPE: [400, "Issue type is invalid."],
+  ISSUE_CATEGORY_CHANGE_NOT_ALLOWED: [400, "You cannot change this issue to the selected category."],
   INVALID_REPORTED_PARCEL: [400, 'Tracking number and courier must be text of up to 120 characters. Enter a valid delivery date or leave it blank.'],
   INVALID_DESCRIPTION: [400, "Description is required and must be at most 4000 characters."],
   EVIDENCE_LIMIT: [400, "A issue can include a maximum of 3 evidence images."],
@@ -81,15 +90,18 @@ const ERROR_RESPONSES = Object.freeze({
   DISPUTE_NOT_OPEN: [409, "Only a submitted issue can be edited or deleted."],
   INVALID_MESSAGE: [400, "Enter a message of up to 2000 characters or attach a photo."],
   MESSAGE_PHOTO_NOT_FOUND: [404, "Message photo was not found."],
+  REPORT_RECIPIENT_PHOTO_NOT_FOUND: [404, "No profile photo."],
   INVALID_MESSAGE_SELECTION: [400, 'Select up to 100 resident messages from this issue.'],
   CONVERSATION_READ_ONLY: [409, "The conversation is read-only because this issue is closed."],
+  ISSUE_REVIEW_REQUIRED_TO_REPLY: [409, 'Start the review before replying to the resident.'],
+  ISSUE_HANDLER_REQUIRED_TO_REPLY: [403, 'Guards must be assigned to this issue to reply to the resident.'],
   INVALID_ASSIGNMENT_FILTER: [400, "Assignment filter is invalid."],
   INVALID_ISSUE_AGE_FILTER: [400, "Issue age filter is invalid."],
   INVALID_SORT: [400, "Issue sort option is invalid."],
   INVALID_DATE_RANGE: [400, "Choose a valid issue date range of up to 366 days."],
   INVALID_STATUS: [400, "Issue status is invalid."],
   INVALID_TRANSITION: [409, "This issue status transition is not allowed for your role."],
-  NOT_ASSIGNED_HANDLER: [403, 'Only a current handler can add staff. Status changes require a current handler or an Admin.'],
+  NOT_ASSIGNED_HANDLER: [403, 'Only a current handler or an Admin can add staff or change the issue status.'],
   ADMIN_NOTES_FORBIDDEN: [403, "Guards cannot update Admin resolution notes."],
   GUARD_RESPONSE_FORBIDDEN: [403, "Admins cannot update the Guard response."],
   GUARD_RESPONSE_REQUIRED: [400, "Guard response is required."],
@@ -200,6 +212,14 @@ export async function getIssueReportResidents(req, res) {
   return sendResult(res, await listIssueReportResidents({ requester: req.user, filters: req.query }));
 }
 
+export async function getIssueReportRecipientPhoto(req, res) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const result = await getIssueReportResidentPhoto({ requester: req.user, userId: req.params.userId });
+  if (result.error) return sendResult(res, result);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.type(result.photo.profile_photo_type).send(result.photo.profile_photo);
+}
+
 export async function getStaffIssueParcels(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   return sendResult(res, await listStaffIssueParcels({ requester: req.user, filters: req.query }));
@@ -283,7 +303,7 @@ export async function getDisputeMessageRecords(req, res) {
 
 export async function markDisputeMessagesReadRecord(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
-  return sendResult(res, await markDisputeMessagesRead({ requester: req.user, disputeId: req.params.disputeId, messageIds: req.body.message_ids }));
+  return sendResult(res, await markDisputeMessagesRead({ requester: req.user, disputeId: req.params.disputeId, messageIds: req.body.message_ids, scope: req.body.scope }));
 }
 
 export async function createDisputeMessageRecord(req, res) {
@@ -324,7 +344,7 @@ export async function getDisputeMessagePhoto(req, res, next) {
   });
   if (result.error) return sendResult(res, result);
   const { photo_filename: filename, photo_mime_type: mime } = result.photo;
-  if (!/^\d+-[0-9a-f-]{36}\.(jpg|png)$/.test(filename) || !['image/jpeg', 'image/png'].includes(mime)) {
+  if (!/^\d+-[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename) || !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
     return sendResult(res, { error: 'MESSAGE_PHOTO_NOT_FOUND' });
   }
   res.type(mime);
@@ -358,7 +378,7 @@ export async function assignIssueToSelfRecord(req, res) {
 }
 
 export async function leaveIssueRecord(req, res) {
-  return sendResult(res, await leaveIssue({ requester: req.user, disputeId: req.params.disputeId, reason: req.body.reason }));
+  return sendResult(res, await leaveIssue({ requester: req.user, disputeId: req.params.disputeId, reason: req.body.reason, successorId: req.body.successor_user_id }));
 }
 
 export async function removeIssueHandlerRecord(req, res) {

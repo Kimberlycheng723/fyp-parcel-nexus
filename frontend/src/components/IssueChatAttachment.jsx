@@ -2,6 +2,7 @@ import { Camera, ImagePlus, Paperclip, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GuidedParcelCamera } from './GuidedParcelCamera.jsx';
+import { isIssuePhoto, ISSUE_PHOTO_ACCEPT, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -31,10 +32,8 @@ export function IssueChatAttachment({ photo, onChange, disabled, preview = false
 
   function select(file) {
     if (!file) return;
-    const supported = (file.type === 'image/jpeg' && /\.jpe?g$/i.test(file.name))
-      || (file.type === 'image/png' && /\.png$/i.test(file.name));
-    if (!supported || !file.size || file.size > MAX_BYTES) {
-      setError('Choose a JPG or PNG photo up to 5 MB.');
+    if (!isIssuePhoto(file) || !file.size || file.size > MAX_BYTES) {
+      setError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`);
       return;
     }
     setError('');
@@ -58,7 +57,7 @@ export function IssueChatAttachment({ photo, onChange, disabled, preview = false
     onKeyDown={event => {
       if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
     }}>
-    <input ref={input} hidden type="file" accept="image/jpeg,image/png" aria-label="Choose chat photo"
+    <input ref={input} hidden type="file" accept={ISSUE_PHOTO_ACCEPT} aria-label="Choose chat photo"
       onChange={event => { select(event.target.files?.[0]); event.target.value = ''; }} />
     <button ref={trigger} className="issue-chat-attach-trigger" type="button" title="Attach photo" aria-label="Attach photo"
       aria-expanded={open && !disabled} aria-controls={open && !disabled ? id : undefined} disabled={disabled}

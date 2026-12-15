@@ -1,4 +1,6 @@
 import { pool } from "../db/pool.js";
+import { residentAvatarInitial } from '../../shared/residentAvatar.mjs';
+import { residentIssueReplyMessage } from '../utils/notificationCopy.js';
 import { emitToUser } from "../realtime/socket.js";
 import {
   deliverPersistedNotification,
@@ -9,9 +11,10 @@ import { ISSUE_TYPES, validateCreateIssue, validateReportedParcel } from '../uti
 import { parseDraftVersion } from '../utils/issueDrafts.js';
 import { clearLockedIssueDraft, getActiveResidentUnit, lockResidentIssueDraft, lockStaffIssueDraft, removeDraftEvidence } from './issueDraft.service.js';
 import { getActiveCourierById, listActiveCouriers } from './courier.service.js';
-import { issueCollaboratorsSelect, issueMessagesSelect, issueLatestActivityTime, issueHandledBy, issueOpenOverWeek, residentIssueUpdateJoin } from '../utils/issueCardSql.js';
+import { issueCollaboratorsSelect, issueMessagesSelect, issueLatestActivityTime, issueHandledBy, issueUnreadMentionsViewer, issueUnassigned, issueOpenOverWeek, residentIssueUpdateJoin } from '../utils/issueCardSql.js';
 import { validateResolutionResponse } from '../utils/issueResolution.js';
-import { canTransitionIssue } from '../utils/issueWorkflow.js';
+import { canTransitionIssue, residentIssueStatusNotice } from '../utils/issueWorkflow.js';
+import { DISPUTE_ISSUE_TYPES as issueCategories, canChangeResidentIssueCategory, disputeIssueLabel } from '../../shared/issueLabels.mjs';
 
 export const DISPUTE_ISSUE_TYPES = ISSUE_TYPES;
 
@@ -25,9 +28,6 @@ export const DISPUTE_STATUSES = Object.freeze([
 
 const ISSUE_TYPE_SET = new Set(DISPUTE_ISSUE_TYPES);
 const STATUS_SET = new Set(DISPUTE_STATUSES);
-const COMMUNITY_ALERT_TYPES = new Set([
-  'MISSING_PARCEL'
-]);
 const STAFF_ROLES = new Set(["GUARD", "ADMIN"]);
 const MAX_DISPUTE_MESSAGE_LENGTH = 2000;
 
@@ -79,6 +79,8 @@ const disputeSelect = (viewer = 'NULL::uuid', activityTime = issueLatestActivity
   COALESCE(d.reporter_unit_reference, u.full_unit_code) AS full_unit_code,
   resident.first_name AS resident_first_name,
   resident.last_name AS resident_last_name,
+  resident.email AS resident_email,
+  CASE WHEN resident.status = 'ACTIVE' THEN resident.profile_photo_updated_at END AS resident_photo_updated_at,
   assigned.first_name AS assigned_first_name,
   assigned.last_name AS assigned_last_name,
   assigned.role AS assigned_role,
@@ -173,11 +175,14 @@ function toSafeDispute(row, { includePrivateStaffFields = false } = {}) {
     dispute.handler_limit = 5;
     dispute.occupied_handler_slots = dispute.collaborators.length;
     dispute.staff_mention_count = Number(row.staff_mention_count || 0);
+    dispute.unread_staff_mention_count = Number(row.unread_staff_mention_count || 0);
     dispute.resident_awaiting_reply = row.status !== 'RESOLVED' && row.resident_awaiting_reply === true;
     dispute.resident = {
       user_id: row.resident_user_id,
       name: displayName(row.resident_first_name, row.resident_last_name),
-      unit_full_code: row.full_unit_code
+      unit_full_code: row.full_unit_code,
+      profile_photo_updated_at: row.resident_photo_updated_at,
+      avatar_initial: residentAvatarInitial(row.resident_email)
     };
   }
 
@@ -221,6 +226,8 @@ async function persistRecipientNotifications({
   dispute,
   title,
   message,
+  copy,
+  pushVariant,
   eventKey,
   staffOnly = false
 }) {
@@ -236,69 +243,12 @@ async function persistRecipientNotifications({
       client,
       recipientUserId,
       type: "DISPUTE_UPDATED",
-      title,
-      message,
+      title: copy?.title ?? title,
+      message: copy?.message ?? message,
+      pushVariant,
       relatedParcelId: dispute.parcel_id,
       relatedDisputeId: dispute.dispute_id,
-      deduplicationKey: `dispute:${dispute.dispute_id}:${eventKey}:${recipientUserId}`,
-      emailSubject: `${title} - ${dispute.dispute_reference}`
-    });
-
-    if (envelope) {
-      envelopes.push(envelope);
-    }
-  }
-
-  return envelopes;
-}
-
-function maskTrackingNumber(trackingNumber) {
-  const normalized = normalizeText(trackingNumber, 100);
-
-  if (normalized.length <= 4) {
-    return "****";
-  }
-
-  if (normalized.length <= 7) {
-    return `${normalized.slice(0, 2)}***${normalized.slice(-2)}`;
-  }
-
-  return `${normalized.slice(0, 3)}****${normalized.slice(-4)}`;
-}
-
-async function persistCommunityAlerts({ client, dispute }) {
-  if (!dispute.parcel_id || !COMMUNITY_ALERT_TYPES.has(dispute.issue_type)) {
-    return [];
-  }
-
-  const residentsResult = await client.query(
-    `
-      SELECT user_id
-      FROM users
-      WHERE role = 'RESIDENT'
-        AND status = 'ACTIVE'
-        AND user_id <> $1
-      ORDER BY user_id
-    `,
-    [dispute.resident_user_id]
-  );
-  const title = 'Missing parcel alert';
-  const message = [
-    "A parcel has been reported missing.",
-    `Courier: ${dispute.courier_name}.`,
-    `Tracking: ${maskTrackingNumber(dispute.tracking_number)}.`,
-    "Please check whether you may have collected it by mistake and contact management if needed."
-  ].join(" ");
-  const envelopes = [];
-
-  for (const resident of residentsResult.rows) {
-    const envelope = await persistNotification({
-      client,
-      recipientUserId: resident.user_id,
-      type: "PARCEL_COMMUNITY_ALERT",
-      title,
-      message,
-      deduplicationKey: `community-alert:${dispute.dispute_id}:${resident.user_id}`
+      deduplicationKey: `dispute:${dispute.dispute_id}:${eventKey}:${recipientUserId}`
     });
 
     if (envelope) {
@@ -311,6 +261,13 @@ async function persistCommunityAlerts({ client, dispute }) {
 
 async function deliverNotifications(envelopes) {
   await Promise.all(envelopes.map((envelope) => deliverPersistedNotification(envelope)));
+}
+
+// Notifications are saved before COMMIT; sending them (socket, push, email) can take seconds,
+// so it runs after the response instead of delaying the user's action.
+function deliverNotificationsInBackground(envelopes, context) {
+  if (!envelopes?.length) return;
+  void deliverNotifications(envelopes).catch(error => console.error(`Unable to deliver ${context} notifications`, error));
 }
 
 async function emitDisputeChanged(disputeId, action, residentId = null) {
@@ -353,18 +310,28 @@ export async function listIssueReportResidents({ requester, filters = {} }) {
   const limit = toPositiveInteger(filters.limit, 20, 100);
   const search = normalizeText(filters.search, 254);
   const result = await pool.query(`SELECT u.user_id, u.first_name, u.last_name, u.email, u.role, u.status,
-    unit.unit_id, unit.full_unit_code, COUNT(*) OVER() AS total_count
+    u.profile_photo_updated_at, unit.unit_id, unit.full_unit_code, COUNT(*) OVER() AS total_count
     FROM users u INNER JOIN units unit ON unit.unit_id = u.unit_id
     WHERE u.role = 'RESIDENT' AND u.status = 'ACTIVE'
       AND ($1 = '' OR strpos(lower(u.email), lower($1)) > 0 OR strpos(lower(unit.full_unit_code), lower($1)) > 0)
     ORDER BY unit.full_unit_code, u.email, u.user_id LIMIT $2 OFFSET $3`, [search, limit, (page - 1) * limit]);
   const total = Number(result.rows[0]?.total_count || 0);
   return {
-    residents: result.rows.map(({ user_id, first_name, last_name, email, role, status, unit_id, full_unit_code }) => ({
-      user_id, first_name, last_name, email, role, status, unit: { unit_id, full_unit_code }
+    residents: result.rows.map(({ user_id, first_name, last_name, email, role, status, unit_id, full_unit_code, profile_photo_updated_at }) => ({
+      user_id, first_name, last_name, email, role, status, profile_photo_updated_at, unit: { unit_id, full_unit_code }
     })),
     pagination: { page, limit, total, total_pages: Math.ceil(total / limit) }
   };
+}
+
+export async function getIssueReportResidentPhoto({ requester, userId }) {
+  if (!['ADMIN', 'GUARD'].includes(requester?.role) || !requester.user_id) return { error: 'FORBIDDEN' };
+  if (!isUuid(userId)) return { error: 'DISPUTE_NOT_FOUND' };
+  const { rows: [photo] } = await pool.query(`SELECT u.profile_photo, u.profile_photo_type
+    FROM users u INNER JOIN units unit ON unit.unit_id = u.unit_id
+    WHERE u.user_id = $1 AND u.role = 'RESIDENT' AND u.status = 'ACTIVE'`, [userId]);
+  if (!photo?.profile_photo || !['image/jpeg', 'image/png'].includes(photo.profile_photo_type)) return { error: 'REPORT_RECIPIENT_PHOTO_NOT_FOUND' };
+  return { photo };
 }
 
 export async function listStaffIssueParcels({ requester, filters = {} }) {
@@ -636,19 +603,23 @@ async function createIssueReport({ requester, input, files, residentUserId, onBe
       dispute,
       title: "New issue raised",
       message: `Issue ${dispute.dispute_reference} requires Guard review.`,
+      copy: { title: `New issue: ${disputeIssueLabel(issueType)}`,
+        message: `Issue ${dispute.dispute_reference} (${disputeIssueLabel(issueType)}) was submitted for unit ${identity.full_unit_code} and is waiting for review.` },
+      pushVariant: 'ISSUE_REPORTED',
       eventKey: "opened"
     });
-    envelopes.push(...await persistCommunityAlerts({ client, dispute }));
     if (onBehalf) envelopes.push(...await persistRecipientNotifications({
       client, recipientIds: [residentUserId], dispute, title: 'Issue submitted on your behalf',
-      message: `Management submitted issue ${dispute.dispute_reference} on your behalf. Its status is Submitted.`, eventKey: 'reported-on-behalf'
+      message: `Management submitted issue ${dispute.dispute_reference} on your behalf. Its status is Submitted.`,
+      copy: { message: `Management submitted issue ${dispute.dispute_reference} for your unit. You can follow its progress on the Issues page.` },
+      pushVariant: 'ISSUE_ON_BEHALF', eventKey: 'reported-on-behalf'
     }));
 
     const draftVersion = await clearLockedIssueDraft(client, requester.user_id);
     await client.query("COMMIT");
     transactionOpen = false;
     await removeDraftEvidence(draftRow.evidence);
-    await deliverNotifications(envelopes);
+    deliverNotificationsInBackground(envelopes, 'issue report');
     await emitDisputeChanged(dispute.dispute_id, "CREATED");
 
     const created = await getDisputeRow(dispute.dispute_id);
@@ -675,6 +646,7 @@ export async function listDisputes({ requester, filters = {} }) {
   const issueType = normalizeEnum(filters.issue_type);
   const search = normalizeText(filters.search, 120);
   const assignment = normalizeEnum(filters.assignment);
+  const namedHandler = typeof filters.assignment === 'string' && isUuid(assignment);
   const resident = requester.role === 'RESIDENT';
   const openOverWeek = filters.open_over_week === 'true';
   if (filters.open_over_week !== undefined && !openOverWeek) return { error: 'INVALID_ISSUE_AGE_FILTER' };
@@ -687,7 +659,7 @@ export async function listDisputes({ requester, filters = {} }) {
 
   if (status && !STATUS_SET.has(status) && !reviewGroup) return { error: "INVALID_STATUS" };
   if (issueType && !ISSUE_TYPE_SET.has(issueType)) return { error: "INVALID_ISSUE_TYPE" };
-  if (assignment && !["MINE", "UNASSIGNED", "INVITED"].includes(assignment)) {
+  if (assignment && !namedHandler && !["MINE", "UNREAD_MENTIONS", "UNASSIGNED", "INVITED"].includes(assignment)) {
     return { error: "INVALID_ASSIGNMENT_FILTER" };
   }
   if (!["NEWEST", "OLDEST", "LATEST_ACTIVITY", ...(resident ? ['RECENTLY_UPDATED', 'OLDEST_UPDATED', 'UNREAD_FIRST'] : ['OLDEST_ACTIVITY'])].includes(sort)) {
@@ -726,6 +698,13 @@ export async function listDisputes({ requester, filters = {} }) {
   if (search) {
     params.push(resident ? search.replace(/[\\%_]/g, '\\$&') : search);
     const index = params.length;
+    const categoryQuery = search.toLowerCase();
+    const categoryCodes = issueCategories.filter(({ label }) => label.toLowerCase().includes(categoryQuery)).map(({ value }) => value);
+    let categoryMatch = '';
+    if (categoryCodes.length) {
+      params.push(categoryCodes);
+      categoryMatch = `OR d.issue_type::text = ANY($${params.length}::text[])`;
+    }
     where.push(resident ? `(
       d.dispute_reference ILIKE '%' || $${index} || '%'
       OR d.legacy_dispute_reference ILIKE '%' || $${index} || '%'
@@ -733,13 +712,7 @@ export async function listDisputes({ requester, filters = {} }) {
       OR p.tracking_number ILIKE '%' || $${index} || '%'
       OR COALESCE(c.courier_name, d.reported_courier_name) ILIKE '%' || $${index} || '%'
       OR d.summary ILIKE '%' || $${index} || '%'
-      OR (CASE d.issue_type
-        WHEN 'MISSING_PARCEL' THEN 'Missing Parcel'
-        WHEN 'INCORRECT_COLLECTION_STATUS' THEN 'Unrecognized Collection'
-        WHEN 'INCORRECT_PARCEL_DETAILS' THEN 'Wrong Parcel'
-        WHEN 'PARCEL_NOT_IN_SYSTEM' THEN 'Parcel Not In System'
-        WHEN 'OTHER' THEN 'Other'
-      END) ILIKE '%' || $${index} || '%'
+      ${categoryMatch}
     )` : `(
       d.dispute_reference ILIKE '%' || $${index} || '%'
       OR d.legacy_dispute_reference ILIKE '%' || $${index} || '%'
@@ -750,16 +723,22 @@ export async function listDisputes({ requester, filters = {} }) {
       OR c.courier_name ILIKE '%' || $${index} || '%'
       OR c.courier_code ILIKE '%' || $${index} || '%'
       OR u.full_unit_code ILIKE '%' || $${index} || '%'
+      OR room.name ILIKE '%' || $${index} || '%'
+      OR (d.issue_type = 'OTHER' AND d.summary ILIKE '%' || $${index} || '%')
+      ${categoryMatch}
     )`);
   }
-  if (assignment === "MINE") {
+  if (assignment === "MINE" || namedHandler) {
+    if (!STAFF_ROLES.has(requester.role)) return { error: "FORBIDDEN" };
+    params.push(namedHandler ? assignment.toLowerCase() : requester.user_id);
+    where.push(issueHandledBy(`$${params.length}`));
+  } else if (assignment === "UNREAD_MENTIONS") {
     if (!STAFF_ROLES.has(requester.role)) return { error: "FORBIDDEN" };
     params.push(requester.user_id);
-    where.push(issueHandledBy(`$${params.length}`));
+    where.push(issueUnreadMentionsViewer(`$${params.length}`));
   } else if (assignment === "UNASSIGNED") {
     if (!STAFF_ROLES.has(requester.role)) return { error: "FORBIDDEN" };
-    where.push(`NOT EXISTS (SELECT 1 FROM dispute_collaborators dc JOIN users hu ON hu.user_id = dc.user_id
-      WHERE dc.dispute_id = d.dispute_id AND dc.joined_at IS NOT NULL AND dc.ended_at IS NULL AND hu.status = 'ACTIVE' AND hu.role IN ('ADMIN', 'GUARD'))`);
+    where.push(issueUnassigned);
   } else if (assignment === 'INVITED') {
     if (!STAFF_ROLES.has(requester.role)) return { error: 'FORBIDDEN' };
     params.push(requester.user_id);
@@ -772,7 +751,7 @@ export async function listDisputes({ requester, filters = {} }) {
     LATEST_ACTIVITY: "latest_activity_at DESC, d.dispute_id DESC",
     OLDEST_ACTIVITY: "latest_activity_at ASC, d.dispute_id ASC",
     RECENTLY_UPDATED: "latest_activity_at DESC, d.dispute_id DESC",
-    UNREAD_FIRST: "has_unread_staff_reply DESC, latest_activity_at DESC, d.dispute_id DESC",
+    UNREAD_FIRST: "(resident_unread.total > 0) DESC, latest_activity_at DESC, d.dispute_id DESC",
     OLDEST_UPDATED: "latest_activity_at ASC, d.dispute_id ASC"
   }[sort];
   params.push(limit, offset);
@@ -788,8 +767,12 @@ export async function listDisputes({ requester, filters = {} }) {
             WHERE reply.dispute_id = d.dispute_id AND reply.sender_user_id <> d.resident_user_id
               AND NOT reply.is_internal AND NOT reply.is_resolution
           ) END AS resident_reply_count,
-          EXISTS (
-            SELECT 1 FROM dispute_messages reply
+          resident_unread.total AS unread_staff_reply_count,` : ''}
+        ${!resident ? `COUNT(*) FILTER (WHERE ${issueUnassigned}) OVER() AS unassigned_count,` : ''}
+        COUNT(*) OVER() AS total_count
+      FROM disputes d
+      ${resident ? `${residentIssueUpdateJoin}
+        CROSS JOIN LATERAL (SELECT COUNT(*)::integer AS total FROM dispute_messages reply
             JOIN users sender ON sender.user_id = reply.sender_user_id
             WHERE reply.dispute_id = d.dispute_id AND sender.role IN ('ADMIN', 'GUARD')
               AND NOT reply.is_internal AND NOT reply.is_resolution
@@ -797,10 +780,7 @@ export async function listDisputes({ requester, filters = {} }) {
                 SELECT 1 FROM dispute_message_reads receipt
                 WHERE receipt.message_id = reply.message_id AND receipt.user_id = d.resident_user_id
               )
-          ) AS has_unread_staff_reply,` : ''}
-        COUNT(*) OVER() AS total_count
-      FROM disputes d
-      ${resident ? residentIssueUpdateJoin : ''}
+        ) resident_unread` : ''}
       LEFT JOIN parcels p ON p.parcel_id = d.parcel_id
       LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
       ${disputeCourierJoins}
@@ -819,7 +799,7 @@ export async function listDisputes({ requester, filters = {} }) {
   return {
     disputes: result.rows.map((row) => ({
       ...toSafeDispute(row, { includePrivateStaffFields: !resident }),
-      ...(resident && { has_unread_staff_reply: row.has_unread_staff_reply, latest_update: {
+      ...(resident && { has_unread_staff_reply: Number(row.unread_staff_reply_count) > 0, unread_staff_reply_count: Number(row.unread_staff_reply_count || 0), latest_update: {
         kind: row.resident_update_kind,
         at: row.latest_activity_at,
         ...(row.resident_update_kind === 'STAFF_REPLY' && { reply_count: Number(row.resident_reply_count) })
@@ -829,6 +809,7 @@ export async function listDisputes({ requester, filters = {} }) {
       page,
       limit,
       total,
+      ...(!resident && { unassigned: Number(result.rows[0]?.unassigned_count || 0) }),
       total_pages: Math.ceil(total / limit)
     }
   };
@@ -875,13 +856,21 @@ export async function getDisputeHistory({ requester, disputeId }) {
         history.action,
         history.reason,
         history.subject_user_id,
+        subject.first_name AS subject_first_name,
+        subject.last_name AS subject_last_name,
+        related.first_name AS related_first_name,
+        related.last_name AS related_last_name,
         history.created_at,
         actor.user_id AS actor_user_id,
         actor.first_name,
         actor.last_name,
-        actor.role AS actor_role
+        actor.email AS actor_email,
+        actor.role AS actor_role,
+        CASE WHEN actor.status = 'ACTIVE' THEN actor.profile_photo_updated_at END AS actor_photo_updated_at
       FROM dispute_status_history history
       LEFT JOIN users actor ON actor.user_id = history.actor_user_id
+      LEFT JOIN users subject ON subject.user_id = history.subject_user_id
+      LEFT JOIN users related ON related.user_id = history.related_user_id
       WHERE history.dispute_id = $1
       ORDER BY history.created_at ASC, history.history_id ASC
     `,
@@ -900,12 +889,19 @@ export async function getDisputeHistory({ requester, disputeId }) {
       action: event.action,
       reason: requester.role === 'RESIDENT' ? null : event.reason,
       subject_user_id: requester.role === 'RESIDENT' ? null : event.subject_user_id,
+      // Current names, so notes that mention another staff member follow later renames.
+      subject_name: requester.role === 'RESIDENT' ? null : displayName(event.subject_first_name, event.subject_last_name) || null,
+      related_name: requester.role === 'RESIDENT' ? null : displayName(event.related_first_name, event.related_last_name) || null,
       created_at: event.created_at,
       actor: event.actor_user_id && (requester.role !== 'RESIDENT' || event.actor_role === 'RESIDENT')
         ? {
             user_id: event.actor_user_id,
             name: displayName(event.first_name, event.last_name),
-            role: event.actor_role
+            role: event.actor_role,
+            ...(STAFF_ROLES.has(requester.role) && {
+              profile_photo_updated_at: event.actor_photo_updated_at,
+              ...(event.actor_role === 'RESIDENT' && { avatar_initial: residentAvatarInitial(event.actor_email) })
+            })
           }
         : null
     }))
@@ -988,6 +984,12 @@ export async function updateResidentDispute({ requester, disputeId, input, files
       return { error: "DISPUTE_NOT_OPEN" };
     }
 
+    if (!canChangeResidentIssueCategory(current.issue_type, issueType)) {
+      await client.query("ROLLBACK");
+      transactionOpen = false;
+      return { error: 'ISSUE_CATEGORY_CHANGE_NOT_ALLOWED' };
+    }
+
     const summary = Object.hasOwn(input, 'summary') ? (typeof input.summary === 'string' ? input.summary.trim() : '') : current.summary;
     if (issueType === 'OTHER' && ((Object.hasOwn(input, 'summary') && !summary) || (summary && (summary.length > 60 || /[\x00-\x1f\x7f]/.test(summary))))) {
       await client.query('ROLLBACK'); transactionOpen = false;
@@ -1028,6 +1030,11 @@ export async function updateResidentDispute({ requester, disputeId, input, files
     const fields = ['reported_tracking_number', 'reported_courier_name', 'reported_delivery_date'];
     const [trackingNumber, courier, deliveryDate] = fields.map(field =>
       Object.hasOwn(input, field) ? reported.value[field] : current[field]);
+    if (issueType === 'PARCEL_NOT_IN_SYSTEM' && !current.parcel_id && !(trackingNumber && courier && deliveryDate)) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return { error: 'ISSUE_DELIVERY_DETAILS_REQUIRED' };
+    }
     const nextSummary = issueType === 'OTHER' ? summary : null;
     const changes = {};
     for (const [field, before, after] of [
@@ -1159,7 +1166,7 @@ export async function deleteResidentDispute({ requester, disputeId }) {
   finally { client.release(); }
 }
 
-function toSafeDisputeMessage(row, hideStaffIdentity = false) {
+function toSafeDisputeMessage(row, { hideStaffIdentity = false, residentUnit } = {}) {
   return {
     message_id: row.message_id,
     message: row.message,
@@ -1167,17 +1174,23 @@ function toSafeDisputeMessage(row, hideStaffIdentity = false) {
     ...(row.photo_filename && { has_photo: true }),
     ...(row.is_resolution ? { message_type: 'RESOLUTION' } : {}),
     ...(row.is_internal ? { is_internal: true, mentions: row.mentions || [] } : {}),
+    ...(row.unread_mention === true && { unread_mention: true }),
     sender: hideStaffIdentity && STAFF_ROLES.has(row.sender_role) ? { name: 'Staff', role: 'STAFF', user_id: null } : {
       user_id: row.sender_user_id,
-      name: displayName(row.first_name, row.last_name),
-      role: row.sender_role
+      name: row.sender_role === 'RESIDENT' ? residentUnit || 'Resident' : displayName(row.first_name, row.last_name),
+      role: row.sender_role,
+      ...(!hideStaffIdentity && row.sender_role === 'RESIDENT' && { avatar_initial: residentAvatarInitial(row.sender_email) }),
+      ...(!hideStaffIdentity && row.profile_photo_updated_at && { profile_photo_updated_at: row.profile_photo_updated_at })
     }
   };
 }
 
-export async function markDisputeMessagesRead({ requester, disputeId, messageIds }) {
+export async function markDisputeMessagesRead({ requester, disputeId, messageIds, scope }) {
   const resident = requester?.role === 'RESIDENT';
   if ((!resident && !STAFF_ROLES.has(requester?.role)) || !isUuid(requester.user_id)) return { error: 'FORBIDDEN' };
+  const staffMentions = scope === 'staff';
+  if (staffMentions && resident) return { error: 'FORBIDDEN' };
+  if (scope !== undefined && !staffMentions) return { error: 'INVALID_MESSAGE_SELECTION' };
   if (!isUuid(disputeId)) return { error: 'INVALID_DISPUTE_ID' };
   if (!Array.isArray(messageIds) || !messageIds.length || messageIds.length > 100 || messageIds.some(id => typeof id !== 'string' || !isUuid(id))) return { error: 'INVALID_MESSAGE_SELECTION' };
   const ids = [...new Set(messageIds.map(id => id.toLowerCase()))];
@@ -1187,16 +1200,23 @@ export async function markDisputeMessagesRead({ requester, disputeId, messageIds
     await client.query('BEGIN'); open = true;
     const dispute = await getDisputeRow(disputeId, client, { lock: true });
     if (!dispute || !canAccessDispute(requester, dispute)) { await client.query('ROLLBACK'); open = false; return { error: 'DISPUTE_NOT_FOUND' }; }
-    const selected = await client.query(`SELECT dm.message_id FROM dispute_messages dm
+    const selected = staffMentions
+      ? await client.query(`SELECT mm.message_id FROM dispute_message_mentions mm
+        JOIN dispute_messages dm ON dm.message_id = mm.message_id
+        WHERE dm.dispute_id = $1 AND dm.is_internal AND mm.user_id = $2 AND mm.message_id = ANY($3::uuid[])`, [disputeId, requester.user_id, ids])
+      : await client.query(`SELECT dm.message_id FROM dispute_messages dm
       JOIN users sender ON sender.user_id = dm.sender_user_id
       WHERE dm.dispute_id = $1 AND NOT dm.is_internal AND dm.message_id = ANY($3::uuid[])
         AND CASE WHEN $4::boolean THEN sender.role IN ('ADMIN', 'GUARD') AND NOT dm.is_resolution
           ELSE dm.sender_user_id = $2 END`, [disputeId, dispute.resident_user_id, ids, resident]);
     if (selected.rows.length !== ids.length) { await client.query('ROLLBACK'); open = false; return { error: 'INVALID_MESSAGE_SELECTION' }; }
-    const result = await client.query(`INSERT INTO dispute_message_reads(message_id, user_id)
-      SELECT unnest($1::uuid[]), $2::uuid ON CONFLICT DO NOTHING RETURNING message_id`, [ids, requester.user_id]);
+    const result = staffMentions
+      ? await client.query(`UPDATE dispute_message_mentions SET read_at = NOW()
+        WHERE message_id = ANY($1::uuid[]) AND user_id = $2 AND read_at IS NULL RETURNING message_id`, [ids, requester.user_id])
+      : await client.query(`INSERT INTO dispute_message_reads(message_id, user_id)
+        SELECT unnest($1::uuid[]), $2::uuid ON CONFLICT DO NOTHING RETURNING message_id`, [ids, requester.user_id]);
     await client.query('COMMIT'); open = false;
-    if (result.rowCount) emitToUser(requester.user_id, 'dispute:changed', { dispute_id: disputeId, action: 'MESSAGES_READ' });
+    if (result.rowCount) emitToUser(requester.user_id, 'dispute:changed', { dispute_id: disputeId, action: staffMentions ? 'MENTIONS_READ' : 'MESSAGES_READ' });
     return { read_count: result.rowCount };
   } catch (error) { if (open) await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
@@ -1220,6 +1240,8 @@ export async function listDisputeMessages({ requester, disputeId, filters = {} }
         dm.photo_filename,
         dm.is_internal,
         dm.is_resolution,
+        ${internal ? `EXISTS (SELECT 1 FROM dispute_message_mentions mm
+          WHERE mm.message_id = dm.message_id AND mm.user_id = $5 AND mm.read_at IS NULL) AS unread_mention,` : ''}
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('user_id', mu.user_id,
           'name', concat_ws(' ', mu.first_name, mu.last_name), 'role', mu.role)), '[]'::jsonb)
           FROM dispute_message_mentions mm JOIN users mu ON mu.user_id = mm.user_id WHERE mm.message_id = dm.message_id) AS mentions,
@@ -1227,7 +1249,9 @@ export async function listDisputeMessages({ requester, disputeId, filters = {} }
         sender.user_id AS sender_user_id,
         sender.first_name,
         sender.last_name,
+        sender.email AS sender_email,
         sender.role AS sender_role,
+        sender.profile_photo_updated_at,
         COUNT(*) OVER() AS total_count
       FROM dispute_messages dm
       INNER JOIN users sender ON sender.user_id = dm.sender_user_id
@@ -1236,12 +1260,14 @@ export async function listDisputeMessages({ requester, disputeId, filters = {} }
       ORDER BY dm.created_at ASC, dm.message_id ASC
       LIMIT $2 OFFSET $3
     `,
-    [disputeId, limit, offset, internal]
+    [disputeId, limit, offset, internal, ...(internal ? [requester.user_id] : [])]
   );
   const total = Number(result.rows[0]?.total_count || 0);
 
   return {
-    messages: result.rows.map(row => toSafeDisputeMessage(row, requester.role === 'RESIDENT')),
+    messages: result.rows.map(row => toSafeDisputeMessage(row, {
+      hideStaffIdentity: requester.role === 'RESIDENT', residentUnit: dispute.full_unit_code
+    })),
     conversation: { read_only: dispute.status === "RESOLVED" },
     pagination: {
       page,
@@ -1263,7 +1289,7 @@ export async function listIssueCollaborationStaff({ requester, filters = {} }) {
     pagination: { page, limit, total, total_pages: Math.ceil(total / limit) } };
 }
 
-async function changeIssueTeam({ requester, disputeId, action, userId, reason }) {
+async function changeIssueTeam({ requester, disputeId, action, userId, reason, successorId }) {
   if (!STAFF_ROLES.has(requester?.role) || !requester.user_id) return { error: 'FORBIDDEN' };
   if (!isUuid(disputeId)) return { error: 'INVALID_DISPUTE_ID' };
   if (['ACCEPT', 'DECLINE', 'CANCEL'].includes(action)) return { error: 'INVITATIONS_REMOVED' };
@@ -1273,13 +1299,14 @@ async function changeIssueTeam({ requester, disputeId, action, userId, reason })
   if (action === 'INVITE' && targetId.toLowerCase() === requester.user_id.toLowerCase()) return { error: 'INVALID_COLLABORATOR' };
   if (action === 'REMOVE') return { error: 'FORBIDDEN' };
   if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length > 1000 || reason.includes('\0'))) return { error: 'INVALID_HANDLER_REASON' };
+  if (successorId !== undefined && (action !== 'LEAVE' || typeof successorId !== 'string' || !isUuid(successorId))) return { error: 'INVALID_HANDOVER_SUCCESSOR' };
   const noteReason = reason?.trim() || null;
   const client = await pool.connect();
   let open = false;
   try {
     await client.query('BEGIN'); open = true;
     const people = (await client.query(`SELECT user_id, first_name, last_name, role, status FROM users
-      WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR SHARE`, [[requester.user_id, targetId]])).rows;
+      WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR SHARE`, [[requester.user_id, targetId, ...(successorId ? [successorId] : [])]])).rows;
     const actor = people.find(person => person.user_id === requester.user_id);
     const person = people.find(person => person.user_id === targetId.toLowerCase());
     const dispute = await getDisputeRow(disputeId, client, { lock: true });
@@ -1293,54 +1320,79 @@ async function changeIssueTeam({ requester, disputeId, action, userId, reason })
     const actorHandling = members.some(item => item.user_id === requester.user_id && item.joined_at);
     if (!error && dispute.status === 'RESOLVED') error = 'CONVERSATION_READ_ONLY';
     if (!error && ['INVITE', 'ASSIGN'].includes(action) && dispute.status === 'OPEN') error = 'ISSUE_NOT_UNDER_REVIEW';
-    if (!error && ['INVITE', 'ASSIGN'].includes(action) && !actorHandling) error = 'NOT_ASSIGNED_HANDLER';
+    const adminAddingHandler = action === 'INVITE' && actor?.role === 'ADMIN';
+    if (!error && action === 'INVITE' && !actorHandling && !adminAddingHandler) error = 'NOT_ASSIGNED_HANDLER';
+    if (!error && action === 'ASSIGN' && !actorHandling && dispute.status !== 'IN_REVIEW_GUARD'
+      && !(dispute.status === 'IN_REVIEW_ADMIN' && actor.role === 'ADMIN')) error = 'ISSUE_SELF_ASSIGN_REVIEW_ONLY';
+    if (!error && action === 'ASSIGN' && !actorHandling && actor.role === 'GUARD'
+      && members.some(item => item.joined_at)) error = 'ISSUE_ALREADY_HAS_HANDLER';
     if (!error && ['INVITE', 'ASSIGN'].includes(action) && (!person || person.status !== 'ACTIVE' || !STAFF_ROLES.has(person.role))) error = 'INVALID_COLLABORATOR';
     if (!error && action === 'INVITE' && actor.role === 'GUARD' && person.role !== 'GUARD') error = 'INVITE_ROLE_FORBIDDEN';
     if (!error && action === 'INVITE' && targetId.toLowerCase() === requester.user_id) error = 'INVALID_COLLABORATOR';
     if (!error && action === 'INVITE' && member) error = 'COLLABORATION_ALREADY_INVITED';
     if (!error && ['INVITE', 'ASSIGN'].includes(action) && !member && members.length >= 5) error = 'ISSUE_HANDLER_LIMIT';
     if (!error && action === 'LEAVE' && !member?.joined_at) error = 'HANDLER_NOT_FOUND';
+    const remaining = members.filter(item => item.joined_at && item.user_id !== requester.user_id);
+    const investigationHandover = action === 'LEAVE' && dispute?.status === 'IN_REVIEW_ADMIN' && actor?.role === 'ADMIN'
+      && (dispute.investigation_admin_user_id === requester.user_id || !remaining.some(item => item.role === 'ADMIN'));
+    const teamHandover = action === 'LEAVE' && ['IN_REVIEW_GUARD', 'ESCALATED'].includes(dispute?.status) && !remaining.length;
+    const handingOver = investigationHandover || teamHandover;
+    const successor = handingOver && people.find(item => item.user_id === successorId?.toLowerCase()
+      && item.user_id !== requester.user_id && item.status === 'ACTIVE' && STAFF_ROLES.has(item.role)
+      && (!investigationHandover || item.role === 'ADMIN'));
+    if (!error && handingOver && !successor) error = investigationHandover ? 'INVALID_INVESTIGATION_SUCCESSOR' : 'INVALID_HANDOVER_SUCCESSOR';
+    if (!error && !handingOver && successorId) error = 'HANDOVER_NOT_REQUIRED';
     if (error) { await client.query('ROLLBACK'); open = false; return { error }; }
     if (action === 'ASSIGN' && member?.joined_at) {
       await client.query('COMMIT'); open = false;
       return { message: 'You are already handling this issue.', dispute: toSafeDispute(await getDisputeRow(disputeId, pool, { viewerId: requester.user_id }), { includePrivateStaffFields: true }) };
     }
     const name = displayName(person?.first_name || member?.first_name, person?.last_name || member?.last_name) || 'Staff member';
-    if (['ASSIGN', 'INVITE'].includes(action)) {
+    const successorName = successor && displayName(successor.first_name, successor.last_name);
+    if (action === 'LEAVE') {
+      await client.query('UPDATE dispute_collaborators SET ended_at = clock_timestamp(), ended_action = $3 WHERE dispute_id = $1 AND user_id = $2 AND ended_at IS NULL', [disputeId, targetId, action]);
+    }
+    const newHandlerId = action === 'LEAVE' ? successor && !remaining.some(item => item.user_id === successor.user_id) && successor.user_id : targetId;
+    if (newHandlerId) {
       await client.query(`INSERT INTO dispute_collaborators(dispute_id, user_id, invited_by_user_id, invited_at, joined_at)
         VALUES($1, $2, $3, clock_timestamp(), clock_timestamp())
         ON CONFLICT(dispute_id, user_id) DO UPDATE SET invited_by_user_id = EXCLUDED.invited_by_user_id,
           invited_at = EXCLUDED.invited_at, joined_at = EXCLUDED.joined_at, ended_at = NULL, ended_action = NULL
-        RETURNING invited_at`, [disputeId, targetId, requester.user_id]);
-    } else {
-      await client.query('UPDATE dispute_collaborators SET ended_at = clock_timestamp(), ended_action = $3 WHERE dispute_id = $1 AND user_id = $2 AND ended_at IS NULL', [disputeId, targetId, action]);
+        RETURNING invited_at`, [disputeId, newHandlerId, requester.user_id]);
     }
     const notes = {
       ASSIGN: `${name} assigned themselves to this issue.`, INVITE: `Added ${name} as a handler.`,
-      LEAVE: `${name} left this issue.`
+      LEAVE: successor ? `Handed over ${investigationHandover ? 'the investigation' : 'the issue'} to ${successorName || 'another staff member'} and stepped down as a handler.` : `${name} left this issue.`
     };
     await client.query(`UPDATE disputes SET updated_at = clock_timestamp(), assigned_staff_user_id =
       (SELECT dc.user_id FROM dispute_collaborators dc JOIN users u ON u.user_id = dc.user_id
         WHERE dc.dispute_id = $1 AND dc.joined_at IS NOT NULL AND dc.ended_at IS NULL
-          AND u.status = 'ACTIVE' AND u.role IN ('ADMIN', 'GUARD') ORDER BY dc.joined_at, dc.invited_at, dc.user_id LIMIT 1)
-      WHERE dispute_id = $1`, [disputeId]);
-    const teamEvent = await client.query(`INSERT INTO dispute_status_history(dispute_id, previous_status, new_status, actor_user_id, subject_user_id, action, reason, note, created_at)
-      VALUES($1, $2, $2, $3, $4, $5, $6, $7, clock_timestamp()) RETURNING history_id`,
-      [disputeId, dispute.status, requester.user_id, targetId, action === 'INVITE' ? 'HANDLER_ADDED' : action, noteReason, notes[action]]);
+          AND u.status = 'ACTIVE' AND u.role IN ('ADMIN', 'GUARD') ORDER BY dc.joined_at, dc.invited_at, dc.user_id LIMIT 1),
+      investigation_admin_user_id = COALESCE($2::uuid, investigation_admin_user_id),
+      primary_handler_user_id = COALESCE($3::uuid, primary_handler_user_id)
+      WHERE dispute_id = $1`, [disputeId, investigationHandover ? successor.user_id : null, teamHandover ? successor.user_id : null]);
+    const teamEvent = await client.query(`INSERT INTO dispute_status_history(dispute_id, previous_status, new_status, actor_user_id, subject_user_id, related_user_id, action, reason, note, created_at)
+      VALUES($1, $2, $2, $3, $4, $8, $5, $6, $7, clock_timestamp()) RETURNING history_id`,
+      [disputeId, dispute.status, requester.user_id, targetId, action === 'INVITE' ? 'HANDLER_ADDED' : action, noteReason, notes[action], successor?.user_id || null]);
     await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.ISSUE_HANDLERS_CHANGED, entityType: 'DISPUTE',
       entityId: disputeId, entityReference: dispute.dispute_reference, description: notes[action],
       metadata: { dispute_reference: dispute.dispute_reference, unit: dispute.full_unit_code,
         collaboration_event: action, subject_user_id: targetId, reason: noteReason,
-        ...(action === 'LEAVE' ? { handler_removed: name } : { handler_added: name }) } });
-    const recipientIds = action === 'INVITE' ? [targetId] : [];
-    const titles = { INVITE: 'Added to an issue' };
+        ...(action === 'LEAVE' ? { handler_removed: name } : { handler_added: name }),
+        ...(investigationHandover ? { responsible_admin: successorName, responsible_admin_user_id: successor.user_id }
+          : teamHandover ? { handler_added: successorName, handover_to_user_id: successor.user_id } : {}) } });
+    const recipientIds = successor ? [successor.user_id] : action === 'INVITE' ? [targetId] : [];
+    const handoverTitle = `${investigationHandover ? 'Investigation' : 'Issue'} handed over to you: ${dispute.dispute_reference}`;
+    const handoverMessage = `You are now ${investigationHandover ? 'the responsible admin' : 'the handler'} for issue ${dispute.dispute_reference}. Open the issue to view the details.`;
     const envelopes = await persistRecipientNotifications({ client, recipientIds: recipientIds.filter(id => id !== requester.user_id), dispute, staffOnly: true,
-      title: titles[action] || 'Issue team updated',
-      message: action === 'INVITE' ? `You are now a handler for issue ${dispute.dispute_reference}. Open the issue to view the details.`
-        : `${notes[action]} Issue ${dispute.dispute_reference}.`,
+      title: successor ? handoverTitle : 'Added to an issue',
+      message: successor ? handoverMessage : `You are now a handler for issue ${dispute.dispute_reference}. Open the issue to view the details.`,
+      copy: successor ? { title: handoverTitle, message: handoverMessage }
+        : { title: `Added to issue ${dispute.dispute_reference}`, message: `You've been added as a handler for issue ${dispute.dispute_reference}.` },
+      pushVariant: investigationHandover ? 'ISSUE_HANDOVER' : teamHandover ? 'ISSUE_TEAM_HANDOVER' : 'ISSUE_HANDLER',
       eventKey: `team-${teamEvent.rows[0].history_id}` });
     await client.query('COMMIT'); open = false;
-    await deliverNotifications(envelopes); await emitDisputeChanged(disputeId, 'TEAM_CHANGED');
+    deliverNotificationsInBackground(envelopes, 'issue team'); await emitDisputeChanged(disputeId, 'TEAM_CHANGED');
     const messages = { ASSIGN: 'You are now handling this issue.', INVITE: `${name} is now handling this issue.`, LEAVE: 'You have left this issue.' };
     return { message: messages[action], dispute: toSafeDispute(await getDisputeRow(disputeId, pool, { viewerId: requester.user_id }), { includePrivateStaffFields: true }) };
   } catch (error) {
@@ -1363,8 +1415,12 @@ export async function getDisputeParticipantPhoto({ requester, disputeId, userId 
   if (!isUuid(disputeId) || !isUuid(userId)) return { error: 'MESSAGE_PHOTO_NOT_FOUND' };
   const result = await pool.query(`SELECT u.profile_photo, u.profile_photo_type
     FROM users u WHERE u.user_id = $2 AND u.profile_photo IS NOT NULL
-      AND EXISTS (SELECT 1 FROM dispute_messages dm JOIN disputes d ON d.dispute_id = dm.dispute_id
-        WHERE d.dispute_id = $1 AND d.deleted_at IS NULL AND dm.sender_user_id = u.user_id)`, [disputeId, userId]);
+      AND EXISTS (SELECT 1 FROM disputes d WHERE d.dispute_id = $1 AND d.deleted_at IS NULL AND (
+        (d.resident_user_id = u.user_id AND u.role = 'RESIDENT' AND u.status = 'ACTIVE')
+        OR EXISTS (SELECT 1 FROM dispute_messages dm WHERE dm.dispute_id = d.dispute_id AND dm.sender_user_id = u.user_id)
+        OR EXISTS (SELECT 1 FROM dispute_status_history h
+          WHERE h.dispute_id = d.dispute_id AND h.actor_user_id = u.user_id AND u.role = 'RESIDENT' AND u.status = 'ACTIVE')
+      ))`, [disputeId, userId]);
   return result.rows[0] ? { photo: result.rows[0] } : { error: 'MESSAGE_PHOTO_NOT_FOUND' };
 }
 
@@ -1414,6 +1470,22 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
       return { error: "CONVERSATION_READ_ONLY" };
     }
 
+    if (!internal && requester.role === 'GUARD') {
+      let replyError;
+      if (dispute.status === 'OPEN') replyError = 'ISSUE_REVIEW_REQUIRED_TO_REPLY';
+      else {
+        const { rowCount } = await client.query(`SELECT 1 FROM dispute_collaborators dc JOIN users u ON u.user_id = dc.user_id
+          WHERE dc.dispute_id = $1 AND dc.user_id = $2 AND dc.joined_at IS NOT NULL AND dc.ended_at IS NULL
+            AND u.role = 'GUARD' AND u.status = 'ACTIVE'`, [disputeId, requester.user_id]);
+        if (!rowCount) replyError = 'ISSUE_HANDLER_REQUIRED_TO_REPLY';
+      }
+      if (replyError) {
+        await client.query('ROLLBACK');
+        transactionOpen = false;
+        return { error: replyError };
+      }
+    }
+
     const mentioned = mentions.length ? (await client.query(`SELECT user_id, first_name, last_name, role FROM users
       WHERE user_id = ANY($1::uuid[]) AND role IN ('ADMIN', 'GUARD') AND status = 'ACTIVE'
       ORDER BY user_id FOR SHARE`, [mentions])).rows : [];
@@ -1431,7 +1503,7 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
     );
     const inserted = insertResult.rows[0];
     const senderResult = await client.query(
-      `SELECT first_name, last_name, role FROM users WHERE user_id = $1`,
+      `SELECT first_name, last_name, role, email AS sender_email, profile_photo_updated_at FROM users WHERE user_id = $1`,
       [requester.user_id]
     );
     for (const person of mentioned) {
@@ -1440,6 +1512,8 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
     const recipientIds = requester.role === 'RESIDENT'
       ? (dispute.collaborators || []).filter(person => person.joined_at).map(person => person.user_id)
       : [dispute.resident_user_id];
+    const sender = senderResult.rows[0];
+    const senderName = displayName(sender?.first_name, sender?.last_name) || (requester.role === 'ADMIN' ? 'An Admin' : 'A Guard');
 
     if (recipientIds.length && !internal) {
       envelopes = await persistRecipientNotifications({
@@ -1448,6 +1522,10 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
         dispute,
         title: "New issue message",
         message: `A new message was posted in issue ${dispute.dispute_reference}.`,
+        copy: requester.role === 'RESIDENT'
+          ? { title: `New resident reply on ${dispute.dispute_reference}`, message: `The resident replied to issue ${dispute.dispute_reference}.` }
+          : { title: `New reply on ${dispute.dispute_reference}`, message: residentIssueReplyMessage(dispute.dispute_reference) },
+        pushVariant: requester.role === 'RESIDENT' ? 'ISSUE_RESIDENT_REPLY' : 'ISSUE_STAFF_REPLY',
         eventKey: `message-${inserted.message_id}`
       });
     }
@@ -1456,6 +1534,9 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
         client, recipientIds: mentions, dispute,
         title: 'You were mentioned in an issue',
         message: `You were mentioned in an internal note on issue ${dispute.dispute_reference}. Open the issue to respond. This does not assign you as a handler.`,
+        copy: { title: `You were mentioned on ${dispute.dispute_reference}`,
+          message: `${senderName} mentioned you in an internal note on issue ${dispute.dispute_reference}.` },
+        pushVariant: 'ISSUE_MENTION',
         eventKey: `message-${inserted.message_id}`, staffOnly: true
       });
     }
@@ -1480,7 +1561,7 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
 
     await client.query("COMMIT");
     transactionOpen = false;
-    await deliverNotifications(envelopes).catch(error => console.error('Unable to deliver issue message notifications', error));
+    deliverNotificationsInBackground(envelopes, 'issue message');
     await emitDisputeChanged(disputeId, "MESSAGE_CREATED", !internal && requester.role !== 'RESIDENT' ? dispute.resident_user_id : null);
 
     return {
@@ -1490,7 +1571,7 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
         ...senderResult.rows[0],
         mentions: mentioned.map(person => ({ user_id: person.user_id, name: displayName(person.first_name, person.last_name), role: person.role })),
         sender_role: senderResult.rows[0]?.role
-      })
+      }, { hideStaffIdentity: requester.role === 'RESIDENT', residentUnit: dispute.full_unit_code })
     };
   } catch (error) {
     if (transactionOpen) await client.query("ROLLBACK");
@@ -1504,21 +1585,11 @@ export function isDisputeTransitionAllowed(role, currentStatus, targetStatus) {
   return canTransitionIssue(role, currentStatus, targetStatus);
 }
 
-function transitionMessage(targetStatus, previousStatus) {
-  const messages = {
-    IN_REVIEW_GUARD: "Your issue is now In Review.",
-    ESCALATED: "Your issue is In Review.",
-    IN_REVIEW_ADMIN: "Your issue is In Review.",
-    RESOLVED: "Your issue has been closed."
-  };
-  return messages[targetStatus];
-}
-
-function historyNote(targetStatus, previousStatus) {
+function historyNote(targetStatus, delegatedReviewer) {
   const notes = {
-    IN_REVIEW_GUARD: 'Started review.',
+    IN_REVIEW_GUARD: delegatedReviewer ? `Started the review and assigned ${delegatedReviewer}.` : 'Started the review.',
     ESCALATED: 'Issue escalated for admin intervention.',
-    IN_REVIEW_ADMIN: 'Started admin investigation.',
+    IN_REVIEW_ADMIN: 'Started the admin investigation.',
     RESOLVED: "Issue closed."
   };
   return notes[targetStatus];
@@ -1530,6 +1601,9 @@ export async function transitionDispute({ requester, disputeId, input }) {
   const targetStatus = normalizeEnum(input?.status);
   if (!STATUS_SET.has(targetStatus)) return { error: "INVALID_STATUS" };
   const resolution = targetStatus === 'RESOLVED' ? validateResolutionResponse(input?.resolution_response) : null;
+  const rawOutcome = input?.closure_outcome;
+  const closureOutcome = typeof rawOutcome === 'string' ? rawOutcome.trim() : '';
+  if (resolution && rawOutcome !== undefined && (!closureOutcome || closureOutcome.length > 200)) return { error: 'INVALID_CLOSURE_OUTCOME' };
 
   const guardResponse = Object.hasOwn(input || {}, "guard_response")
     ? normalizeText(input.guard_response, 4000)
@@ -1600,14 +1674,12 @@ export async function transitionDispute({ requester, disputeId, input }) {
       [disputeId, selectedId, targetStatus === 'IN_REVIEW_ADMIN']);
       assignedStaffUserId = selectedId;
       assignedHandlerName = displayName(selected.first_name, selected.last_name) || selected.role;
-      if (!existing?.joined_at) {
-        await client.query(`INSERT INTO dispute_status_history(dispute_id, previous_status, new_status, actor_user_id, subject_user_id, action, note)
-          VALUES($1, $2, $2, $3, $4, 'HANDLER_ADDED', $5)`, [disputeId, current.status, requester.user_id, selectedId,
-          `${displayName(selected.first_name, selected.last_name)} assigned when ${targetStatus === 'IN_REVIEW_ADMIN' ? 'starting admin investigation' : 'starting review'}.`]);
-      }
       if (selectedId !== requester.user_id) {
         envelopes.push(...await persistRecipientNotifications({ client, recipientIds: [selectedId], dispute: current, staffOnly: true,
           title: 'Assigned to review an issue', message: `You are responsible for reviewing issue ${current.dispute_reference}.`,
+          copy: { title: 'Issue assigned to you',
+            message: `You've been assigned to review ${current.dispute_reference} (${disputeIssueLabel(current.issue_type)}, unit ${current.full_unit_code}).` },
+          pushVariant: 'ISSUE_ASSIGNED',
           eventKey: `review-assigned-${selectedId}` }));
       }
     }
@@ -1649,13 +1721,15 @@ export async function transitionDispute({ requester, disputeId, input }) {
           new_status,
           actor_user_id,
           note,
-          action
+          action,
+          related_user_id
         )
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING history_id
+        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING history_id, created_at
       `,
       [disputeId, current.status, targetStatus, requester.user_id,
-        isResolved ? `Issue closed.\n${resolution.value}` : historyNote(targetStatus, current.status),
-        isResolved ? 'CLOSED' : 'STATUS_CHANGED']
+        isResolved ? `Issue closed.\n${resolution.value}` : historyNote(targetStatus, assignedStaffUserId !== requester.user_id ? assignedHandlerName : undefined),
+        isResolved ? 'CLOSED' : 'STATUS_CHANGED',
+        targetStatus === 'IN_REVIEW_GUARD' && assignedStaffUserId && assignedStaffUserId !== requester.user_id ? assignedStaffUserId : null]
     );
     if (isResolved) {
       await client.query(`INSERT INTO dispute_messages (dispute_id, sender_user_id, message, is_internal, is_resolution, resolution_cycle)
@@ -1677,21 +1751,29 @@ export async function transitionDispute({ requester, disputeId, input }) {
         previous_status: current.status,
         new_status: targetStatus,
         ...(assignedHandlerName ? { assigned_staff_user_id: assignedStaffUserId, assigned_handler: assignedHandlerName } : {}),
-        ...(isResolved ? { closure_outcome: 'Closed with a resolution response' } : {}),
+        ...(isResolved && closureOutcome ? { closure_outcome: closureOutcome } : {}),
         resolved_by_user_id: isResolved ? requester.user_id : null
       }
     });
 
-    envelopes.push(...await persistRecipientNotifications({
-      client,
-      recipientIds: [current.resident_user_id],
-      dispute: current,
-      title: targetStatus === "RESOLVED" ? "Issue closed" : "Issue updated",
-      message: transitionMessage(targetStatus, current.status),
-      eventKey: `status-${transitionEvent.rows[0].history_id}`
-    }));
+    const residentNotice = residentIssueStatusNotice(current.status, targetStatus);
+    if (residentNotice) {
+      envelopes.push(...await persistRecipientNotifications({
+        client,
+        recipientIds: [current.resident_user_id],
+        dispute: current,
+        ...residentNotice,
+        copy: isResolved
+          ? { title: 'Issue closed', message: `Your issue ${current.dispute_reference} has been closed. Open the issue to read the resolution.` }
+          : { title: 'Issue in review', message: `Your issue ${current.dispute_reference} is now In Review.` },
+        pushVariant: isResolved ? 'ISSUE_CLOSED' : 'ISSUE_REVIEW',
+        eventKey: `status-${transitionEvent.rows[0].history_id}`
+      }));
+    }
 
     if (targetStatus === "ESCALATED") {
+      const actor = (await client.query('SELECT first_name, last_name FROM users WHERE user_id = $1', [requester.user_id])).rows[0];
+      const actorName = displayName(actor?.first_name, actor?.last_name) || (requester.role === 'GUARD' ? 'A Guard' : 'An Admin');
       const adminsResult = await client.query(
         `
           SELECT user_id
@@ -1707,14 +1789,17 @@ export async function transitionDispute({ requester, disputeId, input }) {
         dispute: current,
         title: "Issue requires Admin review",
         message: `Issue ${current.dispute_reference} has been escalated by staff.`,
+        copy: { title: 'Issue escalated to Admin',
+          message: `${actorName} escalated ${current.dispute_reference} (${disputeIssueLabel(current.issue_type)}, unit ${current.full_unit_code}) for Admin review.` },
+        pushVariant: 'ISSUE_ESCALATED',
         eventKey: `escalated-admin-${transitionEvent.rows[0].history_id}`
       }));
     }
 
     await client.query("COMMIT");
     transactionOpen = false;
-    await deliverNotifications(envelopes);
-    await emitDisputeChanged(disputeId, "STATUS_CHANGED");
+    deliverNotificationsInBackground(envelopes, 'issue status');
+    await emitDisputeChanged(disputeId, "STATUS_CHANGED", residentNotice ? current.resident_user_id : null);
     const updated = await getDisputeRow(disputeId, pool, { viewerId: requester.user_id });
     return {
       message: "Issue status updated successfully.",

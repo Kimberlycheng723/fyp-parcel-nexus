@@ -1,34 +1,40 @@
-import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, MessageSquare, Plus, RefreshCw, Search } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, CircleCheck, Clock, List, Plus, Search, Send } from "lucide-react";
+import { RequestError } from '../components/RequestError.jsx';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilters } from '../components/MobileFilters.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useListSessionState } from '../hooks/useListSessionState.js';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { CompactTablePagination } from "../components/CompactTablePagination.jsx";
 import { ParcelCourier } from "../components/ParcelCourier.jsx";
 import { ResidentIssueStatusBadge } from "../components/ResidentIssueStatusBadge.jsx";
-import { Spinner } from "../components/Spinner.jsx";
 import { getDisputes } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
 import { formatParcelTableDateTime } from "../utils/parcelTableDateTime.js";
+import { IssueEmptyArt } from "../components/IssueEmptyArt.jsx";
 import {
-  disputeIssueLabel, formatMalaysiaDate,
+  disputeIssueLabel,
   RESIDENT_ISSUE_STATUS_TABS as STATUS_TABS
 } from "../utils/disputes.js";
 
+const STATUS_TAB_ICONS = { ALL: List, OPEN: Send, IN_REVIEW: Clock, RESOLVED: CircleCheck };
+
 const SORT_COLUMNS = [
-  { label: 'Latest Update', descending: 'RECENTLY_UPDATED', ascending: 'OLDEST_UPDATED' },
-  { label: 'Reported', descending: 'NEWEST', ascending: 'OLDEST' }
+  { label: 'Latest update', descending: 'RECENTLY_UPDATED', ascending: 'OLDEST_UPDATED' },
+  { label: 'Reported on', descending: 'NEWEST', ascending: 'OLDEST' }
 ];
 const MOBILE_SORT_OPTIONS = [
-  { value: 'NEWEST', label: 'Newest reported' }, { value: 'OLDEST', label: 'Oldest reported' },
-  { value: 'RECENTLY_UPDATED', label: 'Recently updated' }, { value: 'OLDEST_UPDATED', label: 'Least recently updated' }
+  { value: 'NEWEST', label: 'Newest Reported' }, { value: 'OLDEST', label: 'Oldest Reported' },
+  { value: 'RECENTLY_UPDATED', label: 'Recently Updated' }, { value: 'OLDEST_UPDATED', label: 'Least Recently Updated' }
 ];
 const UPDATE_LABELS = {
   RESIDENT_REPLY: 'You replied',
   RESIDENT_EDIT: 'You updated this issue',
   YOU_REPORTED: 'You reported this',
   REPORTED: 'Issue reported',
-  SUBMITTED: 'Status changed to Submitted',
+  SUBMITTED: 'You reported this',
   IN_REVIEW: 'Status changed to In Review',
   CLOSED: 'Issue closed'
 };
@@ -43,33 +49,42 @@ function relativeUpdateTime(value) {
   return RELATIVE_TIME.format(-Math.floor(minutes / 1440), 'day');
 }
 
-function LatestIssueUpdate({ dispute, mobile = false }) {
+const hasUnreadUpdate = dispute => dispute.latest_update?.kind === 'STAFF_REPLY' && dispute.has_unread_staff_reply;
+
+function LatestIssueUpdate({ dispute }) {
   const kind = dispute.latest_update?.kind || 'REPORTED';
   const at = dispute.latest_update?.at || dispute.created_at;
   const isReply = kind === 'STAFF_REPLY';
-  const count = dispute.latest_update?.reply_count;
+  const unread = hasUnreadUpdate(dispute);
+  const count = Math.max(1, Number(unread ? dispute.unread_staff_reply_count : dispute.latest_update?.reply_count) || 0);
   const label = isReply
-    ? count > 1 ? `${count} replies` : '1 reply'
+    ? `${count} ${unread ? 'new' : 'staff'} ${count === 1 ? 'reply' : 'replies'}`
     : UPDATE_LABELS[kind] || UPDATE_LABELS.REPORTED;
   const relativeTime = relativeUpdateTime(at);
   return (
-    <span className={`resident-issue-update${isReply ? ' is-staff-reply' : ''}`}>
-      {mobile && isReply && <MessageSquare size={15} aria-hidden="true" />}
+    <span className={`resident-issue-update${unread ? ' is-unread-reply' : ''}`}>
       <span className="resident-issue-update-label">{label}</span>
       {relativeTime && <time dateTime={at} title={formatParcelTableDateTime(at)}>{relativeTime}</time>}
     </span>
   );
 }
 
-function ReportedDateTime({ value, mobile = false }) {
+function ReportedDateTime({ value }) {
   if (!Number.isFinite(Date.parse(value))) return 'Not recorded';
-  return <time className="resident-issue-reported" dateTime={value}>{mobile ? formatMalaysiaDate(value, {
-    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true
-  }) : formatParcelTableDateTime(value)}</time>;
+  return <time className="resident-issue-reported" dateTime={value}>{formatParcelTableDateTime(value)}</time>;
 }
 
-function IssueCourier({ parcel }) {
-  return <ParcelCourier courier={parcel} badge="none" />;
+function issueParcelValue(issue, field) {
+  const value = issue.parcel?.[field];
+  return issue.issue_type === 'OTHER' && (!value || value === 'Not provided') ? '\u2014' : value;
+}
+
+function residentIssueTitle(issue) {
+  return (issue.issue_type === 'OTHER' && issue.summary?.trim()) || disputeIssueLabel(issue.issue_type);
+}
+
+function IssueCourier({ issue }) {
+  return issueParcelValue(issue, 'courier_name') === '\u2014' ? '\u2014' : <ParcelCourier courier={issue.parcel} badge="none" />;
 }
 
 function issueSortOrder(column, sort) {
@@ -93,19 +108,26 @@ function IssueSortButton({ column, sort, onSort }) {
 }
 
 export function ResidentDisputesPage() {
-  const [activeTab, setActiveTab] = useState(STATUS_TABS[0]);
+  const { user } = useAuth();
+  const owner = user ? `${user.user_id}:${user.role}` : null;
+  const [tabKey, setTabKey] = useListSessionState(owner, 'resident-issues:status', STATUS_TABS[0].key);
+  const activeTab = STATUS_TABS.find(tab => tab.key === tabKey) || STATUS_TABS[0];
   const [disputes, setDisputes] = useState([]);
   const [counts, setCounts] = useState({});
   const [pagination, setPagination] = useState({ page: 1, total: 0, total_pages: 0 });
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const restore = useRef(window.history.state?.residentIssuesReturn);
+  const [page, setPage] = useListSessionState(owner, 'resident-issues:page', 1,
+    () => restore.current?.owner === owner ? restore.current?.page : undefined);
+  const [pageSize, setPageSize] = useListSessionState(owner, 'resident-issues:page-size', 10);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [sort, setSort] = useState('NEWEST');
+  const [search, setSearch] = useListSessionState(owner, 'resident-issues:search', '');
+  const [debouncedSearch, setDebouncedSearch] = useState(() => search.trim());
+  const [sort, setSort] = useListSessionState(owner, 'resident-issues:sort', 'NEWEST');
   const mobileFilters = useMobileFilters(sort !== 'NEWEST');
   const requestRef = useRef(null);
+  const listRef = useRef(null);
+  const searchRef = useRef(null);
 
   useEffect(() => {
     const query = search.trim();
@@ -139,8 +161,14 @@ export function ResidentDisputesPage() {
       ]);
 
       if (controller.signal.aborted) return;
+      const total = Number(countData[STATUS_TABS.indexOf(activeTab)]?.pagination?.total) || 0;
+      const lastPage = Math.max(1, Math.ceil(total / pageSize));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setPagination({ page, total, total_pages: lastPage });
       setDisputes(currentData.disputes || []);
-      setPagination(currentData.pagination || { page, total: 0, total_pages: 0 });
       setCounts(Object.fromEntries(
         STATUS_TABS.map((tab, index) => [tab.key, Number(countData[index]?.pagination?.total || 0)])
       ));
@@ -156,8 +184,19 @@ export function ResidentDisputesPage() {
     return () => requestRef.current?.abort();
   }, [loadDisputes]);
 
+  useLayoutEffect(() => {
+    const previous = restore.current;
+    if (isLoading || error || Number(pagination.page) !== page || previous?.owner !== owner) return;
+    restore.current = null;
+    const row = Array.from(listRef.current.querySelectorAll('[data-resident-issue-id]')).find(node =>
+      node.dataset.residentIssueId === previous.issueId && node.getClientRects().length);
+    const target = row || searchRef.current;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: row ? 'center' : 'nearest' });
+  }, [isLoading, error, pagination, page, owner]);
+
   function selectTab(tab) {
-    setActiveTab(tab);
+    setTabKey(tab.key);
     setPage(1);
   }
 
@@ -167,7 +206,11 @@ export function ResidentDisputesPage() {
   }
 
   function openDispute(disputeId) {
-    navigate(`/issues/${disputeId}`);
+    window.history.replaceState({
+      ...window.history.state,
+      residentIssuesReturn: { owner, page: search.trim() === debouncedSearch ? page : 1, issueId: disputeId }
+    }, '');
+    navigate(`/issues/${disputeId}`, { fromResidentIssues: true });
   }
 
   const hasRows = !isLoading && disputes.length > 0;
@@ -175,12 +218,14 @@ export function ResidentDisputesPage() {
   return (
     <ProtectedLayout pageActions={
       <button className="dispute-primary-button" type="button" onClick={() => navigate("/issues/new")}>
-        <Plus size={17} /> Report an issue
+        <Plus size={17} /> Report an Issue
       </button>
     }>
-      <section className="resident-disputes-page compact-data-page animate-rise">
-        <nav className="accounts-tabs dispute-tabs resident-issue-tabs" aria-label="Issue status filters">
-          {STATUS_TABS.map((tab) => (
+      <section ref={listRef} className="resident-disputes-page compact-data-page animate-rise">
+        <nav className="resident-tabs resident-issue-tabs" aria-label="Issue status filters">
+          {STATUS_TABS.map((tab) => {
+            const Icon = STATUS_TAB_ICONS[tab.key];
+            return (
             <button
               className={activeTab.key === tab.key ? "active" : ""}
               type="button"
@@ -188,26 +233,21 @@ export function ResidentDisputesPage() {
               onClick={() => selectTab(tab)}
               key={tab.key}
             >
-              {tab.label} <span>{counts[tab.key] || 0}</span>
+              <Icon size={14} aria-hidden="true" />{tab.label} <span>{counts[tab.key] || 0}</span>
             </button>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="resident-issue-list-toolbar">
           <div className="resident-issue-list-search">
             <Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search issues" placeholder="Search by issue ID, type, tracking number or courier" maxLength={120} value={search} onChange={event => setSearch(event.target.value)} />
+            <input ref={searchRef} type="search" aria-label="Search issues" placeholder="Search by issue ID, category, tracking number or courier" maxLength={120} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
             <MobileFilterToggle {...mobileFilters.toggle} />
           </div>
         </div>
 
-        {error && (
-          <div className="dispute-message error" role="alert">
-            <AlertCircle size={18} />
-            <span>{error}</span>
-            <button type="button" onClick={loadDisputes}><RefreshCw size={15} /> Retry</button>
-          </div>
-        )}
+        {error && <RequestError message={error} onRetry={loadDisputes} />}
 
         <MobileFilterPanel {...mobileFilters.panel} heading="Sort" onReset={() => selectSort('NEWEST')}>
           <MobileSortOptions legend="Sort issues" options={MOBILE_SORT_OPTIONS} value={sort} onChange={selectSort} />
@@ -218,8 +258,8 @@ export function ResidentDisputesPage() {
             <thead>
               <tr>
                 <th scope="col">Issue ID</th>
-                <th scope="col">Issue Type</th>
-                <th scope="col">Tracking Number</th>
+                <th scope="col">Issue category</th>
+                <th scope="col">Tracking number</th>
                 <th scope="col">Courier</th>
                 <th scope="col">Status</th>
                 {SORT_COLUMNS.map(column => <th key={column.label} scope="col" className="resident-issue-sort-column" aria-sort={issueSortOrder(column, sort)}>
@@ -230,16 +270,16 @@ export function ResidentDisputesPage() {
             </thead>
             <tbody aria-busy={isLoading}>
               {hasRows && disputes.map((dispute) => (
-                <tr className={dispute.has_unread_staff_reply ? 'has-unread-staff-reply' : undefined} tabIndex={0} onClick={() => openDispute(dispute.dispute_id)} onKeyDown={(event) => {
+                <tr data-resident-issue-id={dispute.dispute_id} className={hasUnreadUpdate(dispute) ? 'has-unread-staff-reply' : undefined} tabIndex={0} onClick={() => openDispute(dispute.dispute_id)} onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     openDispute(dispute.dispute_id);
                   }
                 }} key={dispute.dispute_id}>
                   <td><span className="resident-issue-reference-label" title={dispute.dispute_reference}>{dispute.dispute_reference}</span></td>
-                  <td>{disputeIssueLabel(dispute.issue_type)}{dispute.summary && <small className="resident-issue-summary">{dispute.summary}</small>}</td>
-                  <td><span title={dispute.parcel.tracking_number}>{dispute.parcel.tracking_number}</span></td>
-                  <td><IssueCourier parcel={dispute.parcel} /></td>
+                  <td><span className="table-ellipsis" title={residentIssueTitle(dispute)}>{residentIssueTitle(dispute)}</span>{dispute.issue_type !== 'OTHER' && dispute.summary && <small className="resident-issue-summary table-ellipsis" title={dispute.summary}>{dispute.summary}</small>}</td>
+                  <td><span className="table-ellipsis" title={issueParcelValue(dispute, 'tracking_number')}>{issueParcelValue(dispute, 'tracking_number')}</span></td>
+                  <td><IssueCourier issue={dispute} /></td>
                   <td><ResidentIssueStatusBadge status={dispute.status} /></td>
                   <td><LatestIssueUpdate dispute={dispute} /></td>
                   <td><ReportedDateTime value={dispute.created_at} /></td>
@@ -249,30 +289,39 @@ export function ResidentDisputesPage() {
             </tbody>
           </table>
           {isLoading ? (
-            <div className="disputes-state"><Spinner label="Loading issues..." /></div>
+            <div className="disputes-state"><LoadingSkeleton label="Loading issues" variant="rows" /></div>
           ) : disputes.length === 0 ? (
-            <div className="disputes-state empty">
-              <AlertCircle size={25} />
-              <strong>{debouncedSearch ? 'No matching issues.' : activeTab.key === "ALL" ? "No issues raised yet." : `No ${activeTab.label.toLowerCase()} issues.`}</strong>
-              {debouncedSearch ? <span>Try another report ID, tracking number, issue type or short summary.</span> : activeTab.key === "ALL" && <span>Parcel-related issues you report will appear here.</span>}
+            <div className="disputes-state empty illustrated-empty-state">
+              <IssueEmptyArt />
+              <strong className="illustrated-empty-title">{debouncedSearch ? 'No matching issues' : {
+                ALL: 'No issues raised yet',
+                OPEN: 'No submitted issues',
+                IN_REVIEW: 'No issues in review',
+                RESOLVED: 'No closed issues'
+              }[activeTab.key]}</strong>
+              <span className="illustrated-empty-description">{debouncedSearch ? 'Try another report ID, tracking number, issue category or short summary.'
+                : activeTab.key === 'OPEN' ? 'Issues you submit will appear here until staff start reviewing them.'
+                : activeTab.key === 'IN_REVIEW' ? 'Issues staff are reviewing will appear here.'
+                : activeTab.key === 'RESOLVED' ? 'Closed issues will appear here.'
+                : 'Parcel-related issues you report will appear here.'}</span>
             </div>
           ) : (
             <div className="resident-dispute-card-list">
               {disputes.map((dispute) => (
-                <button type="button" className={`resident-dispute-card${dispute.has_unread_staff_reply ? ' has-unread-staff-reply' : ''}`} onClick={() => openDispute(dispute.dispute_id)} key={dispute.dispute_id}>
+                <button type="button" data-resident-issue-id={dispute.dispute_id} className={`resident-dispute-card${hasUnreadUpdate(dispute) ? ' has-unread-staff-reply' : ''}`} onClick={() => openDispute(dispute.dispute_id)} key={dispute.dispute_id}>
                   <span className="resident-dispute-card-top">
                     <span className="resident-issue-reference-label">{dispute.dispute_reference}</span>
                     <ResidentIssueStatusBadge status={dispute.status} />
                     <ChevronRight className="resident-issue-open-chevron" size={15} aria-hidden="true" />
                   </span>
                   <span className="resident-dispute-card-body">
-                    <strong className="resident-dispute-card-category">{disputeIssueLabel(dispute.issue_type)}</strong>
-                    <span><span className="resident-dispute-card-label">Tracking number:</span> {dispute.parcel.tracking_number}</span>
-                    <span><span className="resident-dispute-card-label">Courier:</span> <IssueCourier parcel={dispute.parcel} /></span>
-                    <span><span className="resident-dispute-card-label">Reported:</span> <ReportedDateTime value={dispute.created_at} mobile /></span>
-                    {dispute.summary && <span className="resident-issue-summary">{dispute.summary}</span>}
+                    <strong className="resident-dispute-card-category">{residentIssueTitle(dispute)}</strong>
+                    <span><span className="resident-dispute-card-label">Tracking number:</span> {issueParcelValue(dispute, 'tracking_number')}</span>
+                    <span><span className="resident-dispute-card-label">Courier:</span> <IssueCourier issue={dispute} /></span>
+                    <span><span className="resident-dispute-card-label">Reported on:</span> <ReportedDateTime value={dispute.created_at} /></span>
+                    {dispute.issue_type !== 'OTHER' && dispute.summary && <span className="resident-issue-summary">{dispute.summary}</span>}
                   </span>
-                  <LatestIssueUpdate dispute={dispute} mobile />
+                  <LatestIssueUpdate dispute={dispute} />
                 </button>
               ))}
             </div>
