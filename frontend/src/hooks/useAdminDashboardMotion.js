@@ -70,7 +70,7 @@ export function useAdminDashboardMotion(kind, signature) {
           root.querySelectorAll(".adm-status-key button").forEach((node, index) => animate(node, [{ opacity: .4, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 350, delay: 430 + index * 80, fill: "backwards" }));
         }
       } else if (kind === 'table') {
-        root.querySelectorAll('tbody tr:not(.ops-unresolved-loading-row)').forEach((row, index) => {
+        root.querySelectorAll('tbody tr').forEach((row, index) => {
           animate(row, [{ opacity: .35, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
             duration: 360, delay: index * 45, fill: 'backwards'
           });

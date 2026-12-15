@@ -1,6 +1,10 @@
 import PDFDocument from 'pdfkit';
+import { readFileSync } from 'node:fs';
 import { pool } from '../db/pool.js';
 import { ANALYTICS_ISSUES } from '../utils/adminAnalytics.js';
+import { DISPUTE_ISSUE_TYPES, DISPUTE_STATUS_LABELS } from '../../shared/issueLabels.mjs';
+import { analyticsDateRangeLabel } from '../../shared/dashboardDates.mjs';
+import { formatMalaysiaDateTime } from '../../shared/malaysiaDateTime.mjs';
 import { getAdminAnalytics } from './adminAnalytics.service.js';
 import { getAdminOperations } from './adminOperations.service.js';
 import { malaysiaDate } from '../utils/adminOperations.js';
@@ -9,25 +13,20 @@ import { condominiumFilenamePrefix } from '../utils/condominiumInformation.js';
 
 const title = 'Management Summary';
 const ink = '#22262d', muted = '#626874', border = '#e1e5ed', surface = '#f5f6f8';
-const blue = '#406aa5', green = '#54853d', red = '#b63b50', redSoft = '#fbecef';
+const blue = '#406aa5', green = '#54853d';
 const alertRed = '#dc1515', alertSoft = '#fff0f2', alertDot = '#ff0a0a';
 const accent = '#1d4ed8', accentSoft = '#dbeafe';
+const waiting = ['#8a5b12', '#fff3da'], selected = [accent, accentSoft];
 const groupLabel = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
+const emptyIssuesArt = readFileSync(new URL('../../assets/dashboard-issues-empty.png', import.meta.url));
 const statusStyle = {
-  OPEN: ['New', accent, '#eff6ff'],
-  IN_REVIEW_GUARD: ['In review', '#8a5b12', '#fff3da'],
-  ESCALATED: ['Escalated', red, redSoft],
-  IN_REVIEW_ADMIN: ['Investigation (admin)', accent, accentSoft]
+  OPEN: waiting,
+  IN_REVIEW_GUARD: selected,
+  ESCALATED: waiting,
+  IN_REVIEW_ADMIN: selected
 };
 const dayMs = 86400000;
 const number = value => Number(value || 0).toLocaleString('en-MY');
-const chartDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const chartDateWithYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const updatedDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' });
-const exportDate = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
-  timeZone: 'Asia/Kuala_Lumpur'
-});
 
 export async function generateDashboardReport({ requester, filters = {} }) {
   if (requester?.role !== 'ADMIN') return { error: 'FORBIDDEN' };
@@ -93,7 +92,7 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
     const footerLeftWidth = width * .61, footerRightWidth = width - footerLeftWidth - 16;
     doc.font('Helvetica').fontSize(7.5);
     const exportIdentity = `Exported by ${exportedBy} (Admin)`;
-    const exportTimestamp = exportDate.format(new Date(exportedAt)).replace(/\s([ap]m)$/i, '$1');
+    const exportTimestamp = formatMalaysiaDateTime(exportedAt);
     const singleLineFooter = `${exportIdentity} \u00b7 ${exportTimestamp}`;
     const footerRight = doc.widthOfString(singleLineFooter) <= footerRightWidth
       ? singleLineFooter : `${exportIdentity}\n${exportTimestamp}`;
@@ -103,7 +102,8 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
     );
     const footerY = doc.page.height - 18 - footerTextHeight - 8, contentBottom = footerY - 12;
     const { parcel_summary: parcels, disputes, as_of: updated } = operations;
-    const categories = issueCategories.filter(row => row.count > 0);
+    const countsByType = new Map(issueCategories.map(row => [row.issue_type, Number(row.count)]));
+    const categories = DISPUTE_ISSUE_TYPES.map(({ value, label }) => ({ label, count: countsByType.get(value) || 0 }));
     const totalIssues = categories.reduce((sum, row) => sum + row.count, 0);
     const room = trend.room.id ? trend.room.name : 'All Rooms';
     const now = new Date(updated).getTime();
@@ -118,18 +118,24 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
     function panel(x, y, w, h) {
       doc.roundedRect(x, y, w, h, 6).lineWidth(.75).strokeColor(border).stroke();
     }
-    function pill(label, x, y, w, foreground, background, bold = false) {
+    function emptyChart(message, x, y, w, h) {
+      text(message, x + 12, y + (h - 13) / 2, w - 24, { align: 'center', color: muted });
+    }
+    function pill(label, x, y, w, foreground, background, bold = false, wrap = false) {
       const size = 8.5;
       doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size);
       const fit = Math.min(w, doc.widthOfString(label) + 14);
-      doc.roundedRect(x, y, fit, 17, 8.5).fill(background);
-      text(label, x + 7, y + 4, fit - 14, { size, color: foreground, bold });
+      const multiline = wrap && fit === w;
+      const height = multiline ? doc.heightOfString(label, { width: fit - 14 }) + 8 : 17;
+      doc.roundedRect(x, y, fit, height, 8.5).fill(background);
+      if (multiline) doc.fillColor(foreground).text(label, x + 7, y + 4, { width: fit - 14 });
+      else text(label, x + 7, y + 4, fit - 14, { size, color: foreground, bold });
     }
     function kpi(label, value, alert, x, y, w, h) {
       panel(x, y, w, h);
       text(label, x + 12, y + 12, w - 24, { size: 9.5, bold: true });
-      text(number(value), x + 12, y + 31, w - 24, { size: 26, bold: true });
-      if (alert) pill(alert, x + 12, y + 62, w - 24, alertRed, alertSoft, true);
+      text(number(value), x + 12, y + 29, w - 24, { size: 26, bold: true });
+      if (alert) pill(alert, x + 12, y + 55, w - 24, alertRed, alertSoft, true, landscape);
     }
     function metrics(x, y, w, h) {
       const spacing = 9, half = (w - spacing) / 2, row = (h - spacing) / 2;
@@ -141,20 +147,24 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
     }
     function volume(x, y, w, h) {
       panel(x, y, w, h);
-      text('Parcel Volume Trends', x + 12, y + 12, w - 155, { size: headingSize, bold: true });
-      const controlX = x + w - 139;
-      doc.roundedRect(controlX, y + 9, 127, 20, 5).fill(surface);
+      const labelSize = 8.5, inset = 4, panelPadding = 12;
+      doc.font('Helvetica').fontSize(labelSize);
+      const segmentWidth = Math.ceil(Math.max(...Object.values(groupLabel).map(label => doc.widthOfString(label)))) + 16;
+      const controlWidth = segmentWidth * Object.keys(groupLabel).length + inset * 2;
+      const controlX = x + w - panelPadding - 4 - controlWidth;
+      text('Parcel Volume Trends', x + panelPadding, y + 12, controlX - x - panelPadding - 8, { size: headingSize, bold: true });
+      doc.roundedRect(controlX, y + 8, controlWidth, 22, 5).fill(surface);
       Object.entries(groupLabel).forEach(([value, label], index) => {
-        const active = value === trend.group, left = controlX + 2 + index * 41;
-        if (active) doc.roundedRect(left, y + 11, 41, 16, 4).fill(accentSoft);
-        text(label, left, y + 14, 41, { size: 8.5, align: 'center', color: active ? accent : muted });
+        const active = value === trend.group, left = controlX + inset + index * segmentWidth;
+        if (active) doc.roundedRect(left, y + 11, segmentWidth, 16, 4).fill(accentSoft);
+        doc.font('Helvetica').fontSize(labelSize).fillColor(active ? accent : muted);
+        doc.text(label, left + (segmentWidth - doc.widthOfString(label)) / 2, y + 19, { lineBreak: false, baseline: 'middle' });
       });
-      const from = new Date(trend.range.from), to = new Date(trend.range.to);
-      const dates = (from.getUTCFullYear() === to.getUTCFullYear() ? chartDate : chartDateWithYear).format(from) + ' - ' + chartDateWithYear.format(to);
+      const dates = analyticsDateRangeLabel(trend.range);
       text(`${dates} · ${number(trend.parcel_summary.registered)} registered · ${number(trend.parcel_summary.collected)} collected`, x + 12, y + 31, w - 24, { size: 9, color: muted });
       const rows = trend.registration_trend;
       if (!rows.some(row => row.registered || row.collected)) {
-        text('No parcels were registered or collected in this period.', x + 12, y + h / 2, w - 24, { align: 'center', color: muted });
+        emptyChart('No parcels were registered or collected in this period.', x, y + 47, w, h - 59);
         return;
       }
       const series = [['registered', 'Registered', blue], ['collected', 'Collected', green]];
@@ -189,11 +199,13 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
       panel(x, y, w, h);
       text('Issues by Category', x + 12, y + 12, w - 24, { size: headingSize, bold: true });
       text(`${number(totalIssues)} ${totalIssues === 1 ? 'issue' : 'issues'} reported in the last 30 days`, x + 12, y + 31, w - 24, { size: 9, color: muted });
-      if (!categories.length) {
-        text('No issues were reported in this period.', x + 12, y + h / 2, w - 24, { align: 'center', color: muted });
+      if (!totalIssues) {
+        emptyChart('No issues were reported in this period.', x, y + 47, w, h - 59);
         return;
       }
-      const plotX = x + 134, plotWidth = w - 161, plotY = y + 50, plotHeight = h - 76;
+      doc.font('Helvetica-Bold').fontSize(8.5);
+      const countWidth = Math.ceil(Math.max(...categories.map(row => doc.widthOfString(number(row.count))))) + 2;
+      const plotX = x + 134, plotWidth = w - 134 - 12 - 6 - countWidth, plotY = y + 48, plotHeight = h - 69;
       const rowHeight = plotHeight / categories.length;
       const { step, ceiling } = chartScale(categories.map(row => row.count));
       for (let value = 0; value <= ceiling; value += step) {
@@ -204,15 +216,21 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
       categories.forEach(({ label, count }, index) => {
         const center = plotY + (index + .5) * rowHeight, bar = count / ceiling * plotWidth;
         text(label, x + 10, center - 5, 115, { size: 9, color: muted, align: 'right' });
-        doc.rect(plotX, center - 5, bar, 10).fill(blue);
-        text(number(count), plotX + bar + 4, center - 5, 22, { size: 8.5, bold: true });
+        if (bar) doc.rect(plotX, center - 4, bar, 8).fill(blue);
+        text(number(count), plotX + bar + 6, center - 5, countWidth, { size: 8.5, bold: true });
       });
+    }
+    function handlerLabel(label, cx, cy, color, size = 6.5) {
+      doc.font('Helvetica-Bold').fontSize(size).fillColor(color);
+      // Helvetica Bold capitals are 718 units high on a 1000-unit em.
+      doc.text(label, cx - doc.widthOfString(label) / 2, cy + size * .718 / 2,
+        { lineBreak: false, baseline: 'alphabetic' });
     }
     function handlerStack(handlers, x, y, w) {
       const count = Math.min(3, handlers.length) + Number(handlers.length > 3);
       if (!count) {
         doc.save().dash(1.4, { space: 1 }).circle(x + w / 2, y, 6).lineWidth(.8).strokeColor(muted).stroke().restore();
-        text('?', x, y - 4, w, { size: 8, align: 'center', color: muted });
+        handlerLabel('?', x + w / 2, y, muted, 8);
         return;
       }
       const visible = handlers.slice(0, 3), step = 11, first = x + w / 2 - (count - 1) * step / 2;
@@ -228,12 +246,12 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
           }
         }
         const initials = (handler.name?.trim() || handler.role || '?').split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
-        text(initials, cx - 7, y - 3.5, 14, { size: 6.5, bold: true, color: accent, align: 'center' });
+        handlerLabel(initials, cx, y, accent);
       });
       if (handlers.length > 3) {
         const cx = first + 3 * step;
         doc.circle(cx, y, 7).lineWidth(1).fillAndStroke(surface, '#ffffff');
-        text('+' + (handlers.length - 3), cx - 7, y - 3.5, 14, { size: 6.5, bold: true, align: 'center', color: muted });
+        handlerLabel('+' + (handlers.length - 3), cx, y, muted);
       }
     }
     function unresolved(x, y, w, h) {
@@ -241,38 +259,45 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
       text('Top 5 Longest Unresolved Issues', x + 12, y + 12, w - 24, { size: headingSize, bold: true });
       const rows = disputes.action_items;
       if (!rows.length) {
-        text('No unresolved issues.', x + 12, y + h / 2, w - 24, { align: 'center', color: muted });
+        const bodyTop = y + 32, bodyHeight = h - 44;
+        const artHeight = Math.min(54, Math.max(20, bodyHeight - 39));
+        const artWidth = artHeight * 540 / 520;
+        const top = bodyTop + Math.max(0, (bodyHeight - artHeight - 36) / 2);
+        doc.image(emptyIssuesArt, x + (w - artWidth) / 2, top, { width: artWidth });
+        text('No unresolved issues', x + 12, top + artHeight + 8, w - 24, { align: 'center', bold: true });
+        text('Issues that need attention will appear here.', x + 12, top + artHeight + 23, w - 24, { size: 9, align: 'center', color: muted });
         return;
       }
       const headings = ['Issue category', 'Unit number', 'Open for', 'Status', 'Handler'];
-      const columnWidths = [.30, .17, .15, .25, .13].map(share => (w - 12) * share);
-      const offsets = columnWidths.map((_, i) => x + 6 + columnWidths.slice(0, i).reduce((a, b) => a + b, 0));
-      const tableY = y + 39, rowHeight = (h - 68) / 5;
+      const columnWidths = [.29, .17, .15, .24, .15].map(share => (w - 24) * share);
+      const offsets = columnWidths.map((_, i) => x + 12 + columnWidths.slice(0, i).reduce((a, b) => a + b, 0));
+      const tableY = y + 38, bodyY = tableY + 18, rowHeight = Math.min(32, (h - 68) / 5);
       headings.forEach((label, i) => text(label, offsets[i] + 4, tableY, columnWidths[i] - 8,
         { size: 8, color: muted, align: i > 2 ? 'center' : 'left' }));
       rows.forEach((issue, index) => {
-        const rowY = tableY + 17 + index * rowHeight;
-        rule(x + 11, rowY, x + w - 11, rowY);
+        const rowY = bodyY + index * rowHeight;
+        rule(x + 12, rowY, x + w - 12, rowY);
         const middle = rowY + rowHeight / 2, valueY = middle - 5;
         text(ANALYTICS_ISSUES[issue.issue_type] || issue.issue_type, offsets[0] + 4, valueY, columnWidths[0] - 8, { size: 8.5 });
         text(issue.unit_reference || issue.parcel?.unit_full_code || '\u2014', offsets[1] + 4, valueY, columnWidths[1] - 8, { size: 8.5 });
         const elapsed = now - Date.parse(issue.created_at), age = elapsed >= 0 ? ageLabel(elapsed) : '\u2014';
         text(age, offsets[2] + 4, valueY, columnWidths[2] - 8, { size: 8.5 });
         if (elapsed > 7 * dayMs) doc.circle(offsets[2] + 9 + doc.widthOfString(age), middle - 1, 2).fill(alertDot);
-        const [status, foreground, background] = statusStyle[issue.status] || [issue.status, muted, surface];
-        doc.font('Helvetica').fontSize(7.5);
+        const status = DISPUTE_STATUS_LABELS[issue.status] || issue.status;
+        const [foreground, background] = statusStyle[issue.status] || [muted, surface];
+        doc.font('Helvetica-Bold').fontSize(7.5);
         const badgeWidth = Math.min(columnWidths[3] - 4, doc.widthOfString(status) + 8);
         const badgeX = offsets[3] + (columnWidths[3] - badgeWidth) / 2;
         doc.roundedRect(badgeX, middle - 7, badgeWidth, 14, 3).fill(background);
-        text(status, badgeX + 2, middle - 4, badgeWidth - 4, { size: 7.5, color: foreground, align: 'center' });
-        handlerStack(issue.handlers, offsets[4], middle - 1, columnWidths[4]);
+        text(status, badgeX + 2, middle - 4, badgeWidth - 4, { size: 7.5, color: foreground, align: 'center', bold: true });
+        handlerStack(issue.handlers, offsets[4], middle, columnWidths[4]);
       });
-      rule(x + 11, tableY + 17 + rows.length * rowHeight, x + w - 11, tableY + 17 + rows.length * rowHeight);
+      rule(x + 12, bodyY + rows.length * rowHeight, x + w - 12, bodyY + rows.length * rowHeight);
     }
 
     text(condominiumName, margin, 23, width, { size: 9, color: accent, bold: true });
     text(title, margin, 40, width * .58, { size: 22, bold: true });
-    text('Last updated: ' + updatedDate.format(new Date(updated)), margin + width * .58, 48, width * .42, { size: 9, color: muted, align: 'right' });
+    text('Last updated: ' + formatMalaysiaDateTime(updated), margin + width * .58, 48, width * .42, { size: 9, color: muted, align: 'right' });
     pill(room, margin, 68, width, accent, accentSoft);
     if (landscape) {
       const upper = 207, lowerY = top + upper + gap, lower = contentBottom - lowerY;
@@ -281,10 +306,14 @@ export function renderDashboardPdf({ trend, operations, issueCategories, photos 
       categoryChart(margin, lowerY, leftWidth, lower);
       unresolved(rightX, lowerY, rightWidth, lower);
     } else {
-      metrics(margin, top, width, 179);
-      volume(margin, 287, width, 183);
-      categoryChart(margin, 482, width, 137);
-      unresolved(margin, 631, width, contentBottom - 631);
+      const heights = [160, 170, 137], spacing = 12;
+      const volumeY = top + heights[0] + spacing;
+      const categoryY = volumeY + heights[1] + spacing;
+      const unresolvedY = categoryY + heights[2] + spacing;
+      metrics(margin, top, width, heights[0]);
+      volume(margin, volumeY, width, heights[1]);
+      categoryChart(margin, categoryY, width, heights[2]);
+      unresolved(margin, unresolvedY, width, contentBottom - unresolvedY);
     }
     rule(margin, footerY, margin + width, footerY);
     doc.font('Helvetica').fontSize(7.5).fillColor(muted);

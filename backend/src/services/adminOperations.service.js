@@ -1,9 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
-import { validateParcelRoomId } from '../utils/parcelRoomValidation.js';
 import { validateAdminOperationsFilters } from '../utils/adminOperations.js';
-import { persistNotification, deliverPersistedNotification } from './notification.service.js';
-import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
 import { issueCollaboratorsSelect, issueMessagesSelect, issueHandledBy, issueLatestActivityTime, issueOpenOverWeek } from '../utils/issueCardSql.js';
 
 const LIMIT = 5;
@@ -44,15 +40,11 @@ export async function getAdminOperations({ requester, filters = {} }) {
         FLOOR(EXTRACT(EPOCH FROM (NOW() - p.created_at)) / 86400)::int AS age_days,
         FLOOR(EXTRACT(EPOCH FROM (NOW() - p.collection_deadline)) / 86400)::int AS overdue_days,
         TRUE AS flagged_for_attention,
-        reminder.last_reminded_at,
-        (reminder.last_resident_reminded_at + INTERVAL '24 hours') AS next_reminder_at,
-        (resident.user_id IS NOT NULL AND resident.status <> 'DEACTIVATED' AND
-          (reminder.last_resident_reminded_at IS NULL OR reminder.last_resident_reminded_at <= NOW() - INTERVAL '24 hours')) AS reminder_available
+        reminder.last_reminded_at
       FROM parcels p JOIN units u ON u.unit_id = p.unit_id JOIN courier_companies c ON c.courier_id = p.courier_id
       LEFT JOIN parcel_rooms r ON r.id = p.parcel_room_id
       LEFT JOIN users resident ON resident.user_id = p.resident_user_id AND resident.role = 'RESIDENT'
-      LEFT JOIN LATERAL (SELECT MAX(n.created_at) AS last_reminded_at,
-        MAX(n.created_at) FILTER (WHERE n.recipient_user_id = resident.user_id) AS last_resident_reminded_at FROM notifications n
+      LEFT JOIN LATERAL (SELECT MAX(n.created_at) AS last_reminded_at FROM notifications n
         WHERE n.related_parcel_id = p.parcel_id AND n.type = 'PARCEL_OVERDUE') reminder ON TRUE
       WHERE p.deleted_at IS NULL AND ${overdue} AND p.created_at <= NOW() - INTERVAL '30 days' AND ${roomFilter('$1')}
         AND ($2::text = '' OR p.tracking_number ILIKE '%' || $2 || '%' OR u.full_unit_code ILIKE '%' || $2 || '%'
@@ -81,7 +73,7 @@ export async function getAdminOperations({ requester, filters = {} }) {
         'ESCALATED', COUNT(*) FILTER (WHERE status = 'ESCALATED' AND created_at < NOW() - INTERVAL '7 days')::int,
         'IN_REVIEW_ADMIN', COUNT(*) FILTER (WHERE status = 'IN_REVIEW_ADMIN' AND created_at < NOW() - INTERVAL '7 days')::int
       ) AS unresolved_over_7_days_by_status,
-      COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at <= NOW() - INTERVAL '7 days')::int AS older_than_week_total
+      COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND created_at < NOW() - INTERVAL '7 days')::int AS older_than_week_total
       FROM disputes d WHERE deleted_at IS NULL AND ${disputeRoomFilter('$2')}`, [requester.user_id, config.dispute_room_id])).rows[0];
     const actionQueue = (await client.query(`WITH actionable AS (
       SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.summary, d.status, d.created_at,
@@ -115,7 +107,7 @@ export async function getAdminOperations({ requester, filters = {} }) {
     const oldest = (await client.query(`SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.status, d.created_at,
         FLOOR(EXTRACT(EPOCH FROM (NOW() - d.created_at)) / 86400)::int AS age_days, COALESCE(d.reporter_unit_reference,u.full_unit_code) AS unit_reference
       FROM disputes d LEFT JOIN parcels p ON p.parcel_id = d.parcel_id LEFT JOIN units u ON u.unit_id = p.unit_id
-      WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED' AND d.created_at <= NOW() - INTERVAL '7 days'
+      WHERE d.deleted_at IS NULL AND d.status <> 'RESOLVED' AND d.created_at < NOW() - INTERVAL '7 days'
         AND ${disputeRoomFilter('$1')}
       ORDER BY d.created_at, d.dispute_id LIMIT 5`, [config.dispute_room_id])).rows;
     const issueTypes = (await client.query(`SELECT issue_type, COUNT(*)::int AS count FROM disputes d
@@ -152,36 +144,4 @@ export async function getAdminOperations({ requester, filters = {} }) {
       important_alerts: { parcels_overdue_over_60_days: globalOver60, disputes_unresolved_over_7_days: disputeSummary.unresolved_over_7_days, disputes_unresolved_over_7_days_by_status: disputeSummary.unresolved_over_7_days_by_status, ...accounts },
       peak_activity: { group: config.trend_group, from: config.trend.from, to: config.trend.to, buckets, collection_time_unknown: unknownTimes } };
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-}
-
-export async function sendAdminParcelReminder({ requester, parcelId }) {
-  if (requester?.role !== 'ADMIN') return { error: 'FORBIDDEN' };
-  const validation = validateParcelRoomId(parcelId);
-  if (validation.error) return { error: 'INVALID_PARCEL_ID' };
-  const client = await pool.connect(); let envelope;
-  try {
-    await client.query('BEGIN');
-    // Serializing on the parcel prevents concurrent reminders and collection races.
-    const parcel = (await client.query(`SELECT p.parcel_id, p.unit_id, p.resident_user_id, p.tracking_number, p.status,
-      (${overdue}) AS is_overdue, c.courier_name, r.name AS parcel_room_name FROM parcels p
-      JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN parcel_rooms r ON r.id = p.parcel_room_id
-      WHERE p.parcel_id = $1 AND p.deleted_at IS NULL FOR UPDATE OF p`, [validation.parcelRoomId])).rows[0];
-    if (!parcel) { await client.query('ROLLBACK'); return { error: 'PARCEL_NOT_FOUND' }; }
-    if (!parcel.is_overdue) { await client.query('ROLLBACK'); return { error: 'PARCEL_NOT_OVERDUE' }; }
-    const resident = (await client.query("SELECT user_id FROM users WHERE user_id = $1 AND role = 'RESIDENT' AND status <> 'DEACTIVATED' FOR SHARE", [parcel.resident_user_id])).rows[0];
-    if (!resident) { await client.query('ROLLBACK'); return { error: 'RESIDENT_UNAVAILABLE' }; }
-    const recent = (await client.query(`SELECT created_at + INTERVAL '24 hours' AS next_reminder_at FROM notifications
-      WHERE related_parcel_id = $1 AND recipient_user_id = $2 AND type = 'PARCEL_OVERDUE' AND created_at > NOW() - INTERVAL '24 hours'
-      ORDER BY created_at DESC LIMIT 1`, [parcel.parcel_id, resident.user_id])).rows[0];
-    if (recent) { await client.query('ROLLBACK'); return { error: 'REMINDER_RECENTLY_SENT', next_reminder_at: recent.next_reminder_at }; }
-    envelope = await persistNotification({ client, recipientUserId: resident.user_id, type: 'PARCEL_OVERDUE', title: 'Parcel collection reminder',
-      message: `Your ${parcel.courier_name} parcel (${parcel.tracking_number}) is overdue. Please collect it${parcel.parcel_room_name ? ` from ${parcel.parcel_room_name}` : ''}.`,
-      relatedParcelId: parcel.parcel_id, deduplicationKey: `parcel-manual-overdue:${parcel.parcel_id}:${randomUUID()}` });
-    if (!envelope) { await client.query('ROLLBACK'); return { error: 'RESIDENT_UNAVAILABLE' }; }
-    await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.PARCEL_REMINDER_SENT, entityType: 'PARCEL', entityId: parcel.parcel_id,
-      entityReference: parcel.tracking_number, description: `Collection reminder sent for parcel ${parcel.tracking_number}.`, metadata: { tracking_number: parcel.tracking_number, recipient_user_id: resident.user_id, parcel_room_name: parcel.parcel_room_name } });
-    await client.query('COMMIT');
-  } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-  const delivery = await deliverPersistedNotification(envelope);
-  return { notification_id: envelope.notification.notification_id, next_reminder_at: new Date(new Date(envelope.notification.created_at).getTime() + 86400000).toISOString(), delivery };
 }

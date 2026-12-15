@@ -13,6 +13,7 @@ function dashboardErrorResponse(error) {
     INVALID_START_DATE: [400, "Start date must use YYYY-MM-DD format."],
     INVALID_REPORT_TYPE: [400, "Report type must be dashboard_summary, parcel_records, or user_account_summary."],
     INVALID_FORMAT: [400, "Format must be csv or pdf."],
+    PARCEL_RECORDS_CSV_RETIRED: [410, "Export parcel CSV files from the Parcels page."],
     INVALID_PARCEL_ROOM_ID: [400, "Parcel room ID must be a valid UUID or unassigned."],
     ROOM_NOT_FOUND: [404, "Parcel room was not found."],
     INVALID_PRIORITY_FILTER: [400, "Priority filter must be MY_REVIEW or OPEN."],

@@ -1,12 +1,12 @@
-import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { dashboardGreeting } from '../utils/adminDashboard.js';
+import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 
 const GREETING_ARTWORK = {
-  'Good Morning': 'morning',
-  'Good Afternoon': 'afternoon',
-  'Good Evening': 'evening'
+  'Good morning': 'morning',
+  'Good afternoon': 'afternoon',
+  'Good evening': 'evening'
 };
 
 export function DashboardGreeting({ trailing = <MalaysiaClock /> } = {}) {
@@ -16,9 +16,13 @@ export function DashboardGreeting({ trailing = <MalaysiaClock /> } = {}) {
     const timer = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(timer);
   }, []);
-  const name = user?.first_name?.trim();
-  const greeting = dashboardGreeting(now);
-  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span className={'dashboard-greeting-artwork ' + GREETING_ARTWORK[greeting]} aria-hidden="true" /><span className="dashboard-greeting-copy">{greeting}{name ? ', ' + name : ''}.</span></h2>{trailing}</div>;
+  const name = user?.role === 'RESIDENT' ? user.first_name?.trim() : undefined;
+  return <DashboardGreetingView greeting={dashboardGreeting(now)} name={name} trailing={trailing} />;
+}
+
+export function DashboardGreetingView({ greeting, name, trailing }) {
+  const copy = greeting.replace(/ (Morning|Afternoon|Evening)$/, part => part.toLowerCase());
+  return <div className="dashboard-welcome-row"><h2 className="dashboard-greeting"><span className={'dashboard-greeting-artwork ' + GREETING_ARTWORK[greeting]} aria-hidden="true" /><span className="dashboard-greeting-copy">{copy}{name ? ', ' + name : ''}{'\u00a0!'}</span></h2>{trailing}</div>;
 }
 
 export function MalaysiaClock() {
@@ -27,12 +31,7 @@ export function MalaysiaClock() {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const label = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).format(now);
+  const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'long' }).format(now);
+  const label = weekday + ', ' + formatParcelTableDateTime(now);
   return <time className="dashboard-malaysia-clock" dateTime={now.toISOString()} title="Malaysia time">{label}</time>;
-}
-
-export function OverdueCaution({ count }) {
-  const total = Number(count) || 0;
-  if (total <= 0) return null;
-  return <div className="dashboard-overdue-caution" role="note"><AlertTriangle size={18} aria-hidden="true" /><span><strong>Attention:</strong> {total.toLocaleString('en-MY')} {total === 1 ? 'parcel has' : 'parcels have'} been overdue for more than 60 days.</span></div>;
 }

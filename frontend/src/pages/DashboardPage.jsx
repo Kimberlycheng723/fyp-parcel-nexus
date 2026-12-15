@@ -1,8 +1,10 @@
+import { RequestError } from '../components/RequestError.jsx';
+import { ToastCard } from '../components/ToastCard.jsx';
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import {
   ArrowRight,
   Building2,
   QrCode,
-  Search,
   X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -19,9 +21,8 @@ import { CollectionQrAnimation } from '../components/CollectionQrAnimation.jsx';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
 import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
-import { ResidentAttention, ResidentNotice, ResidentParcelList } from '../components/ResidentParcelOverview.jsx';
+import { ResidentAttention, ResidentNotice, ResidentParcelList, ResidentParcelSearch, ResidentParcelTabs } from '../components/ResidentParcelOverview.jsx';
 import { useResidentCollectionResume } from '../components/ResidentCollectionResume.jsx';
-import { Spinner } from "../components/Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   apiRequest,
@@ -34,7 +35,7 @@ import {
 } from "../services/api.js";
 import { clearResidentCollectionSession, getResidentCollectionSession, saveResidentCollectionSession, saveVerificationReference } from "../utils/collectionSession.js";
 import { ACTIVE_VERIFICATION, formatCountdown, remainingSeconds, verificationProgress } from '../utils/collectionVerification.js';
-import { navigate } from "../utils/navigation.js";
+import { getQueryParam, navigate } from "../utils/navigation.js";
 
 
 function numberValue(value) {
@@ -71,10 +72,7 @@ function GuardDashboard() {
     <ProtectedLayout hideTopActions>
       <section className="dashboard-page guard-dashboard-page adm-operations animate-rise">
         <DashboardGreeting />
-        {error && <div className="dashboard-error" role="alert">
-          {error}
-          <button type="button" className="adm-secondary" onClick={() => setRevision(value => value + 1)}>Retry</button>
-        </div>}
+        {error && <RequestError message={error} onRetry={() => setRevision(value => value + 1)} />}
         <section className="guard-quick-actions" aria-label="Parcel actions">
           <div className="guard-quick-action-grid" role="group" aria-label="Quick actions">
             <button className="guard-quick-card is-register" type="button" aria-labelledby="guard-register-title" aria-describedby="guard-register-description" onClick={() => navigate('/parcels/new')}>
@@ -115,8 +113,7 @@ function GuardDashboard() {
           </div>
         </> : isLoading && (
           <div className="dashboard-loading">
-            <Spinner />
-            <span>Loading guard dashboard...</span>
+            <LoadingSkeleton label="Loading guard dashboard" />
           </div>
         )}
       </section>
@@ -127,7 +124,7 @@ function GuardDashboard() {
 function ResidentDashboard() {
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
-  const [activeTab, setActiveTab] = useState("pending");
+  const [activeTab, setActiveTab] = useState(() => getQueryParam('tab') === 'history' ? 'history' : 'pending');
   const [roomId, setRoomId] = useState("");
   const [openFilter, setOpenFilter] = useState(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -199,6 +196,20 @@ function ResidentDashboard() {
       setDetailsLoading(false);
     }
   }
+
+  useEffect(() => {
+    function openNotificationTarget() {
+      const parcelId = getQueryParam('parcel_id');
+      if (/^[0-9a-f-]{36}$/i.test(parcelId || '')) void viewParcel({ parcel_id: parcelId });
+      if (getQueryParam('tab') === 'history') {
+        setActiveTab('history');
+        setPage(1);
+      }
+    }
+    openNotificationTarget();
+    window.addEventListener('popstate', openNotificationTarget);
+    return () => window.removeEventListener('popstate', openNotificationTarget);
+  }, []);
 
   async function loadSummary() {
     setIsSummaryLoading(true);
@@ -366,6 +377,8 @@ function ResidentDashboard() {
   const roomOptions = [{ value: '', label: 'All' }, ...(summary?.parcel_rooms || []).map(room => ({
     value: room.id || 'unassigned', label: room.name
   }))];
+  const collectionRoomName = parcel => parcel.parcel_room_name ||
+    roomOptions.find(room => room.value === (parcel.parcel_room_id ?? 'unassigned'))?.label || 'Not assigned';
   const selectedRooms = new Map();
   const visibleById = new Map((parcelData.items || []).map(parcel => [parcel.parcel_id, parcel]));
   for (const parcel of selectedRoomDetails) {
@@ -374,7 +387,7 @@ function ResidentDashboard() {
     const key = latest.parcel_room_id ?? null;
     if (!selectedRooms.has(key)) {
       selectedRooms.set(key, {
-        name: (latest.parcel_room_name || roomOptions.find(room => room.value === key)?.label || 'Unassigned').replace(/^Parcel /i, ''),
+        name: collectionRoomName(latest),
         ids: []
       });
     }
@@ -394,23 +407,23 @@ function ResidentDashboard() {
           <div><button type="button" className="primary" onClick={() => verification.resume(activeVerification)}>Resume verification<ArrowRight size={16} aria-hidden="true" /></button></div>
         </> : activeQr ? <>
           <div className="resident-active-qr-label"><QrCode size={20} aria-hidden="true" /><div><span>You have an active QR code</span><small>Expires in {formatCountdown(qrSeconds)}</small></div></div>
-          <div><button type="button" disabled={cancellingQr} onClick={handleCancelQr}>{cancellingQr ? 'Cancelling...' : 'Cancel QR session'}</button>
-            <button type="button" className="primary" onClick={() => navigate('/parcel-collection')}>Continue collection</button></div>
+          <div><button type="button" aria-busy={cancellingQr} disabled={cancellingQr} onClick={handleCancelQr}>{'Cancel QR Session'}</button>
+            <button type="button" className="primary" onClick={() => navigate('/parcel-collection')}>Continue Collection</button></div>
         </> : <><div aria-live="polite"><strong>{selectedParcelIds.length}</strong><span>{selectedParcelIds.length === 1 ? 'parcel selected' : 'parcels selected'}</span></div>
         <div><button type="button" onClick={() => setSelectedParcelIds([])}>Clear</button>
-          <button type="button" className="primary" disabled={isGeneratingQr} onClick={() => roomChoices.length > 1 ? setRoomPickerOpen(true) : handleGenerateQr(selectedParcelIds)}><QrCode size={16} aria-hidden="true" />{isGeneratingQr ? 'Generating...' : 'Generate QR Code'}</button></div></>}
+          <button type="button" className="primary" aria-busy={isGeneratingQr} disabled={isGeneratingQr} onClick={() => roomChoices.length > 1 ? setRoomPickerOpen(true) : handleGenerateQr(selectedParcelIds)}><QrCode size={16} aria-hidden="true" />{'Generate QR Code'}</button></div></>}
       </div>
     )}>
       <section className="dashboard-page resident-dashboard-page animate-rise">
         {roomPickerOpen && createPortal(<ModalBackdrop className="issue-handler-confirm-backdrop workspace-theme-surface is-page-level" onClose={cancelRoomChoice} disabled={isGeneratingQr}>
           <section className="issue-handler-confirm resident-room-picker resident-room-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="collection-room-title" aria-describedby="collection-room-description">
-            <header><h2 id="collection-room-title">Choose a parcel room</h2></header>
+            <header><h2 id="collection-room-title">Choose a Parcel Room</h2></header>
             <p id="collection-room-description">Your parcels are in {roomChoices.length} rooms. Which would you like to collect first?</p>
             <div className="resident-room-picker-actions">{roomChoices.map(room => <button key={room.ids[0]} type="button" disabled={isGeneratingQr} onClick={() => {
               setSelectedParcelIds(room.ids);
               setRoomPickerOpen(false);
               setError('');
-            }}><span className="resident-room-choice-art" aria-hidden="true" /><span className="resident-room-choice-copy"><b>{room.name === 'Unassigned' ? room.name : `Parcel ${room.name}`}</b> · {room.ids.length} {room.ids.length === 1 ? 'parcel' : 'parcels'}</span><span className="resident-room-choice-indicator" aria-hidden="true" /></button>)}</div>
+            }}><span className="resident-room-choice-art" aria-hidden="true" /><span className="resident-room-choice-copy"><b>{room.name}</b> · {room.ids.length} {room.ids.length === 1 ? 'parcel' : 'parcels'}</span><span className="resident-room-choice-indicator" aria-hidden="true" /></button>)}</div>
             <button type="button" className="resident-room-picker-cancel" onClick={cancelRoomChoice}>Cancel</button>
             {error && <p role="alert">{error}</p>}
           </section>
@@ -418,18 +431,16 @@ function ResidentDashboard() {
         {roomConflict && createPortal(<ModalBackdrop className="issue-handler-confirm-backdrop workspace-theme-surface is-page-level" onClose={() => setRoomConflict(null)}>
           <section className="issue-handler-confirm resident-room-picker resident-room-conflict-dialog" role="alertdialog" aria-modal="true" aria-labelledby="collection-conflict-title" aria-describedby="collection-conflict-description">
             <button type="button" className="resident-room-conflict-close" aria-label="Close room message" onClick={() => setRoomConflict(null)}><X size={22} aria-hidden="true" /></button>
-            <h2 id="collection-conflict-title">This parcel is in Parcel {roomConflict.next}</h2>
-            <p id="collection-conflict-description">You’ve selected parcels from {roomConflict.current}. Please collect those first, then generate another QR code for {roomConflict.next}.</p>
+            <h2 id="collection-conflict-title">Parcels in Different Rooms</h2>
+            <p id="collection-conflict-description">This parcel’s room: {roomConflict.next}. Your selection: {roomConflict.current}. Collect the selected parcels first, then generate another QR code.</p>
             <button type="button" className="resident-room-conflict-confirm" onClick={() => setRoomConflict(null)}>OK</button>
           </section>
         </ModalBackdrop>, document.body)}
         <DashboardGreeting trailing={null} />
-        {verification.error && <div className="resident-collection-resume-error"><p role="alert">{verification.error}</p><button className="secondary-button" type="button" disabled={verification.checking} onClick={verification.refresh}>Retry</button></div>}
+        {verification.error && <RequestError message={verification.error} busy={verification.checking} onRetry={verification.refresh} />}
 
         {toastMessage && (
-          <div className="dashboard-toast success" role="status">
-            {toastMessage}
-          </div>
+          <ToastCard className="dashboard-toast" tone="success" message={toastMessage} />
         )}
 
         {error && <ResidentNotice title="Collection couldn't be started" message={error} />}
@@ -437,62 +448,27 @@ function ResidentDashboard() {
 
         {isSummaryLoading && !summary ? (
           <div className="dashboard-loading">
-            <Spinner />
-            <span>Loading your parcel dashboard...</span>
+            <LoadingSkeleton label="Loading your parcel dashboard" />
           </div>
         ) : (
           <>
-            {summary && <ResidentAttention summary={summary} onReview={reviewWaitingParcels} />}
+            {summary && <div className="resident-attention-frame"><ResidentAttention summary={summary} onReview={reviewWaitingParcels} /></div>}
 
             <section className="resident-parcels-section" ref={parcelsSectionRef} tabIndex={-1} aria-label="My Parcels">
-              <div className="resident-tabs" role="tablist" aria-label="Resident parcel tabs">
-                <button
-                  className={activeTab === "pending" ? "active" : ""}
-                  type="button"
-                  ref={node => { tabRefs.current[0] = node; }} role="tab" id="resident-tab-pending"
-                  aria-selected={activeTab === 'pending'} aria-controls="resident-parcel-results" tabIndex={activeTab === 'pending' ? 0 : -1}
-                  onKeyDown={event => handleTabKey(event, 0)}
-                  onClick={() => handleTabChange("pending")}
-                >
-                  Pending
-                  <span>{pendingCount}</span>
-                </button>
-                <button
-                  className={activeTab === "history" ? "active" : ""}
-                  type="button"
-                  ref={node => { tabRefs.current[1] = node; }} role="tab" id="resident-tab-history"
-                  aria-selected={activeTab === 'history'} aria-controls="resident-parcel-results" tabIndex={activeTab === 'history' ? 0 : -1}
-                  onKeyDown={event => handleTabKey(event, 1)}
-                  onClick={() => handleTabChange("history")}
-                >
-                  History
-                  <span>{historyCount}</span>
-                </button>
-              </div>
+              <ResidentParcelTabs activeTab={activeTab} pendingCount={pendingCount} historyCount={historyCount}
+                tabRefs={tabRefs} onChange={handleTabChange} onKeyDown={handleTabKey} />
 
               <section className="parcel-management-toolbar resident-parcel-toolbar" aria-label="Parcel search and filters">
-              <div className="parcel-management-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  type="search"
-                  aria-label="Search my parcels"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search by tracking number or courier"
-                />
+              <ResidentParcelSearch search={search} onChange={setSearch}>
                 <MobileFilterToggle {...mobileFilters.toggle} onToggle={() => {
                   setOpenFilter(null);
                   setDraftFilters({ room: roomId, sort: effectiveSort });
                   mobileFilters.toggle.onToggle();
                 }} />
-              </div>
+              </ResidentParcelSearch>
               <MobileFilterPanel {...mobileFilters.panel} desktopContent={<div className="parcel-filter-controls">
                 <ParcelFilterDropdown id="room" icon={Building2} label="Room:" ariaLabel="Parcel Room" options={roomOptions}
                   value={roomId} openFilter={openFilter} setOpenFilter={setOpenFilter} onChange={value => { setRoomId(value); setPage(1); }} />
-                {(search.trim() || roomId || sort) && <button className="parcel-reset-button" type="button" aria-label="Clear filters" title="Clear filters"
-                  onClick={() => { setSearch(''); setRoomId(''); setSort(''); setPage(1); setOpenFilter(null); }}>
-                  <X size={16} aria-hidden="true" />
-                </button>}
               </div>} onReset={() => setDraftFilters({ room: '', sort: 'registered_desc' })}
                 onApply={() => {
                   setRoomId(draftFilters.room); setSort(draftFilters.sort === 'registered_desc' ? '' : draftFilters.sort); setPage(1);
@@ -502,7 +478,7 @@ function ResidentDashboard() {
                   <ParcelFilterDropdown id="resident-mobile-room" icon={Building2} label="Parcel Room:" options={roomOptions} value={draftFilters.room}
                     onChange={room => setDraftFilters(current => ({ ...current, room }))} />
                   <MobileSortOptions legend="Sort by" value={draftFilters.sort}
-                    options={[{ value: 'registered_desc', label: 'Newest first' }, { value: 'registered_asc', label: 'Oldest first' }]}
+                    options={[{ value: 'registered_desc', label: 'Newest First' }, { value: 'registered_asc', label: 'Oldest First' }]}
                     onChange={sort => setDraftFilters(current => ({ ...current, sort }))} />
                 </div>
               </MobileFilterPanel>
@@ -522,8 +498,8 @@ function ResidentDashboard() {
                     const current = selected && (visibleById.get(selected.parcel_id) || selected);
                     if (current && (current.parcel_room_id ?? null) !== (parcel.parcel_room_id ?? null)) {
                       setRoomConflict({
-                        current: (current.parcel_room_name || 'Unassigned').replace(/^Parcel /i, ''),
-                        next: (parcel.parcel_room_name || 'Unassigned').replace(/^Parcel /i, '')
+                        current: collectionRoomName(current),
+                        next: collectionRoomName(parcel)
                       });
                       return;
                     }
@@ -552,7 +528,7 @@ function ResidentDashboard() {
                 page={currentPage} pageSize={pageSize} loading={isParcelsLoading} pageSizes={[10, 20, 30, 50]}
                 onPage={setPage} onPageSize={size => { setPageSize(size); setPage(1); }}
                 label="Parcel pages" className="compact-table-detached-footer" />}
-              {detailsLoading && <p role="status" className="resident-detail-status">Loading parcel details...</p>}
+              {detailsLoading && <LoadingSkeleton label="Loading parcel details" variant="rows" />}
               {detailsError && <ResidentNotice title="Parcel details unavailable" message={detailsError} />}
               </div>
             </section>
@@ -584,7 +560,7 @@ export function DashboardPage() {
             <h1>Dashboard not available</h1>
             <p>This dashboard is not available for your current role.</p>
             <button className="dark-action-button compact-action" type="button" onClick={() => navigate("/profile")}>
-              Back to profile
+              Back to Profile
             </button>
           </div>
         </section>

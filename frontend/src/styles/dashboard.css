@@ -200,14 +200,6 @@
   top: 24px;
   right: 28px;
   z-index: 80;
-  border: 1px solid #b8e6c9;
-  border-radius: 10px;
-  background: var(--workspace-dark-soft, #f5fff8);
-  box-shadow: 0 14px 34px rgba(8, 16, 28, 0.14);
-  color: #176b3a;
-  padding: 11px 14px;
-  font-size: var(--font-size-secondary);
-  font-weight: var(--weight-bold);
 }
 
 .dashboard-modal-overlay {
@@ -676,7 +668,7 @@
 .dashboard-report-type:focus-visible { outline: 2px solid #315486; outline-offset: 2px; }
 .dashboard-report-room-field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .dashboard-report-room-field select { min-width: 0; max-width: 100%; width: 100%; text-overflow: ellipsis; }
-@media (max-width: 600px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .parcel-room-distribution .dashboard-card-heading { flex-direction: column; gap: 8px; }
   .parcel-room-bars li { grid-template-columns: minmax(0, 1fr) 40px; gap: 7px 10px; }
   .parcel-room-bar-label { grid-column: 1 / -1; }
@@ -1303,10 +1295,12 @@
 .guard-quick-actions { margin: 24px 0 32px; }
 .guard-dashboard-page.dashboard-page { min-height: 0; }
 .guard-dashboard-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 16px; }
-.guard-dashboard-room-filter { display: flex; justify-content: flex-end; min-width: 0; margin-inline-start: auto; }
+.guard-dashboard-room-filter { display: flex; justify-content: flex-start; min-width: 0; }
 .guard-dashboard-layout { display: grid; gap: 16px; }
 .guard-dashboard-layout > * { min-width: 0; }
 .guard-issues-panel table.system-compact-table.ops-unresolved-table { min-width: 500px; }
+.guard-issues-panel .ops-unresolved-table thead th:nth-child(2) { width: 94px; }
+.guard-issues-panel .ops-unresolved-table thead th:nth-child(3) { width: 80px; }
 .guard-issues-panel .ops-unresolved-table thead th:nth-child(4) { width: 112px; }
 .guard-issues-panel .ops-unresolved-table thead th:last-child { width: 84px; }
 .guard-issues-panel > header {
@@ -1319,8 +1313,35 @@
 .guard-issues-panel > header > .jelly-radio { grid-area: queue; justify-self: start; }
 .guard-issues-panel > header > .adm-link { grid-area: view; }
 .guard-issues-panel .ops-unresolved-table-scroll:focus-visible { outline: 2px solid var(--workspace-sidebar-focus); outline-offset: 2px; }
+.guard-issues-panel > .ops-unresolved-table-scroll { max-height: min(51dvh, 416px); overflow: auto; }
+.guard-issues-load-boundary { height: 1px; }
+.guard-issues-scroll-fade { display: none; }
+.guard-issues-panel table.ops-unresolved-table thead th { position: sticky; top: 0; z-index: 1; background: var(--workspace-surface); }
+@container (min-width: 740px) {
+  .guard-issues-panel .ops-unresolved-table thead th:nth-child(2) { width: 19%; }
+  .guard-issues-panel .ops-unresolved-table thead th:nth-child(3) { width: 15%; }
+  .guard-issues-panel .ops-unresolved-table thead th:nth-child(4) { width: 22%; }
+  .guard-issues-panel .ops-unresolved-table thead th:last-child { width: 17%; }
+  .guard-issues-panel table.system-compact-table.ops-unresolved-table :is(th, td):nth-child(4) {
+    padding-inline-end: 40px;
+  }
+}
 .guard-issues-more { display: grid; justify-items: start; gap: 8px; margin-top: 12px; }
-@media (min-width: 1100px) {
+@media (min-width: 1024px) {
+  .guard-issues-panel [data-more-rows-below] > .guard-issues-scroll-fade {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  .guard-issues-scroll-fade::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 20px;
+    background: linear-gradient(transparent, var(--workspace-surface));
+  }
   .guard-dashboard-summary { display: flex; }
   .guard-dashboard-summary > .ops-parcel-metrics { grid-auto-rows: 1fr; }
   .adm-operations.guard-dashboard-page .guard-dashboard-layout.is-stacked .ops-parcel-metrics {
@@ -1334,7 +1355,7 @@
   .guard-dashboard-layout.is-stacked .guard-issues-panel .ops-unresolved-table { margin-top: 0; }
   .guard-dashboard-layout.is-stacked .guard-issues-panel .ops-unresolved-table tbody :is(th, td) { padding-block: 2px; height: 40px; }
 }
-@media (min-width: 1100px) and (min-height: 720px) {
+@media (min-width: 1024px) and (min-height: 720px) {
   .parcel-workspace-shell .workspace:has(> .workspace-page-content > .guard-dashboard-page) {
     display: flex;
     flex-direction: column;
@@ -1351,15 +1372,9 @@
   .guard-dashboard-layout.is-stacked { grid-template-rows: auto minmax(0, 1fr); }
   .guard-dashboard-layout > .guard-issues-panel { display: flex; flex-direction: column; min-height: 0; padding: 16px; }
   .guard-issues-panel > :not(.ops-unresolved-table-scroll) { flex-shrink: 0; }
-  .guard-issues-panel > .ops-unresolved-table-scroll { flex: 1; min-height: 0; overflow: auto; }
-  .guard-issues-panel .ops-unresolved-table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--workspace-surface);
-  }
+  .guard-issues-panel > .ops-unresolved-table-scroll { flex: 1; min-height: 0; max-height: none; }
 }
-@media (max-width: 700px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .guard-dashboard-room-filter { flex: 1 1 100%; }
 }
 .guard-quick-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -1411,7 +1426,7 @@
   .guard-quick-card:hover .guard-quick-card-arrow > svg { transform: translateX(4px); }
   .guard-quick-card:hover:active { transform: translateY(-1px); }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .guard-quick-card { grid-template-columns: 64px minmax(0, 1fr) 34px; column-gap: 24px; padding: 20px 16px; }
   .guard-quick-card-icon, .guard-quick-card-icon .guard-quick-action-art { width: 64px; height: 64px; }
   .guard-quick-card.is-register .guard-quick-card-icon .guard-quick-action-art { width: 84px; height: 72px; }
@@ -1422,7 +1437,7 @@
   .guard-quick-card .guard-qr-scan .guard-quick-action-art { width: 80px; height: 80px; }
   .guard-qr-sweep { inset: 22px 29px auto; height: 24px; }
 }
-@media (max-width: 700px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .guard-quick-action-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .guard-quick-card { min-height: 120px; }
 }
@@ -1458,7 +1473,7 @@
 @media (hover: hover) and (pointer: fine) {
   .guard-illustrated-action:hover { background: color-mix(in srgb, var(--workspace-accent-soft) 45%, transparent); }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .guard-action-banner:has(.guard-illustrated-action) { align-items: flex-start; flex-direction: column; gap: 12px; }
   .guard-action-buttons:has(.guard-illustrated-action) { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guard-illustrated-action { width: 100%; }
@@ -1769,7 +1784,7 @@
   padding-inline: 9px;
 }
 
-@media (min-width: 641px) and (max-width: 1180px) {
+@media (min-width: 600px) and (max-width: 1023px) {
   .guard-table.latest th:nth-child(1),
   .guard-table.latest td:nth-child(1) {
     width: 22%;
@@ -2317,7 +2332,7 @@
   display: none;
 }
 
-@media (min-width: 641px) and (max-width: 900px) {
+@media (min-width: 600px) and (max-width: 1023px) {
   .resident-parcel-table th,
   .resident-parcel-table td {
     padding: 13px 12px;
@@ -2493,7 +2508,7 @@
   white-space: nowrap;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1023px) {
   .dashboard-kpi-grid,
   .guard-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2509,13 +2524,13 @@
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .dashboard-bell {
     display: none;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .dashboard-header {
     flex-direction: column;
   }
@@ -2762,7 +2777,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .dashboard-header {
     margin: -18px -10px 0;
     padding: 18px 10px 16px;
@@ -2836,7 +2851,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .dashboard-donut-layout {
     justify-items: center;
   }
