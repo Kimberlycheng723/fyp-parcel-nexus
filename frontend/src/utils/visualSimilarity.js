@@ -25,11 +25,3 @@ export function visualSimilarity(result = {}) {
   };
 }
 
-export function rankVisualCandidates(results) {
-  return [...results].sort((a, b) => {
-    const left = visualSimilarity(a), right = visualSimilarity(b);
-    return (right.score ?? -1) - (left.score ?? -1)
-      || right.checks.length - left.checks.length
-      || a.evidence.evidence_id.localeCompare(b.evidence.evidence_id);
-  });
-}

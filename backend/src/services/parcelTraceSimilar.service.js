@@ -190,7 +190,12 @@ async function prepareSimilarSearch(input, referenceUpload, signal, requester, s
     const matched = [];
     let visual = candidates;
     if (referenceTracking) {
-      await fill(numbers, candidates, '/identify', readings, signal);
+      let checked = candidates.filter(candidate => numbers.has(candidate.key)).length;
+      if (stage === 'TRACKING') report(checked);
+      await fill(numbers, candidates, '/identify', readings, signal, BATCH, count => {
+        checked += count;
+        if (stage === 'TRACKING') report(checked);
+      });
       visual = [];
       for (const candidate of candidates) {
         if (!numbers.has(candidate.key)) continue;
@@ -203,7 +208,6 @@ async function prepareSimilarSearch(input, referenceUpload, signal, requester, s
     const conflicting = referenceTracking
       ? candidates.filter(candidate => numbers.has(candidate.key)).length - matched.length - visual.length : 0;
     if (stage === 'TRACKING') {
-      report(matched.length + conflicting);
       return { stage, referenceTracking, alsoRead, conflicting, limited: !live && rows.length > MAX_CANDIDATES,
         matches: matched.slice(0, MAX_RESULTS).map(({ row }) => publish(row, { trackingMatch: true })) };
     }

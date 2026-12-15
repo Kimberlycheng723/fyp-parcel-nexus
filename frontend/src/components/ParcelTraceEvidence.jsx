@@ -1,4 +1,5 @@
-import { ImageOff, Maximize2, RefreshCw, X, ZoomIn } from 'lucide-react';
+import { MissingPhoto } from './MissingPhoto.jsx';
+import { Maximize2, RefreshCw, X, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getParcelTracePhoto } from '../services/api.js';
 import { traceQuery, traceTime } from '../utils/parcelTrace.js';
@@ -46,13 +47,13 @@ export function EvidencePhoto({ parcelId, evidenceId, filters, label, requested,
     return () => { controller.abort(); if (blobUrl) URL.revokeObjectURL(blobUrl); };
   }, [parcelId, evidenceId, query, requested, retry, label, referenceBlob, photoSource]);
   if (compact) return <div className="photo-match-thumbnail">
-    {url ? <img src={url} alt={label} onError={() => { setUrl(''); setError('Photo unavailable.'); }} /> : <><ImageOff size={20} aria-hidden="true" /><span>{loading ? 'Loading...' : 'No photo'}</span>{error && <button type="button" className="trace-link" aria-label={`Retry ${label}`} onClick={() => setRetry((n) => n + 1)}>Retry</button>}</>}
+    {url ? <img src={url} alt={label} onError={() => { setUrl(''); setError('Photo unavailable.'); }} /> : loading ? <span className="sr-only" role="status">Loading photo</span> : <><MissingPhoto /><span>No photo</span>{error && <button type="button" className="trace-link" aria-label={`Retry ${label}`} onClick={() => setRetry((n) => n + 1)}>Retry</button>}</>}
   </div>;
   return <figure className="trace-evidence-photo">
     <figcaption><strong>{label}</strong>{badge}</figcaption>
     <div className="trace-photo-stage">
       {url ? <button type="button" title="Enlarge photo" aria-label={`Enlarge ${label}`} onClick={() => setEnlarged(true)}><img src={url} alt={label} onError={() => { setUrl(''); setError(`${label} unavailable.`); }} /><span><Maximize2 size={15} /> Enlarge</span></button>
-        : <div><ImageOff size={26} /><p>{loading ? 'Loading photo...' : error || 'Photo not loaded'}</p>{error && <button className="secondary-button" type="button" onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} /> Retry photo</button>}</div>}
+        : loading ? <span className="sr-only" role="status">Loading photo</span> : <div><MissingPhoto /><p>{error || 'Photo not loaded'}</p>{error && <button className="secondary-button" type="button" onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} /> Retry Photo</button>}</div>}
     </div>
     <p className="photo-evidence-caption">{caption}{referenceBlob ? ' · Uploaded for this search' : ` · ${traceTime(timestamp)}`}</p>
     {enlarged && url && <EnlargedPhoto photo={{ url, label }} onClose={() => setEnlarged(false)} />}
@@ -61,7 +62,7 @@ export function EvidencePhoto({ parcelId, evidenceId, filters, label, requested,
 export function ParcelTraceEvidence({ parcel, selected, filters, referencePhoto, title = 'Photo comparison' }) {
   const [loadOriginal, setLoadOriginal] = useState(false);
   return <section className="trace-section" aria-labelledby="trace-evidence-title">
-    <div className="trace-section-heading"><h2 id="trace-evidence-title">{title}</h2>{!referencePhoto && !selected && <button type="button" className="secondary-button" onClick={() => setLoadOriginal(true)} disabled={loadOriginal}>Load registration photo</button>}</div>
+    <div className="trace-section-heading"><h2 id="trace-evidence-title">{title}</h2>{!referencePhoto && !selected && <button type="button" className="secondary-button" onClick={() => setLoadOriginal(true)} disabled={loadOriginal}>Load Registration Photo</button>}</div>
     <div className="trace-evidence-grid">
       <EvidencePhoto parcelId={parcel.parcel_id} filters={filters} label={referencePhoto ? 'Reference photo' : 'Registration photo'} requested={Boolean(referencePhoto) || loadOriginal || Boolean(selected)} timestamp={parcel.created_at} referenceBlob={referencePhoto?.blob} caption={`For ${parcel.unit_reference || 'unrecorded unit'}`} />
       <EvidencePhoto parcelId={parcel.parcel_id} evidenceId={selected?.evidence.evidence_id} filters={filters} photoSource={selected?.evidence.photo_source} label={selected?.evidence.photo_source === 'REGISTRATION' ? 'Another registration photo' : 'Collection photo'} requested={Boolean(selected)} timestamp={selected?.evidence.photo_uploaded_at} caption={selected ? photoMatchSummary(selected).caption : ''} badge={selected && <SimilarityBadge result={selected} />} />
