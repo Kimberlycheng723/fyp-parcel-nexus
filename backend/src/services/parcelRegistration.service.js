@@ -241,7 +241,7 @@ export async function registerParcelSession({ requester, input }) {
             overdue_reminder_days
           )
           VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + $8::int * INTERVAL '1 day', $9::jsonb)
-          RETURNING parcel_id
+          RETURNING parcel_id, collection_deadline
         `,
         [
           parcel.tracking_number,
@@ -265,7 +265,8 @@ export async function registerParcelSession({ requester, input }) {
         unitId: parcel.unit_id,
         trackingNumber: parcel.tracking_number,
         courierName: courier.courier_name,
-        parcelRoomName: rooms.get(parcel.parcel_room_id).name
+        parcelRoomName: rooms.get(parcel.parcel_room_id).name,
+        collectionDeadline: insertResult.rows[0].collection_deadline
       });
 
       if (notificationEnvelope) {
@@ -296,11 +297,12 @@ export async function registerParcelSession({ requester, input }) {
 
     await client.query("COMMIT");
 
-    await Promise.all(
+    // In-app notices are committed; delivery must not hold the registration response or the connection.
+    void Promise.all(
       pendingNotificationDeliveries.map((notification) =>
         deliverPersistedNotification(notification)
       )
-    );
+    ).catch(error => console.error('Unable to deliver parcel arrival notifications.', error));
 
     return {
       message: "Parcels registered successfully.",

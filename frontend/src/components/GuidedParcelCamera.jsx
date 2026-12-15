@@ -104,7 +104,7 @@ export function GuidedParcelCamera({ onClose, onUse, onUpload, maxBytes = 5 * 10
     {error && <p className="guided-camera-error" role="alert">{error}</p>}
     <footer className="issue-camera-controls">
       {photo ? <button type="button" aria-label="Retake" title="Retake" onClick={() => { setPhoto(null); setError(''); }}><RefreshCw size={24} /></button>
-        : !generalPhoto && onUpload ? <button type="button" aria-label="Choose photo" title="Choose photo" onClick={chooseUpload}><Upload size={24} /></button> : <span aria-hidden="true" />}
+        : onUpload ? <button type="button" aria-label="Choose photo" title="Choose photo" onClick={chooseUpload}><Upload size={24} /></button> : <span aria-hidden="true" />}
       {photo ? <button className="issue-camera-shutter" type="button" aria-label="Use photo" title="Use photo" onClick={() => onUse(photo)}><Check size={32} /></button>
         : phase === 'ERROR' ? <button className="issue-camera-shutter" type="button" aria-label="Try again" title="Try again" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={28} /></button>
           : <button className="issue-camera-shutter" type="button" aria-label="Capture photo" title="Capture photo" disabled={phase !== 'READY'} onClick={capture}><span aria-hidden="true" /></button>}

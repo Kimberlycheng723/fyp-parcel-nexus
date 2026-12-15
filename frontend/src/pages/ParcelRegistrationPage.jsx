@@ -1,25 +1,17 @@
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { RequestError } from '../components/RequestError.jsx';
+import { ToastCard } from '../components/ToastCard.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
+import { isIssuePhoto, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 import {
-  ArrowLeft,
-  Camera,
   Check,
-  ChevronDown,
-  ChevronRight,
-  Edit2,
-  ImagePlus,
-  LogOut,
-  Package,
-  Plus,
-  Search,
-  Trash2,
-  UploadCloud,
   X
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { Spinner } from "../components/Spinner.jsx";
+import finishArt from '../assets/registration-finish-confirm.png';
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { GuidedParcelCamera } from "../components/GuidedParcelCamera.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getActiveParcelRooms } from "../services/api.js";
@@ -27,12 +19,12 @@ import { navigate } from "../utils/navigation.js";
 import { createClientId } from '../utils/clientId.js';
 import { sessionHasActiveRooms } from "../utils/parcelRooms.js";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useParcelRegistrationDraft } from '../hooks/useParcelRegistrationDraft.js';
 import { ParcelRegistrationExitDialog } from '../components/ParcelRegistrationExitDialog.jsx';
-import { RegistrationRoomPicker } from '../components/RegistrationRoomPicker.jsx';
+import { ParcelRegistrationCourierStep, ParcelRegistrationDetailsStep, ParcelRegistrationHeader, ParcelRegistrationRoomStep, RegistrationParcelList } from '../components/ParcelRegistrationSteps.jsx';
 import { AuthFieldError } from '../components/AuthFieldError.jsx';
 import { courierBadgeStyle as sharedCourierBadgeStyle } from '../utils/courierBadges.js';
-import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
 import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { getCountries, getCountryCallingCode } from 'react-phone-number-input';
 
@@ -60,42 +52,8 @@ const COURIER_BADGE_COLORS = [
 
 const DEFAULT_COURIER_BADGE_COLOR = "#EF4444";
 
-function roleLabel(role) {
-  return {
-    SUPER_ADMIN: "Super Admin",
-    ADMIN: "Admin",
-    GUARD: "Guard",
-    RESIDENT: "Resident"
-  }[role] || "User";
-}
 
-function displayName(user) {
-  if (user?.first_name || user?.last_name) {
-    return `${user.first_name || ""} ${user.last_name || ""}`.trim();
-  }
 
-  return roleLabel(user?.role);
-}
-
-function initials(user) {
-  const name = displayName(user);
-
-  if (user?.first_name || user?.last_name) {
-    return `${user?.first_name?.[0] || ""}${user?.last_name?.[0] || ""}`.toUpperCase();
-  }
-
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
-}
-
-function courierCode(courier) {
-  return (courier?.courier_code || courier?.short_name || courier?.courier_name?.slice(0, 3) || "COU").toUpperCase();
-}
 
 function courierBadgeStyle(courierOrColor) {
   const color = typeof courierOrColor === "string"
@@ -122,13 +80,6 @@ function formatDateTimeParts(date) {
   };
 }
 
-function unitStatusLabel(status) {
-  return {
-    ACTIVE: "Active",
-    PENDING_ACTIVATION: "Pending activation",
-    DEACTIVATED: "Deactivated"
-  }[status] || "No resident account";
-}
 
 function isTextEntryTarget(target) {
   if (!target) {
@@ -143,6 +94,9 @@ export function ParcelRegistrationPage() {
   const { user } = useAuth();
   useWorkspaceTheme(user?.user_id);
   const [step, setStep] = useState(1);
+  const mobile = usePhoneLayout();
+  const [reviewing, setReviewing] = useState(false);
+  const showReview = mobile && step === 3 && reviewing;
   const [couriers, setCouriers] = useState([]);
   const [isLoadingCouriers, setIsLoadingCouriers] = useState(true);
   const [isCourierDropdownOpen, setIsCourierDropdownOpen] = useState(false);
@@ -163,6 +117,8 @@ export function ParcelRegistrationPage() {
   const courierBaseline = useRef(['', '', '', DEFAULT_COURIER_BADGE_COLOR]);
   const [courierModalError, setCourierModalError] = useState("");
   const [isSavingCourier, setIsSavingCourier] = useState(false);
+  const courierDirty = [courierModalName, courierModalCode, courierModalContact, courierModalColor].some((value, index) => value !== courierBaseline.current[index]);
+  const canSaveCourier = !isSavingCourier && courierDirty && Boolean(courierModalName.trim() && courierModalCode.trim());
   const courierPreviewIsExample = !courierModalName.trim() && !courierModalCode.trim();
 
   const [unitSearch, setUnitSearch] = useState("");
@@ -176,6 +132,8 @@ export function ParcelRegistrationPage() {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [parcelFormError, setParcelFormError] = useState("");
+  const [trackingError, setTrackingError] = useState('');
+  const [unitError, setUnitError] = useState('');
   const [sessionParcels, setSessionParcels] = useState([]);
   const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
   const [isFinishModalOpen, setIsFinishModalOpen] = useState(false);
@@ -222,6 +180,7 @@ export function ParcelRegistrationPage() {
   const dateTimeParts = useMemo(() => formatDateTimeParts(sessionStartedAt), [sessionStartedAt]);
   const selectedRoom = activeRooms.find(room => room.id === selectedRoomId);
   const canFinishWithRooms = !isLoadingRooms && !roomLoadError && sessionHasActiveRooms(sessionParcels, activeRooms);
+  const hasParcelEntry = Boolean(unitSearch.trim() || selectedUnit || trackingNumber.trim() || photoPreviewUrl || uploadedPhoto);
   const hasUnfinished = Boolean(selectedRoomId || selectedCourierId || deliveryPhoneNumber || unitSearch || selectedUnit || trackingNumber || uploadedPhoto || sessionParcels.length || draft.hasSaved);
 
   useEffect(() => {
@@ -288,7 +247,11 @@ export function ParcelRegistrationPage() {
     if (user?.role !== 'GUARD') return;
     window.scrollTo(0, 0);
     stepHeadingRef.current?.focus({ preventScroll: true });
-  }, [step, user?.role]);
+  }, [step, showReview, user?.role]);
+
+  useEffect(() => {
+    if (step !== 3 || !mobile) setReviewing(false);
+  }, [step, mobile]);
 
   function showToast(message, type = "success") {
     setToast({ id: Date.now(), message, type });
@@ -362,7 +325,7 @@ export function ParcelRegistrationPage() {
         scanBufferRef.current = "";
 
         if (scannedValue.length >= SCAN_MIN_LENGTH) {
-          setTrackingNumber(scannedValue);
+          changeTrackingNumber(scannedValue);
           showToast("Barcode captured.", "info");
         }
 
@@ -397,7 +360,7 @@ export function ParcelRegistrationPage() {
     const timer = window.setTimeout(async () => {
       setIsSearchingUnits(true);
       try {
-        const data = await apiRequest(`/units/search?search=${encodeURIComponent(queryText)}`);
+        const data = await apiRequest(`/units/search?search=${encodeURIComponent(queryText)}&requireResident=true`);
         setUnitResults(data.units || data.data || []);
       } catch (error) {
         setUnitResults([]);
@@ -444,17 +407,8 @@ export function ParcelRegistrationPage() {
 
   async function saveCourier(event) {
     event.preventDefault();
+    if (!canSaveCourier) return;
     setCourierModalError("");
-
-    if (!courierModalName.trim()) {
-      setCourierModalError("Courier company name is required.");
-      return;
-    }
-
-    if (!courierModalCode.trim()) {
-      setCourierModalError("Courier code is required.");
-      return;
-    }
 
     setIsSavingCourier(true);
     try {
@@ -529,13 +483,14 @@ export function ParcelRegistrationPage() {
     setUnitSearch(unit.full_unit_code);
     setUnitResults([]);
     setIsUnitDropdownOpen(false);
+    setUnitError('');
     setParcelFormError("");
   }
 
   async function loadUnitSuggestions(searchText = "-") {
     setIsSearchingUnits(true);
     try {
-      const data = await apiRequest(`/units/search?search=${encodeURIComponent(searchText)}`);
+      const data = await apiRequest(`/units/search?search=${encodeURIComponent(searchText)}&requireResident=true`);
       setUnitResults(data.units || data.data || []);
     } catch (error) {
       setUnitResults([]);
@@ -578,6 +533,12 @@ export function ParcelRegistrationPage() {
 
   async function useGuidedPhoto(file) {
     setIsCameraOpen(false);
+    if (isUploadingPhoto) return;
+    if (!isIssuePhoto(file) || !file.size || file.size > 5 * 1024 * 1024) {
+      setParcelFormError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
     if (photoPreviewUrl) {
       URL.revokeObjectURL(photoPreviewUrl);
       objectUrlsRef.current.delete(photoPreviewUrl);
@@ -610,6 +571,8 @@ export function ParcelRegistrationPage() {
 
   function addParcelToSession() {
     setParcelFormError("");
+    setTrackingError('');
+    setUnitError('');
     if (sessionParcels.length >= 200) {
       setParcelFormError('Finish this batch of 200 parcels before starting another registration.');
       return;
@@ -617,12 +580,14 @@ export function ParcelRegistrationPage() {
     const normalizedTrackingNumber = trackingNumber.trim();
 
     if (!selectedUnit) {
-      setParcelFormError("Please select an existing unit first.");
+      setUnitError("Please select an existing unit first.");
+      document.getElementById('registration-unit-number')?.focus();
       return;
     }
 
     if (!normalizedTrackingNumber) {
-      setParcelFormError("Tracking or barcode number is required.");
+      setTrackingError("Tracking or barcode number is required.");
+      document.getElementById('registration-tracking-number')?.focus();
       return;
     }
 
@@ -638,7 +603,8 @@ export function ParcelRegistrationPage() {
     );
 
     if (isDuplicate) {
-      setParcelFormError("This tracking number is already in this session.");
+      setTrackingError("This tracking number is already in this session.");
+      document.getElementById('registration-tracking-number')?.focus();
       return;
     }
 
@@ -666,6 +632,18 @@ export function ParcelRegistrationPage() {
     setRoomSelectionError("");
     clearPhoto({ revoke: false });
     showToast("Parcel added to this session.");
+    return true;
+  }
+
+  function changeTrackingNumber(value) {
+    setTrackingNumber(value);
+    setTrackingError('');
+  }
+
+  function reviewParcels() {
+    if (isUploadingPhoto) return;
+    if (hasParcelEntry && !addParcelToSession()) return;
+    setReviewing(true);
   }
 
   function removeSessionParcel(localId) {
@@ -735,12 +713,14 @@ export function ParcelRegistrationPage() {
       showToast(data.message || "Parcels registered successfully.");
     } catch (error) {
       showToast(error.message || "Unable to finish registration.", "error");
-      const rooms = await loadRooms();
-      if (rooms && !rooms.some(room => room.id === selectedRoomId)) {
-        setRoomSelectionError('This parcel room is no longer available. Select another active room to continue.');
-        setStep(1);
-      }
       setIsFinishModalOpen(false);
+      if (['PARCEL_ROOM_NOT_FOUND', 'PARCEL_ROOM_INACTIVE'].includes(error.code)) {
+        const rooms = await loadRooms();
+        if (rooms && !rooms.some(room => room.id === selectedRoomId)) {
+          setRoomSelectionError('This parcel room is no longer available. Select another active room to continue.');
+          setStep(1);
+        }
+      }
     } finally {
       finishing.current = false;
       setIsFinishing(false);
@@ -755,7 +735,7 @@ export function ParcelRegistrationPage() {
             <h1>Access denied</h1>
             <p>Parcel registration is only available for Guard accounts.</p>
             <button className="dark-action-button compact-action" type="button" onClick={() => navigate("/profile")}>
-              Back to profile
+              Back to Profile
             </button>
           </div>
         </section>
@@ -767,351 +747,71 @@ export function ParcelRegistrationPage() {
     <RegistrationShell>
       <section className="parcel-registration-page">
         {toast && (
-          <div className={`parcel-toast ${toast.type}`} role="status">
-            <span>{toast.message}</span>
-            <button type="button" aria-label="Close message" onClick={() => setToast(null)}>
-              <X size={14} />
-            </button>
-          </div>
+          <ToastCard className="parcel-toast" tone={toast.type} message={toast.message} onClose={() => setToast(null)} closeLabel="Close message" />
         )}
 
-        <header className="parcel-session-header registration-header" aria-label="Registration header">
-          <button type="button" className="parcel-back-button" aria-label={step === 1 ? 'Back, exit registration' : `Back to ${step === 2 ? 'parcel room' : 'courier information'}`}
-            title="Back" disabled={draft.loading || Boolean(draft.error) || isFinishing || isExiting} onClick={() => step === 1 ? requestExit() : goToStep(step - 1)}><ArrowLeft size={20} aria-hidden="true" /></button>
-          <h1>Register New Parcel</h1>
-          <button className="registration-exit-button" type="button" disabled={isFinishing || isExiting} onClick={requestExit}><LogOut size={17} aria-hidden="true" />Exit Registration</button>
-        </header>
+        <ParcelRegistrationHeader step={step} onBack={() => step === 1 ? requestExit() : goToStep(step - 1)} onExit={requestExit}
+          onStep={goToStep} disabled={draft.loading || Boolean(draft.error) || isFinishing || isExiting} exitDisabled={isFinishing || isExiting} />
 
-        <ol className="parcel-step-bar" aria-label="Registration progress">
-          {['Parcel room', 'Courier info', 'Parcel details'].map((label, index) => <li key={label} className={`parcel-step-pill ${step === index + 1 ? 'active' : step > index + 1 ? 'complete' : ''}`}>
-            <button type="button" aria-label={`Step ${index+1}: ${label}`} aria-current={step===index+1?'step':undefined} disabled={draft.loading || Boolean(draft.error) || isFinishing || isExiting} onClick={()=>goToStep(index+1)}><strong>{step > index + 1 ? <Check size={14} aria-hidden="true" /> : index + 1}</strong><span>{label}</span></button>
-          </li>)}
-        </ol>
-
-        {draft.loading ? <div className="registration-draft-state"><Spinner label="Loading registration..." /></div> : draft.error ? <div className="registration-draft-state"><p role="alert">{draft.error}</p><button type="button" className="parcel-secondary-button" onClick={draft.retry}>Try again</button></div> : step === 1 ? (
-          <section className="parcel-room-stage">
-            <div className={`parcel-room-setup${activeRooms.length > 5 ? ' is-list' : activeRooms.length === 2 ? ' is-pair' : ''}`}>
-              <div className="parcel-stage-heading">
-                <h2 ref={stepHeadingRef} tabIndex={-1}>Parcel Room</h2>
-                <p>Choose where the parcels will be stored.</p>
-              </div>
-              <div className="parcel-field parcel-room-select-field">
-                <RegistrationRoomPicker ref={roomSelectRef} rooms={activeRooms} value={selectedRoomId}
-                  disabled={isLoadingRooms || Boolean(roomLoadError)} error={roomSelectionError}
-                  describedBy={roomSelectionError ? 'registration-room-error' : 'registration-room-state'}
-                  onChange={id => { setSelectedRoomId(id); setRoomSelectionError(''); }} />
-                <small id="registration-room-state" role={roomLoadError ? 'alert' : 'status'}>{isLoadingRooms ? 'Loading active parcel rooms...' : roomLoadError || (activeRooms.length === 0 ? 'No active parcel rooms available. Please ask Admin to create or activate a room.' : '')}</small>
-                {(roomLoadError || (!isLoadingRooms && activeRooms.length===0)) && <button type="button" className="registration-room-retry" onClick={loadRooms}>Try again</button>}
-                <AuthFieldError id="registration-room-error" message={roomSelectionError} />
-              </div>
-              <div className="registration-step-actions"><button className="parcel-primary-button" type="button" disabled={isLoadingRooms || Boolean(roomLoadError) || !selectedRoom} onClick={continueToCourier}>Continue<ChevronRight size={18} /></button></div>
-            </div>
-          </section>
+        {draft.loading ? <div className="registration-draft-state"><LoadingSkeleton label="Loading registration" /></div> : draft.error ? <RequestError message={draft.error} onRetry={draft.retry} /> : step === 1 ? (
+          <ParcelRegistrationRoomStep rooms={activeRooms} value={selectedRoomId} headingRef={stepHeadingRef} pickerRef={roomSelectRef}
+            disabled={isLoadingRooms || Boolean(roomLoadError)} error={roomSelectionError}
+            describedBy={roomSelectionError ? 'registration-room-error' : 'registration-room-state'}
+            onChange={id => { setSelectedRoomId(id); setRoomSelectionError(''); }} onContinue={continueToCourier}>
+            <small className={isLoadingRooms ? "sr-only" : undefined} id="registration-room-state" role={roomLoadError ? 'alert' : 'status'}>{isLoadingRooms ? 'Loading active parcel rooms...' : roomLoadError || (activeRooms.length === 0 ? 'No active parcel rooms available. Please ask Admin to create or activate a room.' : '')}</small>
+            {(roomLoadError || (!isLoadingRooms && activeRooms.length === 0)) && <button type="button" className="registration-room-retry" onClick={loadRooms}>Try Again</button>}
+            <AuthFieldError id="registration-room-error" message={roomSelectionError} />
+          </ParcelRegistrationRoomStep>
         ) : step === 2 ? (
-          <section className="courier-info-stage">
-            <div className="parcel-stage-heading">
-              <h2 ref={stepHeadingRef} tabIndex={-1}>Courier Information</h2>
-              <p>Enter the courier company and contact number.</p>
-            </div>
-
-            <div className="courier-info-card">
-              <div className="courier-select-field" ref={courierDropdownRef}>
-                <div className="parcel-field">
-                  <label className="registration-field-label" id="registration-courier-label">
-                    Courier company <em>*</em>
-                  </label>
-                  <button
-                    className={`courier-select-button ${isCourierDropdownOpen ? "open" : ""}`}
-                    type="button"
-                    aria-labelledby="registration-courier-label" aria-invalid={Boolean(courierErrors.courier)}
-                    aria-describedby={courierErrors.courier ? 'registration-courier-error' : undefined}
-                    onClick={() => setIsCourierDropdownOpen((current) => !current)}
-                  >
-                    {selectedCourier ? (
-                      <>
-                        <b style={courierBadgeStyle(selectedCourier)}>{courierCode(selectedCourier)}</b>
-                        {selectedCourier.courier_name}
-                      </>
-                    ) : (
-                      <small>{isLoadingCouriers ? "Loading couriers..." : "Select Courier Company"}</small>
-                    )}
-                    <ChevronDown size={18} />
-                  </button>
-                  <AuthFieldError id="registration-courier-error" message={courierErrors.courier} />
-                </div>
-
-                {isCourierDropdownOpen && (
-                  <div className="courier-dropdown-panel">
-                    {couriers.length === 0 && !isLoadingCouriers ? (
-                      <div className="courier-empty-option">No courier companies yet.</div>
-                    ) : (
-                      couriers.map((courier) => (
-                        <div className="courier-dropdown-row" key={courier.courier_id}>
-                          <button
-                            className="courier-option-button"
-                            type="button"
-                            onClick={() => {
-                              setSelectedCourierId(courier.courier_id);
-                              setIsCourierDropdownOpen(false);
-                              setCourierErrors(current => ({ ...current, courier: '' }));
-                            }}
-                          >
-                            <b style={courierBadgeStyle(courier)}>{courierCode(courier)}</b>
-                            <span>{courier.courier_name}</span>
-                          </button>
-                          <button
-                            className="courier-edit-option"
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openEditCourierModal(courier);
-                            }}
-                            title={`Edit ${courier.courier_name}`}
-                            aria-label={`Edit ${courier.courier_name}`}
-                          >
-                            <Edit2 size={15} />
-                          </button>
-                        </div>
-                      ))
-                    )}
-                    <button className="courier-add-option issue-parcel-more" type="button" onClick={openCourierModal}>
-                      <Plus size={14} aria-hidden="true" /> Add Company (Ask Guard for Help)
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="parcel-field">
-                <label className="registration-field-label" htmlFor="registration-delivery-contact">
-                  Delivery person contact number <em>*</em>
-                </label>
-                <div className="registration-delivery-phone" ref={phoneDropdownRef}>
-                  <ProfilePhoneField inputId="registration-delivery-contact" showLabel={false} country={deliveryCountry} number={deliveryPhoneNumber}
-                    placeholder="12 345 6789" errorId="registration-contact-error" error={courierErrors.contact || ''}
-                    onChange={(country, number) => {
-                      setDeliveryCountry(country); setDeliveryPhoneNumber(number);
-                      setCourierErrors(current => ({ ...current, contact: '' }));
-                    }} />
-                </div>
-              </div>
-              <div className="registration-step-actions">
-                <button className="plain-cancel-button" type="button" onClick={() => setStep(1)}>
-                  Back
-                </button>
-                <button className="parcel-primary-button" type="button" onClick={continueToParcelDetails}>
-                  Continue <ChevronRight size={18} />
-                </button>
-              </div>
-            </div>
+          <ParcelRegistrationCourierStep headingRef={stepHeadingRef} courierDropdownRef={courierDropdownRef} phoneDropdownRef={phoneDropdownRef}
+            selectedCourier={selectedCourier} couriers={couriers} courierErrors={courierErrors}
+            isCourierDropdownOpen={isCourierDropdownOpen} isLoadingCouriers={isLoadingCouriers}
+            deliveryCountry={deliveryCountry} deliveryPhoneNumber={deliveryPhoneNumber}
+            onToggleCourier={() => setIsCourierDropdownOpen(current => !current)}
+            onSelectCourier={id => {
+              setSelectedCourierId(id);
+              setIsCourierDropdownOpen(false);
+              setCourierErrors(current => ({ ...current, courier: '' }));
+            }}
+            onEditCourier={openEditCourierModal} onAddCourier={openCourierModal}
+            onPhoneChange={(country, number) => {
+              setDeliveryCountry(country); setDeliveryPhoneNumber(number);
+              setCourierErrors(current => ({ ...current, contact: '' }));
+            }}
+            onBack={() => setStep(1)} onContinue={continueToParcelDetails} />
+        ) : showReview ? (
+          <section className="parcel-details-stage registration-review-stage">
+            <RegistrationParcelList parcels={sessionParcels} canFinish={canFinishWithRooms} onRemove={removeSessionParcel}
+              headingRef={stepHeadingRef} onBack={() => setReviewing(false)} onFinish={() => setIsFinishModalOpen(true)} />
           </section>
         ) : (
-          <section className="parcel-details-stage animate-rise">
-            <div className="parcel-courier-summary">
-              <div className="registration-summary-fields">
-              <div className="summary-contact summary-room"><span>Parcel room</span><strong>{selectedRoom?.name || 'Unavailable'}</strong></div>
-              <div className="summary-courier">
-                <b style={courierBadgeStyle(selectedCourier)}>{courierCode(selectedCourier)}</b>
-                <div>
-                  <span>Courier</span>
-                  <strong>{selectedCourier?.courier_name}</strong>
-                </div>
-              </div>
-              <div className="summary-contact">
-                <span>Contact</span>
-                <strong>{deliveryContact}</strong>
-              </div>
-              </div>
-              <div className="summary-actions">
-                <button type="button" onClick={() => goToStep(1)}>
-                  <Edit2 size={15} /> Edit
-                </button>
-              </div>
-            </div>
-
-            <div className="parcel-details-grid">
-              <article className="parcel-entry-card">
-                <h2 ref={stepHeadingRef} tabIndex={-1}>Parcel {sessionParcels.length + 1}</h2>
-
-                <label className="parcel-field unit-search-field" ref={unitDropdownRef}>
-                  <span>
-                    Unit number <em>*</em>
-                  </span>
-                  <div className="parcel-input-icon">
-                    <Search size={18} />
-                    <input
-                      value={unitSearch}
-                      maxLength={120}
-                      onFocus={() => {
-                        setIsUnitDropdownOpen(true);
-                        if (unitResults.length === 0) {
-                          loadUnitSuggestions(unitSearch.trim() || "-");
-                        }
-                      }}
-                      onChange={(event) => {
-                        setUnitSearch(event.target.value);
-                        setIsUnitDropdownOpen(true);
-                        if (selectedUnit?.full_unit_code !== event.target.value) {
-                          setSelectedUnit(null);
-                        }
-                      }}
-                      placeholder="Search by unit number (e.g. GC1-01-01)"
-                    />
-                  </div>
-                  {isUnitDropdownOpen && (unitSearch || unitResults.length > 0 || isSearchingUnits) && (
-                    <div className="unit-results-panel">
-                      {isSearchingUnits ? (
-                        <span className="unit-search-status">Searching units...</span>
-                      ) : unitResults.length > 0 ? (
-                        unitResults.map((unit) => (
-                          <button type="button" key={unit.unit_id} onClick={() => selectUnit(unit)}>
-                            <strong>{unit.full_unit_code}</strong>
-                            <span className={`unit-status-pill ${unit.resident_status || "NONE"}`}>
-                              {unitStatusLabel(unit.resident_status)}
-                            </span>
-                          </button>
-                        ))
-                      ) : (
-                        <span className="unit-search-status">
-                          Unit not found. Please ask Admin to create the resident/unit account first.
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </label>
-
-                <label className="parcel-field">
-                  <span>
-                    Tracking number / Barcode <em>*</em>
-                  </span>
-                  <input
-                    className="parcel-text-input mono-cell"
-                    value={trackingNumber}
-                    maxLength={120}
-                    onChange={(event) => setTrackingNumber(event.target.value)}
-                    placeholder="Scan or enter tracking number (e.g. SPX9248103742MY)"
-                  />
-                </label>
-
-                <div className="parcel-field">
-                  <span>Parcel photo (optional)</span>
-                  <input
-                    ref={fileInputRef}
-                    className="hidden-file-input"
-                    type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/webp"
-                    onChange={handlePhotoChange}
-                  />
-                  <div className={`photo-capture-box ${photoPreviewUrl ? "has-preview" : ""}`}>
-                    {photoPreviewUrl ? (
-                      <>
-                        <img src={photoPreviewUrl} alt="Parcel preview" />
-                        <div className="photo-preview-actions">
-                          <button type="button" onClick={openCamera}>
-                            <Camera size={15} /> Retake
-                          </button>
-                          <button type="button" onClick={() => fileInputRef.current?.click()}>
-                            <ImagePlus size={15} /> Upload
-                          </button>
-                          <button type="button" onClick={() => clearPhoto()}>
-                            <Trash2 size={15} /> Remove
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="photo-choice-panel">
-                        <button type="button" onClick={openCamera}>
-                          <span>
-                            {isUploadingPhoto ? <Spinner label="Uploading" /> : <Camera size={24} />}
-                          </span>
-                          <strong>Take photo</strong>
-                        </button>
-                        <button className="photo-file-button" type="button" onClick={() => fileInputRef.current?.click()}>
-                          <UploadCloud size={16} /> Upload photo
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {uploadedPhoto?.parcel_photo_url && (
-                    <small className="photo-uploaded-note">
-                      <Check size={13} /> Photo uploaded and ready.
-                    </small>
-                  )}
-                </div>
-
-                <div className="parcel-field">
-                  <span>Registration date &amp; time</span>
-                  <div className="date-time-row">
-                    <input value={dateTimeParts.date} readOnly />
-                    <input value={dateTimeParts.time} readOnly />
-                  </div>
-                </div>
-
-                {parcelFormError && <p className="parcel-form-error">{parcelFormError}</p>}
-
-                <div className="parcel-add-row">
-                  <button className="parcel-secondary-button" type="button" onClick={addParcelToSession} disabled={isLoadingRooms || Boolean(roomLoadError) || activeRooms.length === 0}>
-                    <Check size={16} /> Add Parcel
-                  </button>
-                </div>
-              </article>
-
-              <aside className="session-panel">
-                <header>
-                  <h2>{sessionParcels.length} {sessionParcels.length === 1 ? 'parcel' : 'parcels'} added</h2>
-                </header>
-
-                <div className="session-parcel-list">
-                  {sessionParcels.length === 0 ? (
-                    <div className="session-empty-state">
-                      <span>
-                        <Package size={24} />
-                      </span>
-                      <strong>No parcels added yet</strong>
-                      <p>Enter the parcel details to get started.</p>
-                    </div>
-                  ) : (
-                    sessionParcels.map((parcel) => (
-                      <div className="session-parcel-item" key={parcel.localId}>
-                        {parcel.photoPreviewUrl ? (
-                          <img src={parcel.photoPreviewUrl} alt="" />
-                        ) : (
-                          <span className="no-photo-thumb">
-                            <Package size={18} />
-                          </span>
-                        )}
-                        <div>
-                          <strong>
-                            {parcel.unit.full_unit_code}
-                          </strong>
-                          <span>{parcel.tracking_number}</span>
-                        </div>
-                        <button type="button" onClick={() => removeSessionParcel(parcel.localId)} aria-label="Remove parcel">
-                          <X size={16} />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <footer>
-                  <p>Residents will be notified after you finish registration.</p>
-                  <button
-                    className="finish-registration-button"
-                    type="button"
-                    disabled={!canFinishWithRooms}
-                    onClick={() => setIsFinishModalOpen(true)}
-                  >
-                    <Check size={16} /> Finish registration
-                  </button>
-                </footer>
-              </aside>
-            </div>
-          </section>
+          <ParcelRegistrationDetailsStep animate={!mobile} selectedRoom={selectedRoom} selectedCourier={selectedCourier} deliveryContact={deliveryContact}
+            headingRef={stepHeadingRef} unitDropdownRef={unitDropdownRef} unitSearch={unitSearch} unitResults={unitResults}
+            isUnitDropdownOpen={isUnitDropdownOpen} isSearchingUnits={isSearchingUnits} unitError={unitError}
+            onUnitFocus={() => {
+              setIsUnitDropdownOpen(true);
+              if (unitResults.length === 0) loadUnitSuggestions(unitSearch.trim() || "-");
+            }}
+            onUnitSearch={value => {
+              setUnitSearch(value);
+              setUnitError('');
+              setIsUnitDropdownOpen(true);
+              if (selectedUnit?.full_unit_code !== value) setSelectedUnit(null);
+            }}
+            onSelectUnit={selectUnit} trackingNumber={trackingNumber} trackingError={trackingError} onTrackingChange={changeTrackingNumber}
+            dateTimeParts={dateTimeParts} parcelFormError={parcelFormError} addParcelToSession={addParcelToSession}
+            addDisabled={isLoadingRooms || Boolean(roomLoadError) || activeRooms.length === 0}
+            fileInputRef={fileInputRef} handlePhotoChange={handlePhotoChange} onPhotoDrop={useGuidedPhoto} photoPreviewUrl={photoPreviewUrl}
+            isUploadingPhoto={isUploadingPhoto} openCamera={openCamera} onClearPhoto={clearPhoto}
+            sessionParcels={sessionParcels} canFinishWithRooms={canFinishWithRooms} removeSessionParcel={removeSessionParcel}
+            mobile={mobile} onReview={reviewParcels}
+            reviewDisabled={isUploadingPhoto || (!hasParcelEntry && sessionParcels.length === 0)}
+            onEditSummary={() => goToStep(1)} onFinish={() => setIsFinishModalOpen(true)} />
         )}
 
         {isCourierModalOpen && (
-          <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsCourierModalOpen(false)} disabled={isSavingCourier}>
-            <form className="parcel-small-modal animate-modal" data-unsaved-changes={[courierModalName, courierModalCode, courierModalContact, courierModalColor].some((value, index) => value !== courierBaseline.current[index])} data-unsaved-busy={isSavingCourier} role="dialog" aria-modal="true" aria-labelledby="courier-modal-title" onSubmit={saveCourier}>
+          <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsCourierModalOpen(false)} disabled={isSavingCourier} mobileForm>
+            <form className="parcel-small-modal animate-modal" data-unsaved-changes={courierDirty} data-unsaved-busy={isSavingCourier} role="dialog" aria-modal="true" aria-labelledby="courier-modal-title" onSubmit={saveCourier}>
               <header>
                 <div>
                   <h2 id="courier-modal-title">{courierModalMode === "edit" ? "Edit Courier Company" : "Add New Courier Company"}</h2>
@@ -1126,7 +826,7 @@ export function ParcelRegistrationPage() {
                 </button>
               </header>
 
-              <div className="parcel-small-modal-body">
+              <div className="parcel-small-modal-body mobile-form-fields">
                 <div className={`courier-live-preview${courierPreviewIsExample ? ' is-example' : ''}`} role="status" aria-label="Courier badge preview" aria-live="polite" aria-atomic="true">
                   <span className="courier-preview-badge" style={courierPreviewIsExample ? undefined : courierBadgeStyle(courierModalColor)} title={courierModalCode.trim() || 'ABC'}>{courierModalCode.trim() || 'ABC'}</span>
                   <strong className={courierModalName.trim() ? undefined : 'is-placeholder'}>{courierModalName.trim() || 'Company name'}</strong>
@@ -1172,15 +872,11 @@ export function ParcelRegistrationPage() {
               </div>
 
               <footer>
-                <button className="parcel-secondary-button" type="button" onClick={() => setIsCourierModalOpen(false)}>
+                <button className="parcel-secondary-button" type="button" disabled={isSavingCourier} onClick={() => setIsCourierModalOpen(false)}>
                   Cancel
                 </button>
-                <button data-unsaved-save className="parcel-primary-button compact" type="submit" disabled={isSavingCourier}>
-                  {isSavingCourier ? (
-                    <Spinner label="Saving" />
-                  ) : (
-                    <><Check size={16} /> {courierModalMode === "edit" ? "Save Courier Company" : "Add Courier Company"}</>
-                  )}
+                <button data-unsaved-save className="parcel-primary-button compact" type="submit" disabled={!canSaveCourier} aria-busy={isSavingCourier}>
+                  <Check size={16} /> {courierModalMode === "edit" ? "Save Courier Company" : "Add Courier Company"}
                 </button>
               </footer>
             </form>
@@ -1196,20 +892,21 @@ export function ParcelRegistrationPage() {
         {isFinishModalOpen && (
           <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsFinishModalOpen(false)} disabled={isFinishing}>
             <div className="finish-session-modal animate-modal" role="alertdialog" aria-modal="true" aria-labelledby="finish-session-title">
-              <span className="finish-check">
-                <Check size={34} />
-              </span>
+              <img className="registration-confirm-art" src={finishArt} alt="" />
               <h2 id="finish-session-title">Finish this courier session?</h2>
               <p>All parcels below will be saved and residents will be notified later.</p>
               <div className="finish-session-summary">
                 {sessionParcels.length} parcel{sessionParcels.length === 1 ? "" : "s"} ready to save
               </div>
               <div className="finish-session-actions">
-                <button className="parcel-secondary-button" type="button" disabled={isFinishing} onClick={() => setIsFinishModalOpen(false)}>
-                  Keep adding
+                <button className="parcel-secondary-button" type="button" disabled={isFinishing} onClick={() => {
+                  setIsFinishModalOpen(false);
+                  if (showReview) setReviewing(false);
+                }}>
+                  Keep Adding
                 </button>
-                <button className="finish-registration-button" type="button" onClick={finishRegistration} disabled={isFinishing || !canFinishWithRooms}>
-                  {isFinishing ? <Spinner label="Finishing" /> : "Yes, finish & notify"}
+                <button className="finish-registration-button" type="button" onClick={finishRegistration} aria-busy={isFinishing} disabled={isFinishing || !canFinishWithRooms}>
+                  {isFinishing ? 'Finishing registration...' : 'Yes, finish & notify'}
                 </button>
               </div>
             </div>
