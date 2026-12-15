@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Ban, Check, CircleCheck, Clock3, ChevronDown, ChevronRight, ClipboardList, Minus, QrCode, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Ban, CircleCheck, Clock3, ChevronDown, ChevronRight, ClipboardList, Minus, QrCode, RefreshCw, X } from 'lucide-react';
+import { ToastCard } from '../components/ToastCard.jsx';
 import { useAuth } from './AuthContext.jsx';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { getCollectionVerification, getGuardActiveCollections, requestCollectionAddition, scanGuardCollectionParcel } from '../services/api.js';
@@ -138,11 +139,11 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
       <label htmlFor="guard-shared-tracking">Scan or enter tracking number</label>
       <div><input ref={input} id="guard-shared-tracking" value={tracking} onChange={event => setTracking(event.target.value)}
         autoComplete="off" maxLength={120} disabled={busy} placeholder="Scan a parcel barcode" />
-        <button type="submit" disabled={busy || !tracking.trim()}>{busy ? 'Checking...' : 'Verify'}</button></div>
+        <button type="submit" aria-busy={busy} disabled={busy || !tracking.trim()}>{'Verify'}</button></div>
     </form>
     {message && <p className={messageError ? 'collection-inline-error' : undefined} role={messageError ? 'alert' : 'status'}>{message}</p>}
     {candidates.map(parcel => <div className="guard-add-candidate" key={parcel.parcel_id}><span>{parcel.tracking_number} · {parcel.courier_name}</span>
-      <button type="button" disabled={busy} onClick={() => parcel.selected ? submit(parcel.tracking_number, parcel.parcel_id) : invite(parcel)}>{parcel.selected ? 'Verify parcel' : 'Add to collection'}</button></div>)}
+      <button type="button" disabled={busy} onClick={() => parcel.selected ? submit(parcel.tracking_number, parcel.parcel_id) : invite(parcel)}>{parcel.selected ? 'Verify Parcel' : 'Add to Collection'}</button></div>)}
   </section>;
 }
 
@@ -270,7 +271,7 @@ function GuardCollectionWorkspace({ guardId, children }) {
         open={moreOpen} setOpen={setMoreOpen}
         onNew={() => { setExpandedId(null); navigate('/verify-collection'); }} />
     </aside>}
-    {toast && <div className="guard-collection-toast workspace-theme-surface" role="status"><Check size={18} />{toast}<button type="button" aria-label="Dismiss collection notification" onClick={() => setToast('')}><X size={16} /></button></div>}
+    {toast && <ToastCard className="guard-collection-toast workspace-theme-surface" tone="success" message={toast} onClose={() => setToast('')} closeLabel="Dismiss collection notification" />}
   </GuardCollectionsContext.Provider>;
 }
 

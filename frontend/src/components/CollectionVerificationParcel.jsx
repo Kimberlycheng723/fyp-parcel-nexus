@@ -1,12 +1,14 @@
 import { AlertCircle, Barcode, Camera, Check, CheckCircle2, ImagePlus, MapPin, Package, Upload, X } from "lucide-react";
+import { MissingPhoto } from './MissingPhoto.jsx';
 import { useEffect, useRef, useState } from "react";
 import { GuidedParcelCamera } from "./GuidedParcelCamera.jsx";
 import { getCollectionPhoto, uploadCollectionPhoto } from "../services/api.js";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
 import { validateCollectionPhoto, verificationError } from "../utils/collectionVerification.js";
+import { ISSUE_PHOTO_ACCEPT } from '../utils/issuePhotoFormats.js';
 import { CollectionEvidenceDetails } from './CollectionEvidenceDetails.jsx';
 
-export function CollectionVerificationParcel({ compact = false, parcel, sessionId, index, total, disabled, mutate, onPhotoPending, onPhotoUploaded }) {
+export function CollectionVerificationParcel({ compact = false, parcel, sessionId, index, total, disabled, mutate, onPhotoPending, onPhotoUploaded, samplePhoto }) {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [error, setError] = useState("");
   const [action, setAction] = useState("");
@@ -93,7 +95,7 @@ export function CollectionVerificationParcel({ compact = false, parcel, sessionI
       <span className={parcel.photo_present ? "complete" : ""}>{parcel.photo_present ? <CheckCircle2 size={16} /> : <Camera size={16} />}
         Photo: {photo ? "Preview awaiting upload" : parcel.photo_present ? "Uploaded" : "Not uploaded"}</span>
     </div></>}
-    {compact && <CollectionEvidenceDetails parcel={parcel}>
+    {compact && <CollectionEvidenceDetails parcel={parcel} samplePhoto={samplePhoto}>
         <p className="collection-evidence-needed">
           <span className={matched ? 'complete' : ''} aria-label={matched ? 'Barcode scanned' : 'Barcode needed'}>{matched ? <Check size={16} aria-hidden="true" /> : <Barcode size={16} aria-hidden="true" />}Barcode needed</span>
           <span className={parcel.photo_present ? 'complete' : ''} aria-label={parcel.photo_present ? 'Photo uploaded' : 'Photo needed'}>{parcel.photo_present ? <Check size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}Photo needed</span>
@@ -105,19 +107,19 @@ export function CollectionVerificationParcel({ compact = false, parcel, sessionI
       <button ref={photoTrigger} type="button" disabled={disabled || (!compact && !matched)} onClick={() => setCameraOpen(true)}><Camera size={16} /> {parcel.photo_present ? "Retake Photo" : "Take Photo"}</button>
       <button type="button" disabled={disabled} onClick={() => fileInput.current.click()}><ImagePlus size={16} /> {parcel.photo_present ? 'Reupload Photo' : 'Choose Photo'}</button>
     </div>
-    <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png" aria-label="Choose parcel photo" onChange={choosePhoto} />
-    {action && <p role="status">Uploading photo...</p>}
+    <input hidden ref={fileInput} type="file" accept={ISSUE_PHOTO_ACCEPT} aria-label="Choose parcel photo" onChange={choosePhoto} />
+    {action && <p role="status" className="sr-only">Uploading photo...</p>}
     {!compact && feedback && <p className="collection-verification-feedback" role="status">{feedback}</p>}
     {cameraOpen && !disabled && <GuidedParcelCamera generalPhoto={compact} onClose={() => { setCameraOpen(false); photoTrigger.current?.focus(); }} onUse={useCameraPhoto} onUpload={() => fileInput.current?.click()} />}
     {(photo || (!compact && parcel.photo_present)) && <div className="collection-photo-review">
       {preview || storedPhoto ? <img src={preview || storedPhoto} alt={photo ? "Parcel photo preview, not yet uploaded" : "Uploaded parcel collection photo"} />
-        : <p role="status">{photoError || "Loading saved photo..."}</p>}
+        : <>{photoError && <MissingPhoto />}<p className={photoError ? undefined : "sr-only"} role="status">{photoError || "Loading saved photo..."}</p></>}
       <div><strong>{photo ? "Review your photo" : "Collection photo uploaded"}</strong>
         {(!compact || photo) && <p>{photo ? "Keep the parcel and shipping label clearly visible. JPG or PNG, up to 5 MB." : "Saved securely for this collection."}</p>}
-        {photo && <><button type="button" className="primary" disabled={disabled} onClick={() => acceptPhoto()}><Upload size={16} /> {action === "photo" ? "Uploading..." : "Use & Upload Photo"}</button>
+        {photo && <><button type="button" className="primary" aria-busy={action === "photo"} disabled={disabled} onClick={() => acceptPhoto()}><Upload size={16} /> Use &amp; Upload Photo</button>
           <button type="button" disabled={disabled} onClick={() => setCameraOpen(true)}><Camera size={16} /> Retake</button>
           <button type="button" disabled={disabled} onClick={() => selectPhoto(null)} aria-label="Discard photo preview"><X size={17} /></button></>}
-        {!photo && photoError && <button type="button" onClick={() => setPhotoRetry((value) => value + 1)}>Retry photo</button>}
+        {!photo && photoError && <button type="button" onClick={() => setPhotoRetry((value) => value + 1)}>Retry Photo</button>}
       </div>
     </div>}
     {!compact && !photo && !parcel.photo_present && <p className="collection-photo-guide">Take a clear photo of the parcel with the shipping label visible.</p>}

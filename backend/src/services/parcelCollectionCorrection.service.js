@@ -1,4 +1,5 @@
 import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
+import { readCollectionPolicy } from './collectionPolicy.service.js';
 
 export function validateCollectionCorrection(parcel, status, reason) {
   if (status !== 'PENDING_COLLECTION') return { error: 'COLLECTION_STATUS_RESTRICTED' };
@@ -11,7 +12,7 @@ export function validateCollectionCorrection(parcel, status, reason) {
 // The caller holds the parcel row lock. Completed sessions/evidence stay immutable.
 export async function correctParcelCollection(client, requester, parcel, reason) {
   const { rows } = await client.query(`SELECT c.collection_id, c.resident_id, COALESCE(s.guard_id,c.verified_by) AS verified_by,
-      COALESCE(s.completed_at,c.collected_at) AS completed_at, e.photo_filename, e.photo_mime_type,
+      COALESCE(s.completed_at,c.collected_at) AS completed_at, s.unit_reference, e.photo_filename, e.photo_mime_type,
       e.photo_uploaded_at, COALESCE(NULLIF(CONCAT_WS(' ',r.first_name,r.last_name),''),u.full_unit_code,'Resident') AS collected_by,
       NULLIF(CONCAT_WS(' ',g.first_name,g.last_name),'') AS verified_by_name
     FROM parcel_collections c JOIN parcel_collection_items i USING(collection_id)
@@ -25,7 +26,8 @@ export async function correctParcelCollection(client, requester, parcel, reason)
     ORDER BY COALESCE(s.completed_at,c.collected_at) DESC NULLS LAST,c.collection_id DESC LIMIT 1`, [parcel.parcel_id]);
   const collection = rows[0];
   const previous = {
-    collected_at: parcel.collected_at ? new Date(parcel.collected_at).toISOString() : null,
+    collected_at: parcel.collected_at || collection?.completed_at ? new Date(parcel.collected_at || collection.completed_at).toISOString() : null,
+    unit: collection?.unit_reference || parcel.full_unit_code || null,
     collection_id: collection?.collection_id || null,
     resident_id: collection?.resident_id || null,
     collected_by: collection?.collected_by || 'Not recorded',
@@ -35,10 +37,19 @@ export async function correctParcelCollection(client, requester, parcel, reason)
     photo_mime_type: collection?.photo_mime_type || null,
     photo_uploaded_at: collection?.photo_uploaded_at ? new Date(collection.photo_uploaded_at).toISOString() : null
   };
-  await client.query(`UPDATE parcels SET status='PENDING_COLLECTION',collected_at=NULL,updated_at=NOW() WHERE parcel_id=$1`, [parcel.parcel_id]);
-  await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.PARCEL_COLLECTION_CORRECTED,
+  const policy = await readCollectionPolicy(client);
+  const { rows: [reset] } = await client.query(`UPDATE parcels SET status='PENDING_COLLECTION',collected_at=NULL,
+    collection_deadline=NOW() + $2::int * INTERVAL '1 day', overdue_reminder_days=$3::jsonb, updated_at=NOW()
+    WHERE parcel_id=$1 RETURNING collection_deadline`, [parcel.parcel_id, policy.collection_days, JSON.stringify(policy.reminder_days)]);
+  return recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.PARCEL_COLLECTION_CORRECTED,
     entityType: 'PARCEL', entityId: parcel.parcel_id, entityReference: parcel.tracking_number,
     description: 'Collection reversed from Collected to Pending Collection.',
     metadata: { reason, previous_collection: previous,
-      changes: { status: { before: 'COLLECTED', after: 'PENDING_COLLECTION' } } } });
+      changes: {
+        status: { before: 'COLLECTED', after: 'PENDING_COLLECTION' },
+        collection_deadline: {
+          before: parcel.collection_deadline ? new Date(parcel.collection_deadline).toISOString() : null,
+          after: reset.collection_deadline.toISOString()
+        }
+      } } });
 }

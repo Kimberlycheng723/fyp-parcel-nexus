@@ -1,3 +1,4 @@
+import { Spinner } from '../components/Spinner.jsx';
 import { BrowserQRCodeReader } from "@zxing/browser";
 import {
   AlertTriangle,
@@ -377,7 +378,7 @@ export function GuardVerifyCollectionPage() {
           <label htmlFor="guard-test-qr-code">QR code (local testing)</label>
           <input id="guard-test-qr-code" placeholder="Paste the resident QR code" value={manualCode}
             onChange={event => setManualCode(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
-          <button type="submit" className="parcel-resident-report" disabled={!manualCode.trim() || status === "verifying"}>Verify code</button>
+          <button type="submit" className="parcel-resident-report" disabled={!manualCode.trim() || status === "verifying"}>Verify Code</button>
         </form>}
 
         {scannerUnavailable && <section className="verify-result-card error" role="alert">
@@ -403,9 +404,7 @@ export function GuardVerifyCollectionPage() {
                 <span className="verify-scan-corner bottom-right" />
               </div>
               {(status === "starting" || status === "verifying") && (
-                <div className="verify-camera-loading" role="status" aria-label={status === "verifying" ? "Starting verification" : "Starting camera"}>
-                  <span className="verify-camera-spinner" aria-hidden="true" />
-                </div>
+                <Spinner label={status === "verifying" ? "Starting verification" : "Starting camera"} />
               )}
               {hasTorch && <div className="verify-camera-actions">
                 <button type="button" onClick={toggleTorch} aria-pressed={torchOn} aria-label={torchOn ? "Torch On" : "Torch Off"} title={torchOn ? "Turn torch off" : "Turn torch on"}>

@@ -6,6 +6,7 @@ import { hashToken } from "../utils/token.js";
 import { collectionEvidenceSelection, MAX_BARCODE_ATTEMPTS, normalizeBarcode, trackingMatches, validCollectionId,
   validateCollectionPhoto, VERIFICATION_MINUTES } from "../utils/collectionVerification.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
+import { deliverPersistedNotification, persistCollectionCompletedNotice } from './notification.service.js';
 
 export const COLLECTION_PHOTO_DIR = path.resolve("private-uploads/collections");
 const ACTIVE = "AWAITING_VERIFICATION";
@@ -22,6 +23,11 @@ async function audit(client, actor, action, session, metadata = {}, parcel) {
     description: `${action}${parcel ? ` for parcel ${parcel.registered_tracking_number}` : ""}.`,
     metadata: { session_id: session.session_id, collection_id: session.collection_id,
       unit: session.unit_reference, ...metadata } });
+}
+
+function collectionAuditRoom(parcels) {
+  const rooms = [...new Set(parcels.map(parcel => parcel.parcel_room_name).filter(Boolean))];
+  return rooms.join(' \u00b7 ') || undefined;
 }
 
 async function expireDue(client) {
@@ -339,37 +345,8 @@ export async function removeCollectionParcel({ requester, sessionId, parcelId })
   });
 }
 
-export async function recordCollectionBarcode({ requester, sessionId, parcelId, input }) {
-  if (requester?.role !== "RESIDENT") return { error: "FORBIDDEN" };
-  const value = normalizeBarcode(input);
-  if (value.error) return value;
-  return transaction(async (client) => {
-    const loaded = await loadSession(client, sessionId, requester, { residentOnly: true });
-    if (loaded.error) return loaded;
-    const session = loaded.session, inactive = activeError(session);
-    if (inactive) return inactive;
-    const result = await parcelEvidence(client, sessionId, parcelId);
-    if (result.error) return result;
-    const evidence = result.evidence;
-    if (!evidence.included) return { error: 'PARCEL_NOT_IN_SESSION' };
-    const status = value.unreadable ? "UNREADABLE" : trackingMatches(value.scanned, evidence.registered_tracking_number) ? "MATCHED" : "MISMATCHED";
-    if (evidence.barcode_status === status && evidence.scanned_tracking_number === value.scanned) return details(client, session);
-    if (evidence.attempt_count >= MAX_BARCODE_ATTEMPTS) return { error: "ATTEMPT_LIMIT" };
-    await client.query(`INSERT INTO collection_barcode_attempts (evidence_id, actor_user_id, scanned_tracking_number, result)
-      VALUES ($1, $2, $3, $4)`, [evidence.evidence_id, requester.user_id, value.scanned, status]);
-    await client.query(`UPDATE collection_verification_evidence SET scanned_tracking_number = $1, barcode_status = $2,
-      attempt_count = attempt_count + 1, verified_at = clock_timestamp() WHERE evidence_id = $3`, [value.scanned, status, evidence.evidence_id]);
-    await audit(client, requester, status === "MATCHED" ? AUDIT_ACTIONS.BARCODE_VERIFICATION_SUCCEEDED : AUDIT_ACTIONS.BARCODE_VERIFICATION_FAILED,
-      session, { result: status, tracking_number: evidence.registered_tracking_number }, evidence);
-    if (status === 'MISMATCHED') await audit(client, requester, AUDIT_ACTIONS.BARCODE_MISMATCH, session,
-      { scanned_tracking_number: auditScannedNumber(value.scanned), expected_tracking_number: evidence.registered_tracking_number }, evidence);
-    // No lookup of the submitted barcode outside this session, even on mismatch.
-    return changed(client, session, { barcode_result: status });
-  });
-}
-
 async function removePhoto(filename) {
-  if (!filename || !/^[0-9a-f-]{36}\.(jpg|png)$/.test(filename)) return;
+  if (!filename || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) return;
   try { await unlink(path.join(COLLECTION_PHOTO_DIR, filename)); }
   catch (error) { if (error.code !== "ENOENT") console.error("Collection photo cleanup failed; private file requires cleanup."); }
 }
@@ -414,7 +391,7 @@ export async function getCollectionPhoto({ requester, sessionId, parcelId }) {
     if (loaded.error) return loaded;
     const found = await parcelEvidence(client, sessionId, parcelId);
     if (found.error) return found;
-    if (!found.evidence.photo_filename || !/^[0-9a-f-]{36}\.(jpg|png)$/.test(found.evidence.photo_filename)) return { error: "PHOTO_REQUIRED" };
+    if (!found.evidence.photo_filename || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(found.evidence.photo_filename)) return { error: "PHOTO_REQUIRED" };
     return { file: { filename: found.evidence.photo_filename, mime: found.evidence.photo_mime_type } };
   });
 }
@@ -428,7 +405,7 @@ export async function cancelCollectionVerification({ requester, sessionId, lastP
     if (session.status === "CANCELLED") return details(client, session);
     const inactive = activeError(session);
     if (inactive) return inactive;
-    const parcels = (await client.query(`SELECT parcel_id, registered_tracking_number, barcode_status, photo_filename
+    const parcels = (await client.query(`SELECT parcel_id, registered_tracking_number, parcel_room_name, barcode_status, photo_filename
       FROM collection_verification_evidence WHERE session_id=$1 AND included ORDER BY parcel_id`, [sessionId])).rows;
     if (lastParcelId && (parcels.length !== 1 || parcels[0].parcel_id !== lastParcelId || parcels[0].barcode_status === 'MATCHED')) {
       return { error: 'COLLECTION_PARCEL_INVALID' };
@@ -439,6 +416,7 @@ export async function cancelCollectionVerification({ requester, sessionId, lastP
     await audit(client, requester, AUDIT_ACTIONS.COLLECTION_VERIFICATION_CANCELLED, session, {
       reason: lastParcelId ? 'Last parcel removed from the collection' : 'Cancelled by resident',
       parcels_uncollected: true, parcel_count: parcels.length,
+      parcel_room_name: collectionAuditRoom(parcels),
       parcel_tracking_numbers: parcels.map(parcel => parcel.registered_tracking_number),
       scanned_count: parcels.filter(parcel => parcel.barcode_status === 'MATCHED').length,
       ready_count: parcels.filter(parcel => parcel.barcode_status === 'MATCHED' && parcel.photo_filename).length
@@ -450,7 +428,8 @@ export async function cancelCollectionVerification({ requester, sessionId, lastP
 
 export async function confirmCollectionVerification({ requester, sessionId }) {
   if (requester?.role !== "RESIDENT") return { error: "FORBIDDEN" };
-  return transaction(async (client) => {
+  let notice;
+  const result = await transaction(async (client) => {
     const loaded = await loadSession(client, sessionId, requester, { residentOnly: true });
     if (loaded.error) return loaded;
     const session = loaded.session;
@@ -474,7 +453,7 @@ export async function confirmCollectionVerification({ requester, sessionId }) {
       || p.tracking_number !== evidence[i].registered_tracking_number)) return { error: "PARCEL_CHANGED" };
     if (evidence.some((e) => e.barcode_status !== "MATCHED" || !trackingMatches(e.scanned_tracking_number, e.registered_tracking_number) || !e.photo_filename)) return { error: "REQUIREMENTS_MISSING" };
     for (const item of evidence) {
-      if (!/^[0-9a-f-]{36}\.(jpg|png)$/.test(item.photo_filename)) return { error: "PHOTO_UNAVAILABLE" };
+      if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(item.photo_filename)) return { error: "PHOTO_UNAVAILABLE" };
       let content;
       try { content = await readFile(path.join(COLLECTION_PHOTO_DIR, item.photo_filename)); }
       catch { return { error: "PHOTO_UNAVAILABLE" }; }
@@ -500,12 +479,17 @@ export async function confirmCollectionVerification({ requester, sessionId }) {
     const guard = (await client.query("SELECT NULLIF(CONCAT_WS(' ',first_name,last_name),'') AS name FROM users WHERE user_id=$1", [session.guard_id])).rows[0];
     await audit(client, requester, AUDIT_ACTIONS.COLLECTION_COMPLETED, session, {
       guard_id: session.guard_id, verified_by: guard?.name || 'Guard',
+      parcel_room_name: collectionAuditRoom(evidence),
       parcel_count: ids.length, parcel_tracking_numbers: evidence.map(parcel => parcel.registered_tracking_number)
     });
+    notice = await persistCollectionCompletedNotice({ client, recipientUserId: session.resident_id,
+      collectionId: session.collection_id, collectedAt: completed.completed_at, count: ids.length });
     return { ...await details(client, completed), message: "Collection confirmed successfully.",
       collection: { collection_id: session.collection_id, verified_by: session.guard_id,
         confirmed_by: requester.user_id, collected_at: completed.completed_at, parcel_count: ids.length, parcels: collected.rows },
       realtime: { recipient_user_id: requester.user_id, recipient_user_ids: [requester.user_id, session.guard_id], event: "collection:completed",
         payload: { collection_id: session.collection_id, session_id: sessionId, parcel_ids: ids, collected_at: completed.completed_at } } };
   });
+  await deliverPersistedNotification(notice);
+  return result;
 }

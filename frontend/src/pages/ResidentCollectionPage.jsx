@@ -1,45 +1,22 @@
-import { ArrowLeft, Check, Package, QrCode as QrCodeIcon, RefreshCw, Timer, TimerOff } from "lucide-react";
+import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { RequestError } from '../components/RequestError.jsx';
+import { QrCode as QrCodeIcon, RefreshCw, TimerOff } from "lucide-react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
-import { Spinner } from "../components/Spinner.jsx";
 import { CollectionVerificationFlow } from "../components/CollectionVerificationFlow.jsx";
-import { CollectionProgressBar } from "../components/CollectionProgressBar.jsx";
 import { CollectionConfirmationDialog } from "../components/CollectionConfirmationDialog.jsx";
 import { CollectionSuccess } from "../components/CollectionSuccess.jsx";
 import { CollectionExpired } from "../components/CollectionExpired.jsx";
+import { ResidentCollectionActions, ResidentCollectionCountdown, ResidentCollectionHeader, ResidentCollectionParcels, ResidentCollectionReadiness } from "../components/ResidentCollectionSummary.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCollectionVerification } from "../hooks/useCollectionVerification.js";
 import { cancelCollectionVerification, confirmCollectionVerification, createResidentCollection,
-  getActiveCollectionVerifications, getCollectionVerification, getParcelRegistrationPhoto, getResidentParcelDetails } from "../services/api.js";
+  getActiveCollectionVerifications, getCollectionVerification, getResidentParcelDetails } from "../services/api.js";
 import { clearResidentCollectionSession, clearVerificationReference, getResidentCollectionSession, saveResidentCollectionSession } from "../utils/collectionSession.js";
-import { ACTIVE_VERIFICATION, formatCountdown, remainingSeconds, verificationError, verificationProgress } from "../utils/collectionVerification.js";
+import { ACTIVE_VERIFICATION, remainingSeconds, verificationError, verificationProgress } from "../utils/collectionVerification.js";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
-import { formatParcelTableDateTime } from "../utils/parcelTableDateTime.js";
 import { navigate } from "../utils/navigation.js";
-
-function CollectionParcelThumbnail({ photoPath }) {
-  const [src, setSrc] = useState("");
-
-  useEffect(() => {
-    if (!photoPath) return;
-    const controller = new AbortController();
-    let objectUrl;
-    getParcelRegistrationPhoto(photoPath, { signal: controller.signal }).then(({ blob }) => {
-      if (controller.signal.aborted) return;
-      objectUrl = URL.createObjectURL(blob);
-      setSrc(objectUrl);
-    }).catch(() => {});
-    return () => {
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [photoPath]);
-
-  return <span className="collection-parcel-icon collection-parcel-thumbnail">
-    {src ? <img src={src} alt="Parcel registration photo" onError={() => setSrc("")} /> : <Package size={17} aria-hidden="true" />}
-  </span>;
-}
 
 function CollectionShell({ children }) {
   const { user } = useAuth();
@@ -167,7 +144,7 @@ export function ResidentCollectionPage() {
   if (completed) return <CollectionShell><CollectionSuccess onBack={handleRestart} /></CollectionShell>;
   if (["EXPIRED", "CANCELLED"].includes(verification?.status)) return <CollectionShell><CollectionExpired onBack={handleRestart} cancelled={verification.status === "CANCELLED"} /></CollectionShell>;
 
-  if (checking && !verification) return <CollectionShell><section className="collection-empty-page"><Spinner /><p>Checking collection status...</p></section></CollectionShell>;
+  if (checking && !verification) return <CollectionShell><section className="collection-empty-page"><LoadingSkeleton label="Checking collection status" /></section></CollectionShell>;
 
   if ((!collection && !verification) || unavailable) return <CollectionShell><section className="collection-empty-page">
     <QrCodeIcon size={34} /><h1>{unavailable ? "Verification unavailable" : "No active parcel collection"}</h1>
@@ -185,48 +162,24 @@ export function ResidentCollectionPage() {
   }
 
   return <CollectionShell><section className={`resident-collection-page${verification ? ' is-verifying' : ''}`}>
-    <header className="collection-page-header"><button type="button" onClick={handleBack} aria-label="Back to My Parcels"><ArrowLeft size={19} /></button><div>
-      <h1>Parcel Collection</h1>
-    </div>
-    </header>
+    <ResidentCollectionHeader onBack={handleBack} />
     <div className="resident-collection-content">
-    {error && <div className="collection-message error" role="alert">{error}</div>}
+    {error && <RequestError message={error} />}
     {syncError && <div className="collection-message neutral" role="status">{syncError}<button type="button" onClick={refresh}>Retry</button></div>}
     {verification ? <>
-      {!closed && <div className={`collection-ready-summary${canConfirm ? ' all-ready' : ''}`}>
-        <div className="collection-ready-heading"><strong>{canConfirm ? `All ${progress.total} ${progress.total === 1 ? 'parcel' : 'parcels'} ready` : `${verifiedCount} of ${progress.total} ${progress.total === 1 ? 'parcel' : 'parcels'} ready`}</strong>
-          <span className={`collection-ready-expiry${secondsLeft <= 180 ? ' is-urgent' : ''}`}><Timer size={16} aria-hidden="true" />Expires in {formatCountdown(secondsLeft)}</span>
-        </div>
-        <CollectionProgressBar total={progress.total} value={verifiedCount} label="Parcel readiness progress" />
-      </div>}
+      {!closed && <ResidentCollectionReadiness total={progress.total} verifiedCount={verifiedCount} canConfirm={canConfirm} secondsLeft={secondsLeft} />}
       {!closed && <>
           <CollectionVerificationFlow key={verification.session_id} verification={verification} disabled={Boolean(disabled)} mutate={mutate}
             pendingPhotos={pendingPhotos} onPhotoPending={onPhotoPending} />
-          <footer className="collection-resident-confirm-actions">
-            <button type="button" className="collection-cancel-link" disabled={Boolean(disabled)} onClick={() => setCancelOpen(true)}>Cancel collection</button>
-            <button type="button" className="collection-confirm-action" disabled={!canConfirm || Boolean(disabled)} onClick={handleConfirm}><Check size={17} />{busy && confirmingRef.current ? 'Confirming...' : 'Confirm collection'}</button>
-          </footer>
+          <ResidentCollectionActions onCancel={() => setCancelOpen(true)} onConfirm={handleConfirm}
+            cancelDisabled={Boolean(disabled)} confirmDisabled={!canConfirm || Boolean(disabled)} confirming={busy && confirmingRef.current} />
         </>}
     </> : <>
       <div className={`resident-collection-layout collection-layout-unframed ${waitingExpired ? "expired" : ""}`}>
       <div className="collection-parcel-column">
       <div className={`collection-mobile-qr-instruction${waitingExpired ? ' is-expired' : ''}`} role={waitingExpired ? 'status' : undefined}><p>{waitingExpired ? 'This QR code has expired. Please generate a new one to continue.' : 'Show this QR code to the guard at the parcel room.'}</p></div>
       <section className="collection-details-panel">
-        <div className="collection-parcel-list resident-selected-parcel-list" aria-label={`${selectedParcels.length} ${selectedParcels.length === 1 ? 'parcel' : 'parcels'} selected`}>
-          {[...roomGroups].map(([room, parcels]) => <div className="collection-room-group" key={room}>
-            <div className="collection-parcel-list-heading"><strong>{room} · {parcels.length} {parcels.length === 1 ? 'parcel' : 'parcels'}</strong></div>
-          {parcels.map((parcel) => {
-            const details = parcelDetails[parcel.parcel_id];
-            return <article key={parcel.parcel_id}>
-              <CollectionParcelThumbnail key={details?.photoPath || "no-photo"} photoPath={details?.photoPath} />
-              <strong className="collection-selected-tracking">{parcel.tracking_number}</strong>
-              <div className="collection-selected-info"><span>{parcel.courier_name || "Courier"}</span>
-                <span>Arrived: {formatParcelTableDateTime(details?.registeredAt || parcel.created_at)}</span>
-              </div>
-              <em className={parcel.is_overdue ? "overdue" : "pending"}>{parcel.is_overdue ? "Overdue" : "Awaiting Collection"}</em>
-            </article>;
-          })}</div>)}
-        </div>
+        <ResidentCollectionParcels roomGroups={roomGroups} parcelCount={selectedParcels.length} parcelDetails={parcelDetails} />
         {roomError && <p className="collection-room-error" role="alert">{roomError}</p>}
       </section>
       </div>
@@ -237,15 +190,15 @@ export function ResidentCollectionPage() {
         </div>
           : secondsLeft === 0 ? <div className="collection-qr-loading" aria-label="Checking collection status" />
             : qrImage ? <img className="collection-qr-image" src={qrImage} alt="Secure parcel collection QR code" />
-              : <div className="collection-qr-loading"><Spinner /><span>Preparing secure QR code...</span></div>}
-        <div className={`collection-countdown ${waitingExpired ? "expired" : ""}`}><span>{waitingExpired ? "QR EXPIRED" : "QR EXPIRES IN"}</span><strong>{formatCountdown(secondsLeft)}</strong></div>
+              : <div className="collection-qr-loading"><LoadingSkeleton label="Preparing secure QR code" variant="rows" /></div>}
+        <ResidentCollectionCountdown secondsLeft={secondsLeft} expired={waitingExpired} />
         {import.meta.env.DEV && !waitingExpired && secondsLeft > 0 && collection?.token && <div className="collection-test-code">
           <label htmlFor="resident-test-qr-code">QR code (local testing)</label>
           <input id="resident-test-qr-code" value={collection.token} readOnly onFocus={event => event.target.select()} />
         </div>}
-        {waitingExpired && <button className="parcel-resident-report collection-regenerate-button collection-regenerate-desktop" type="button" onClick={handleRegenerate} disabled={isRegenerating}><RefreshCw size={16} /> {isRegenerating ? "Generating..." : "Generate new QR"}</button>}
+        {waitingExpired && <button className="parcel-resident-report collection-regenerate-button collection-regenerate-desktop" type="button" onClick={handleRegenerate} aria-busy={isRegenerating} disabled={isRegenerating}><RefreshCw size={16} /> {"Generate New QR"}</button>}
       </section></div>
-      {waitingExpired && <footer className="collection-page-actions collection-regenerate-mobile"><button className="parcel-resident-report collection-regenerate-button" type="button" onClick={handleRegenerate} disabled={isRegenerating}><RefreshCw size={16} /> {isRegenerating ? "Generating..." : "Generate new QR"}</button></footer>}
+      {waitingExpired && <footer className="collection-page-actions collection-regenerate-mobile"><button className="parcel-resident-report collection-regenerate-button" type="button" onClick={handleRegenerate} aria-busy={isRegenerating} disabled={isRegenerating}><RefreshCw size={16} /> {"Generate New QR"}</button></footer>}
     </>}
     </div>
     {cancelOpen && <CollectionConfirmationDialog busy={busy} onClose={() => setCancelOpen(false)} onConfirm={handleCancel} />}

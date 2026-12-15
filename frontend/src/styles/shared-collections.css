@@ -101,13 +101,11 @@
 .guard-session-overflow-row.progress > button > svg:first-child { color: var(--workspace-muted); }
 .guard-session-overflow-row.completed > button > svg:first-child { color: var(--workspace-status-collected); }
 .guard-session-overflow-row:is(.expired, .cancelled) > button > svg:first-child { color: var(--workspace-muted); }
-.guard-collection-toast { position: fixed; right: 20px; top: 80px; z-index: 80; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 14px 16px; border: 1px solid var(--workspace-border); border-radius: 6px; color: var(--workspace-ink); background: var(--workspace-surface); font: var(--type-secondary); }
-.guard-collection-toast > svg { color: var(--workspace-status-collected); flex-shrink: 0; }
-.guard-collection-toast button { display: grid; place-items: center; min-width: 32px; height: 32px; border: 0; background: transparent; color: var(--workspace-muted); }
+.guard-collection-toast { position: fixed; right: 20px; top: 80px; z-index: 80; }
 .collection-addition-request { padding: 16px 0; border-top: 1px solid var(--workspace-border); }
 .collection-addition-request > div { display: flex; gap: 8px; }
 .collection-selected-parcels .collection-remove-parcel { display: grid; place-items: center; flex-shrink: 0; width: 36px; min-height: 36px; margin: 0; padding: 0; }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .guard-collection-toast { top: 116px; right: 12px; }
   .guard-collection-dock { right: 12px; width: calc(100vw - 24px); }
   .guard-collection-panel { max-height: calc(100dvh - 240px); }

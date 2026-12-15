@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { inflateSync } from "node:zlib";
 import PDFDocument from "pdfkit";
+import { webpDimensions } from './webp.js';
 
 export const COLLECTION_PHOTO_LIMIT = 5 * 1024 * 1024;
 export const VERIFICATION_MINUTES = 15;
@@ -18,7 +19,7 @@ export const COLLECTION_ERRORS = Object.freeze({
   INVALID_BARCODE: [400, "Provide a tracking number of 1-120 printable characters, or unreadable: true."],
   ATTEMPT_LIMIT: [429, "This parcel has reached the 30-scan limit. Cancel and start a new session."],
   PHOTO_REQUIRED: [400, "Upload one collection photo using the photo field."],
-  INVALID_PHOTO: [400, "Upload valid JPG, JPEG or PNG image data, up to 5 MB and 16 million pixels."],
+  INVALID_PHOTO: [400, "Upload a valid JPG, JPEG, PNG or WebP photo up to 5 MB and 16 million pixels."],
   PHOTO_UNAVAILABLE: [409, "A collection photo is unavailable. Replace it before confirming."],
   INVALID_INPUT: [400, "The request contains unsupported fields."],
   PARCEL_NOT_SELECTED: [409, "This parcel isn't in this collection."],
@@ -69,9 +70,12 @@ export async function validateCollectionPhoto(file) {
     const png = buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const jpeg = buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255
       && buffer.at(-2) === 255 && buffer.at(-1) === 217;
-    const mime = png ? "image/png" : jpeg ? "image/jpeg" : null;
+    const webp = file.mimetype === 'image/webp' ? webpDimensions(buffer) : null;
+    const mime = png ? "image/png" : jpeg ? "image/jpeg" : webp ? 'image/webp' : null;
     if (!mime || file.mimetype !== mime) return { error: "INVALID_PHOTO" };
-    if (png) {
+    if (webp) {
+      if (webp.width * webp.height > 16000000) return { error: "INVALID_PHOTO" };
+    } else if (png) {
       if (buffer.length < 33 || buffer.readUInt32BE(8) !== 13 || buffer.toString("ascii", 12, 16) !== "IHDR") return { error: "INVALID_PHOTO" };
       const imageWidth = buffer.readUInt32BE(16), imageHeight = buffer.readUInt32BE(20);
       if (!imageWidth || !imageHeight || imageWidth * imageHeight > 16000000) return { error: "INVALID_PHOTO" };
@@ -139,7 +143,7 @@ export async function validateCollectionPhoto(file) {
       const parsed = new PDFDocument({ autoFirstPage: false }).openImage(buffer);
       if (!parsed.width || !parsed.height || parsed.width * parsed.height > 16000000) return { error: "INVALID_PHOTO" };
     }
-    return { mime, extension: png ? "png" : "jpg", size: buffer.length,
+    return { mime, extension: png ? "png" : webp ? 'webp' : "jpg", size: buffer.length,
       digest: crypto.createHash("sha256").update(buffer).digest("hex") };
   } catch {
     return { error: "INVALID_PHOTO" };

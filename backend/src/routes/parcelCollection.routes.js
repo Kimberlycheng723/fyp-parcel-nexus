@@ -8,7 +8,7 @@ import {
 import { requireAuth } from "../middleware/auth.middleware.js";
 import { requireRole } from "../middleware/role.middleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { activeVerifications, verificationDetails, verifyBarcode, uploadPhoto, collectionPhoto,
+import { activeVerifications, verificationDetails, uploadPhoto, collectionPhoto,
   confirmVerification, cancelVerification, guardScanParcel, requestAddition, respondAddition, removeParcel } from "../controllers/collectionVerification.controller.js";
 import { collectionPhotoUpload, collectionUploadError, createCollectionVerificationLimiter } from "../middleware/collectionVerification.middleware.js";
 
@@ -39,7 +39,6 @@ router.post('/collection-verifications/:sessionId/additions', requireAuth, requi
 router.post('/collection-verifications/:sessionId/additions/:requestId', requireAuth, requireRole('RESIDENT'), limitVerification, asyncHandler(respondAddition));
 router.delete('/collection-verifications/:sessionId/parcels/:parcelId', requireAuth, requireRole('RESIDENT'), limitVerification, asyncHandler(removeParcel));
 router.get("/collection-verifications/:sessionId", requireAuth, requireRole("RESIDENT", "GUARD", "ADMIN"), asyncHandler(verificationDetails));
-router.post("/collection-verifications/:sessionId/parcels/:parcelId/barcode", requireAuth, requireRole("RESIDENT"), limitVerification, asyncHandler(verifyBarcode));
 router.put("/collection-verifications/:sessionId/parcels/:parcelId/photo", requireAuth, requireRole("RESIDENT"), limitVerification,
   collectionPhotoUpload, collectionUploadError, asyncHandler(uploadPhoto));
 router.get("/collection-verifications/:sessionId/parcels/:parcelId/photo", requireAuth, requireRole("RESIDENT", "GUARD", "ADMIN"), asyncHandler(collectionPhoto));

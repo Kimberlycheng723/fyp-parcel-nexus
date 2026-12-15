@@ -1,7 +1,7 @@
 import { COLLECTION_ERRORS, validCollectionId } from "../utils/collectionVerification.js";
 import { COLLECTION_PHOTO_DIR, cancelCollectionVerification, confirmCollectionVerification,
   getActiveCollectionVerifications, getCollectionPhoto, getCollectionVerification,
-  recordCollectionBarcode, saveCollectionPhoto } from "../services/collectionVerification.service.js";
+  saveCollectionPhoto } from "../services/collectionVerification.service.js";
 import { scanGuardCollectionParcel, requestCollectionAddition, respondCollectionAddition, removeCollectionParcel } from '../services/collectionVerification.service.js';
 import { emitToUser } from "../realtime/socket.js";
 
@@ -24,9 +24,6 @@ export async function activeVerifications(req, res) {
 }
 export async function verificationDetails(req, res) {
   return sendVerificationResult(res, await getCollectionVerification(args(req)));
-}
-export async function verifyBarcode(req, res) {
-  return sendVerificationResult(res, await recordCollectionBarcode({ ...args(req), input: req.body }));
 }
 export async function guardScanParcel(req, res) {
   return sendVerificationResult(res, await scanGuardCollectionParcel({ ...args(req), input: req.body }));

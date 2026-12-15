@@ -1,6 +1,5 @@
 import { ACTIVE_VERIFICATION, remainingSeconds, verificationProgress } from "./collectionVerification.js";
 
-const REFERENCE_KEY = "parcel_nexus_guard_verification";
 const uuid = (value) => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const statuses = new Set([ACTIVE_VERIFICATION, "COMPLETED", "EXPIRED", "CANCELLED"]);
 
@@ -11,22 +10,6 @@ export function readGuardVerification(data, guardId) {
     throw new Error("Unable to read verification status. Please refresh the status or scan the QR again.");
   }
   return session;
-}
-
-export function saveGuardVerificationReference(session, guardId) {
-  window.sessionStorage.setItem(REFERENCE_KEY, JSON.stringify({ guard_id: guardId, session_id: session.session_id }));
-}
-
-export function getGuardVerificationReference(guardId) {
-  try {
-    const saved = JSON.parse(window.sessionStorage.getItem(REFERENCE_KEY));
-    if (saved?.guard_id === guardId && uuid(saved.session_id)) return saved.session_id;
-  } catch { /* Ignore corrupt local state; the next authorized scan can restore the session. */ }
-  return null;
-}
-
-export function clearGuardVerificationReference() {
-  window.sessionStorage.removeItem(REFERENCE_KEY);
 }
 
 export function guardVerificationPresentation(session, now = Date.now()) {

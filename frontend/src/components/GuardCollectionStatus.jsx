@@ -1,3 +1,4 @@
+import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 import { Barcode, Camera, Check, Clock3 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ACTIVE_VERIFICATION, formatCountdown, remainingSeconds } from "../utils/collectionVerification.js";
@@ -8,7 +9,7 @@ import { CollectionProgressBar } from "./CollectionProgressBar.jsx";
 function malaysiaDate(value) {
   const date = new Date(value);
   if (!value || !Number.isFinite(date.getTime())) return "Not recorded";
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "medium", timeStyle: "short" }).format(date);
+  return formatParcelTableDateTime(date);
 }
 
 export function GuardCollectionStatus({ session, children }) {
@@ -28,7 +29,7 @@ export function GuardCollectionStatus({ session, children }) {
   return <section className={`guard-collection-status ${view.tone}`} aria-label="Collection verification status">
     <header className="guard-session-status-heading"><h2>{view.title}</h2><p>{view.description}</p></header>
     <div className="guard-session-overview">
-      <p className="guard-session-label" role="status" aria-live="polite" aria-atomic="true"><span>{view.label}</span>
+      <p className={active && remainingSeconds(session.expires_at, now) === 0 ? 'sr-only' : 'guard-session-label'} role="status" aria-live="polite" aria-atomic="true"><span>{view.label}</span>
         <span className="sr-only">. {view.title}.{!closed && ` ${view.verified} of ${view.total} parcels verified.`}</span></p>
       {active ? <span className="guard-session-clock"><Clock3 size={17} aria-hidden="true" /> Verification expires in: <strong>{formatCountdown(remainingSeconds(session.expires_at, now))}</strong></span>
         : <span className="guard-session-ended-at">{completed ? 'Completed ' : ''}<time dateTime={endedAt || undefined}>{malaysiaDate(endedAt)}</time></span>}

@@ -38,11 +38,11 @@
 .collection-selected-parcels p { color: var(--workspace-muted); margin: 4px 0; font: var(--type-secondary); overflow-wrap: anywhere; }
 .collection-selected-parcels li > div > span { display: inline-block; color: var(--workspace-muted); font: var(--type-secondary); }
 .collection-selected-parcels button { margin: 8px 0 0; display: flex; color: var(--workspace-accent); }
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
   .collection-verification-workspace { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .collection-selected-parcels { border-left: 0; padding-left: 0; }
 }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .resident-collection-page { padding: 20px 0 28px; }
   .collection-tracking-controls { flex-wrap: wrap; }
   .collection-tracking-controls input { flex-basis: 100%; }
@@ -102,12 +102,12 @@
 .collection-barcode-frame { position: absolute; width: 80%; height: 32%; left: 10%; top: 30%; border: 2px solid var(--workspace-dark-border, #fff); border-radius: 6px; box-shadow: 0 0 0 1000px rgb(0 0 0 / 30%); }
 .collection-scanner-preview > span { position: absolute; bottom: 12px; left: 12px; right: 12px; text-align: center; color: #fff; font-size: var(--font-size-label); padding: 7px; background: rgb(0 0 0 / 65%); }
 .collection-barcode-camera > p { color: #a72824; font-size: var(--font-size-secondary); line-height: 1.5; }
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .collection-verification-grid { grid-template-columns: minmax(0, 1fr); }
   .collection-verification-footer { flex-direction: column; align-items: stretch; }
   .collection-verification-footer > div:last-child { justify-content: flex-end; }
 }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .collection-verification-summary { align-items: stretch; flex-direction: column; gap: 14px; margin-bottom: 16px; padding-top: 6px; }
   .collection-verification-parcel { padding: 16px; }
   .collection-verification-parcel > header { display: grid; grid-template-columns: 36px minmax(0, 1fr); }
@@ -120,12 +120,10 @@
   .collection-verification-footer button { min-height: 46px; }
 }
 
-.resident-collection-page { --collection-link: var(--workspace-accent); }
 .resident-collection-page :is(.collection-tracking-entry .collection-scan-action, .collection-selected-parcels button,
-  .collection-verification-parcel button:not(.primary), .collection-verification-footer button:not(.primary), .collection-parcel-icon) { color: var(--collection-link); }
+  .collection-verification-parcel button:not(.primary), .collection-verification-footer button:not(.primary), .collection-parcel-icon) { color: var(--workspace-nav-accent); }
 .resident-collection-page :is(.collection-verification-checks .complete, .collection-verification-feedback) { color: var(--workspace-status-collected); }
 .resident-collection-page .collection-inline-error { color: var(--workspace-status-overdue); }
-:root[data-workspace-theme=dark] .resident-collection-page { --collection-link: #c2bcff; }
 .resident-collection-page.is-verifying { height: auto; min-height: 100dvh; display: block; }
 .is-verifying .resident-collection-content { display: block; max-width: 960px; margin-inline: auto; width: 100%; }
 .collection-verification-location { margin: 6px 0 0; color: var(--workspace-muted); font-size: 14px; }
@@ -212,7 +210,7 @@
 :is(.cancel-collection-actions > button:last-child, .collection-result-home) { border-color: var(--workspace-accent); background: var(--workspace-accent); color: #fff; }
 :is(.cancel-collection-actions > button:last-child, .collection-result-home):hover:not(:disabled) { background: var(--workspace-accent-hover); }
 .cancel-collection-actions > button:disabled { opacity: .55; cursor: not-allowed; }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .collection-ready-heading { flex-wrap: nowrap; gap: 8px; align-items: flex-start; }
   .collection-ready-heading strong { font-size: 17px; line-height: 1.4; gap: 6px; }
   .collection-ready-dot { margin-top: 7px; width: 8px; height: 8px; }

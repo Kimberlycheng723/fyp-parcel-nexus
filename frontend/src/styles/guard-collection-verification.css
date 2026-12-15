@@ -54,8 +54,6 @@
   0%, 100% { transform: translate(-50%, -50%) scale(.97); }
   50% { transform: translate(-50%, -50%) scale(1.025); }
 }
-.verify-camera-spinner { width: 28px; height: 28px; border: 2px solid #ffffff66; border-top-color: #ffffff; border-radius: 50%; animation: verify-camera-spin 800ms linear infinite; }
-@keyframes verify-camera-spin { to { transform: rotate(360deg); } }
 .guard-verify-shell .verify-scan-frame::after { display: none; }
 .guard-verify-shell .verify-camera-actions { position: absolute; z-index: 2; bottom: max(24px, env(safe-area-inset-bottom)); left: 16px; right: 16px; justify-content: center; margin: 0; padding: 0; border: 0; }
 .guard-verify-shell .verify-camera-actions button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #737373; border-radius: 50%; background: #212121; color: #ffffff; }
@@ -66,7 +64,7 @@
 .guard-verify-shell .verify-result-card h2 { color: #ffffff; }
 .guard-verify-shell .verify-result-card > p { color: #d1d1d1; }
 .verify-status-content { width: 100%; max-width: 1024px; margin: 0 auto; padding: 32px; }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .verify-fullscreen-header { gap: 10px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
   .verify-fullscreen-header h1 { font-size: var(--font-size-subsection); }
   .verify-status-content { padding: 24px 16px; }
@@ -78,7 +76,7 @@
 @media (prefers-reduced-motion: reduce) {
   .guard-verify-shell .verify-camera-card .verify-scan-frame { animation: none; }
 }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .guard-session-overview, .guard-session-footer { flex-direction: column; align-items: stretch; gap: 14px; }
   .guard-session-parcels article { grid-template-columns: 32px minmax(0, 1fr); gap: 10px; padding: 16px 12px; }
   .guard-session-parcel-checks { grid-column: 2; display: flex; flex-wrap: wrap; gap: 10px; }

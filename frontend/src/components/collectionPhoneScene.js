@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import QRCode from 'qrcode';
 
 export function createCollectionPhone(accentColor = '#2563eb') {
   const group = new THREE.Group();
@@ -29,15 +28,25 @@ export function createCollectionPhone(accentColor = '#2563eb') {
   rounded([.13, .37, .14], [.45, .76, .2], thumb, .06).rotation.z = -.15;
   rounded([.14, .33, .14], [-.43, .79, .2], thumb, .06).rotation.z = .18;
 
-  const code = QRCode.create('parcel-nexus:collection-preview', { errorCorrectionLevel: 'M' });
   const image = document.createElement('canvas'); image.width = image.height = 256;
   const context = image.getContext('2d');
-  context.fillStyle = '#fffdf8'; context.fillRect(0, 0, 256, 256);
+  const screen = '#fffdf8';
+  context.fillStyle = screen; context.fillRect(0, 0, 256, 256);
   context.fillStyle = '#17151c';
-  const step = 224 / code.modules.size;
-  for (let row = 0; row < code.modules.size; row++) for (let col = 0; col < code.modules.size; col++) {
-    if (code.modules.get(row, col)) context.fillRect(16 + col * step, 16 + row * step, Math.ceil(step), Math.ceil(step));
+  const tile = 14;
+  const block = (x, y, w, h) => context.fillRect(16 + x * tile, 16 + y * tile, w * tile, h * tile);
+  // Use only two finder-like squares and decorative blocks, with no encoded data.
+  for (const [x, y] of [[0, 0], [11, 11]]) {
+    context.fillStyle = '#17151c'; block(x, y, 5, 5);
+    context.fillStyle = screen; block(x + 1, y + 1, 3, 3);
+    context.fillStyle = '#17151c'; block(x + 2, y + 2, 1, 1);
   }
+  for (const dimensions of [
+    [8, 0, 2, 2], [12, 1, 4, 1], [12, 2, 1, 3], [15, 4, 1, 2],
+    [7, 4, 3, 1], [7, 5, 1, 3], [1, 7, 3, 2], [4, 8, 2, 1],
+    [10, 6, 2, 2], [13, 8, 3, 1], [8, 9, 2, 1], [9, 10, 1, 3],
+    [0, 11, 2, 2], [3, 14, 3, 2], [5, 11, 2, 2], [7, 15, 3, 1]
+  ]) block(...dimensions);
   const texture = new THREE.CanvasTexture(image); texture.colorSpace = THREE.SRGBColorSpace;
   const qr = new THREE.Mesh(new THREE.PlaneGeometry(.66, .66), new THREE.MeshBasicMaterial({ map: texture }));
   qr.position.set(0, 1.02, .181); group.add(qr);

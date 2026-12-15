@@ -135,7 +135,7 @@ foreign/nonexistent session or parcel 404; inactive/conflicting/incomplete state
 | POST | `/api/guard/collections/verify` | Guard; `{ token }`; start/retrieve own initiated session |
 | GET | `/api/resident/collection-verifications/active` | Resident; own active sessions array |
 | GET | `/api/collection-verifications/:sessionId` | Owning Resident/current unit, initiating Guard, or Admin |
-| POST | `/api/collection-verifications/:sessionId/parcels/:parcelId/barcode` | Owning Resident; submit barcode/unreadable result |
+| POST | `/api/collection-verifications/:sessionId/scan` | Assigned Guard; scan a parcel barcode |
 | PUT | `/api/collection-verifications/:sessionId/parcels/:parcelId/photo` | Owning Resident; multipart single `photo` file |
 | GET | `/api/collection-verifications/:sessionId/parcels/:parcelId/photo` | Owning Resident/current unit, initiating Guard, or Admin |
 | POST | `/api/collection-verifications/:sessionId/confirm` | Owning Resident only; empty JSON object |

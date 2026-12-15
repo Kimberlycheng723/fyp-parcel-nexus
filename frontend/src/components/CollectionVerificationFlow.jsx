@@ -5,7 +5,7 @@ import { CollectionVerificationParcel } from './CollectionVerificationParcel.jsx
 import { CollectionConfirmationDialog } from './CollectionConfirmationDialog.jsx';
 import { parcelRoomLabel } from '../utils/parcelRooms.js';
 
-export function CollectionVerificationFlow({ verification, disabled, mutate, pendingPhotos, onPhotoPending }) {
+export function CollectionVerificationFlow({ verification, disabled, mutate, pendingPhotos, onPhotoPending, samplePhoto }) {
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState(null);
   const [acting, setActing] = useState(false);
@@ -32,14 +32,14 @@ export function CollectionVerificationFlow({ verification, disabled, mutate, pen
     {(verification.pending_additions || []).map(request => <section className="collection-addition-request" key={request.request_id}>
       <strong>Add this parcel?</strong><p>{request.tracking_number} · {request.courier_name}</p>
       <div><button type="button" disabled={Boolean(locked)} onClick={() => respond(request, 'DECLINE')}>Decline</button>
-        <button type="button" disabled={Boolean(locked)} onClick={() => respond(request, 'ACCEPT')}>Accept parcel</button></div>
+        <button type="button" disabled={Boolean(locked)} onClick={() => respond(request, 'ACCEPT')}>Accept Parcel</button></div>
     </section>)}
     {verification.parcels.map((parcel, index) => <section className="collection-resident-verification-row" key={parcel.parcel_id}>
       <header><div><strong>{parcel.registered_tracking_number}</strong></div>
         {parcel.barcode_status !== 'MATCHED' && <button className="collection-remove-link" type="button" disabled={Boolean(locked)} onClick={() => setRemoving(parcel)}>Remove</button>}
       </header>
       <CollectionVerificationParcel compact parcel={parcel} sessionId={verification.session_id} index={index} total={verification.parcels.length}
-        disabled={Boolean(disabled || acting)} mutate={mutate} onPhotoPending={onPhotoPending} />
+        disabled={Boolean(disabled || acting)} mutate={mutate} onPhotoPending={onPhotoPending} samplePhoto={samplePhoto} />
     </section>)}
     {removing && <CollectionConfirmationDialog action={lastParcel ? 'cancel-last-parcel' : 'remove'}
       busy={acting} onClose={() => setRemoving(null)} onConfirm={remove} />}
