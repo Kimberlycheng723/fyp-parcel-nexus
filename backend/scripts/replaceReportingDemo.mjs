@@ -220,8 +220,6 @@ export function generateData({ residents, guards, admins, rooms, couriers, endDa
         resident_user_id: resident.user_id, issue_type: types[typeIndex], description: descriptions[typeIndex], summary: typeIndex === 4 ? 'Parcel room access issue' : null,
         status: statuses[target], assigned_staff_user_id: target >= 3 ? admin.user_id : target >= 1 ? guard.user_id : null,
         primary_handler_user_id: target >= 1 ? guard.user_id : null, investigation_admin_user_id: target >= 3 ? admin.user_id : null,
-        guard_response: target >= 2 ? 'Checked the parcel register and storage shelves; admin investigation is required.' : null,
-        admin_resolution_notes: target === 4 ? 'Records and storage checks completed. The resident has been informed of the outcome.' : null,
         resolved_at: target === 4 ? iso(times[4]) : null, resolved_by_user_id: target === 4 ? admin.user_id : null,
         created_at: iso(created), updated_at: iso(times.at(-1)), deleted_at: null,
         reported_tracking_number: parcel.tracking_number, reported_courier_name: couriers.find(item => item.courier_id === parcel.courier_id).courier_name,
@@ -262,7 +260,7 @@ export function generateData({ residents, guards, admins, rooms, couriers, endDa
           }
         }
       }
-      if (target === 4) message(admin, issue.admin_resolution_notes, times[4], false, true);
+      if (target === 4) message(admin, 'Records and storage checks completed. The resident has been informed of the outcome.', times[4], false, true);
       notify(resident, 'DISPUTE_UPDATED', 'Issue updated', 'Your sample issue is now ' + ({ OPEN: 'New', IN_REVIEW_GUARD: 'In review', ESCALATED: 'Escalated', IN_REVIEW_ADMIN: 'Investigation', RESOLVED: 'Closed' })[issue.status] + '.', times.at(-1), null, issue);
     }
   }

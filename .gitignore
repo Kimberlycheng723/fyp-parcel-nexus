@@ -41,3 +41,8 @@ backend/uploads/disputes/*
 # Automated tests retained locally
 /backend/tests/
 /frontend/tests/
+
+AGENTS.md
+
+
+frontend/responsive-screenshots/

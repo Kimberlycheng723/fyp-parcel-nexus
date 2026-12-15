@@ -45,6 +45,8 @@ export default defineConfig({
   plugins: [react(), imageAnalysisAssets()],
   server: {
     host: true,
+    // Lets the Cloudflare tunnel serve email images during local testing.
+    allowedHosts: ['.trycloudflare.com'],
     https: getHttpsOptions(),
     port: Number(process.env.FRONTEND_PORT || 5173),
     proxy: {

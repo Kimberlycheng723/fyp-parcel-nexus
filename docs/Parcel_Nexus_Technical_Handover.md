@@ -805,7 +805,7 @@ Endpoint: `GET /api/dashboard/admin/reports/export`
 Backend report foundation supports:
 
 - `dashboard_summary`
-- `parcel_records`
+- `parcel_records` (PDF only)
 - `user_account_summary`
 
 Formats:
@@ -813,13 +813,7 @@ Formats:
 - CSV
 - PDF
 
-Current frontend Generate Report modal only shows:
-
-- Dashboard Summary Report
-
-Reason:
-
-- Parcel Records CSV is exported separately from Parcel Management.
+The current Admin Dashboard offers a Management Summary PDF. For parcel records in CSV format, use **Export** on the Parcels page. The old `parcel_records` CSV request returns HTTP 410.
 
 PDF generation:
 

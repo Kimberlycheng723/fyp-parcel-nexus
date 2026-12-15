@@ -1,6 +1,6 @@
 # Parcel Nexus
 
-Web-based Parcel Management System for GEM Condominium.
+Parcel Nexus is a web-based parcel management platform for GEM Condominium.
 
 ## Project Overview
 
@@ -108,6 +108,15 @@ Run the database migrations:
 ```bash
 docker compose exec backend npm run db:migrate
 ```
+
+The runner records completed migrations and skips them on later runs. For an existing database without a migration history, take a backup and verify the last migration in the **consecutive set** already applied (including any data changes). Record that verified baseline before running pending migrations:
+
+```bash
+docker compose exec backend npm run db:migrate -- --baseline-through <verified-migration-filename>
+docker compose exec backend npm run db:migrate
+```
+
+Use the full SQL filename. The baseline command records history only; it does not run migrations or repair a partially applied schema.
 
 Check that the tables exist:
 
