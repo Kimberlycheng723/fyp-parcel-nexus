@@ -411,7 +411,7 @@ export async function getResidentCollectionPhoto({ requester, parcelId }) {
       AND p.status = 'COLLECTED' AND collection_photo.photo_filename IS NOT NULL
   `, [parcelId, residentUnit.unit.unit_id, requester.user_id]);
   const photo = rows[0];
-  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png)$/.test(photo.photo_filename)
-    || !['image/jpeg', 'image/png'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
+  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo.photo_filename)
+    || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
   return { file: { filename: photo.photo_filename, mime: photo.photo_mime_type } };
 }

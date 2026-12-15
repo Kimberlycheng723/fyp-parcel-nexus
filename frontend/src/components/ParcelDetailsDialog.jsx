@@ -1,5 +1,6 @@
 import { Barcode, Building2, Flag, Package, Pencil, Phone, Tag, Truck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { parcelRoomLabel } from "../utils/parcelRooms.js";
 import { getParcelRegistrationPhoto } from "../services/api.js";
 import { useAuth } from '../context/AuthContext.jsx';
@@ -49,26 +50,26 @@ export function ParcelDetailsDialog({ parcel, onClose, onEdit, renderEditor, res
 
   function finishEditing(refresh = false) {
     setEditing(false);
-    if (refresh) history.retry();
+    if (refresh) history.refreshLatest();
     requestAnimationFrame(() => dialogRef.current?.querySelector('button[aria-label="Edit"]')?.focus({ preventScroll: true }));
   }
 
   const photos = <div className="parcel-record-photos">
-    <ParcelPhotoCard title="Registration Photo" captionLabel={resident ? 'Registration' : undefined} date={registeredAt} src={resolvedPhotoUrl} hideEmptyStatus
+    <ParcelPhotoCard title="Registration Photo" captionLabel={resident ? 'Registered on' : undefined} date={registeredAt} src={resolvedPhotoUrl} hideEmptyStatus
       error={photoLoadFailed} loading={Boolean(photoPath && !resolvedPhotoUrl && !photoLoadFailed)} onError={() => setPhotoLoadFailed(true)} />
     <ParcelCollectionPhoto parcel={parcel} history={history} resident={resident} />
   </div>;
 
-  return (
+  return createPortal(
     <dialog ref={dialogRef} className={`parcel-management-modal parcel-details-modal parcel-details-dialog parcel-side-panel parcel-record-panel workspace-theme-surface${resident ? ' is-resident' : ''}`}
       aria-label={editing ? 'Edit parcel' : 'Parcel details'} onCancel={event => { if (working) event.preventDefault(); else onClose(); }}
       onClick={event => { if (resident && event.target === event.currentTarget) onClose(); }}>
       {inlineRecord ? renderEditor({ editing, history, onEdit: () => setEditing(true), onCancel: () => finishEditing(), onDone: () => finishEditing(true), onBusyChange: setWorking }) :
         <div className="parcel-record-edit-form parcel-record-panel">
           <header>
-            <ParcelRecordHeading parcel={parcel} issues={history.data?.related_issues} />
+            <ParcelRecordHeading parcel={parcel} issues={history.data?.related_issues} resident={resident} />
             <div className="parcel-record-header-actions">
-              <button type="button" onClick={onClose} aria-label="Close details"><X size={19} aria-hidden="true" /></button>
+              <button type="button" onClick={onClose} aria-label="Close parcel details"><X size={19} aria-hidden="true" /></button>
             </div>
           </header>
           <div className="parcel-edit-body">
@@ -79,12 +80,12 @@ export function ParcelDetailsDialog({ parcel, onClose, onEdit, renderEditor, res
                   <h3 className="parcel-record-section-title">Parcel Details</h3>
                   {staff && onEdit && <button className="parcel-record-section-edit" type="button" aria-label="Edit" onClick={() => onEdit(parcel)}><Pencil size={15} aria-hidden="true" /><span>Edit</span></button>}
                 </div>}
-                {!resident && <DetailRow icon={Barcode} label="Tracking Number" value={parcel.tracking_number} />}
-                <DetailRow icon={Building2} label="Unit Number" value={parcel.unit?.full_unit_code || parcel.unit_full_code || 'Not recorded'} />
+                {!resident && <DetailRow icon={Barcode} label="Tracking number" value={parcel.tracking_number} />}
+                <DetailRow icon={Building2} label="Unit number" value={parcel.unit?.full_unit_code || parcel.unit_full_code || 'Not recorded'} />
                 <DetailRow icon={Truck} label="Courier" value={parcel.courier?.courier_name || parcel.courier_name || 'Not recorded'} />
-                {staff && <DetailRow icon={Phone} label="Delivery Person Contact" value={parcel.delivery_person_contact || 'Not recorded'} />}
-                <DetailRow icon={Package} label="Parcel Room" value={parcelRoomLabel(parcel)} />
-                <DetailRow icon={Tag} label="Status" value={<ParcelDetailStatusBadge parcel={parcel} />} />
+                {staff && <DetailRow icon={Phone} label="Delivery person contact" value={parcel.delivery_person_contact || 'Not recorded'} />}
+                <DetailRow icon={Package} label="Parcel room" value={parcelRoomLabel(parcel)} />
+                <DetailRow icon={Tag} label="Status" value={<ParcelDetailStatusBadge parcel={parcel} resident={resident} />} />
                 {!resident && photos}
               </div>
             </div>
@@ -101,6 +102,7 @@ export function ParcelDetailsDialog({ parcel, onClose, onEdit, renderEditor, res
             }}><Flag size={16} aria-hidden="true" />Report an issue for this parcel</button>
           </footer>}
         </div>}
-    </dialog>
+    </dialog>,
+    document.body
   );
 }

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { pool } from '../db/pool.js';
 import { COLLECTION_PHOTO_DIR } from './collectionVerification.service.js';
+import { residentAvatarInitial } from '../../shared/residentAvatar.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -24,7 +25,7 @@ const COLLECTION_PHOTO = `SELECT e.photo_filename, e.photo_mime_type, e.photo_up
       AND a.action='Parcel Collection Corrected' AND a.metadata->'previous_collection'->>'collection_id'=c.collection_id::text)
   ORDER BY s.completed_at DESC, e.evidence_id DESC LIMIT 1`;
 
-const HISTORY = `WITH relevant_audit AS (
+const HISTORY_EVENTS = `WITH relevant_audit AS (
   SELECT a.audit_log_id::text AS event_id, a.created_at,
     CASE WHEN a.action='Parcel Deleted' THEN 'Parcel Removed' ELSE a.action END AS action, a.description,
     a.actor_user_id, a.actor_role, a.metadata->'changes' AS changes,
@@ -55,18 +56,26 @@ const HISTORY = `WITH relevant_audit AS (
       AND NOT EXISTS (SELECT 1 FROM relevant_audit WHERE action='Parcel Overdue' AND created_at=p.collection_deadline)
   UNION ALL SELECT 'overdue:'||e.event_id, (e.changes->'collection_deadline'->>'before')::timestamptz, 'Parcel Overdue',
     'Collection deadline passed.', NULL::uuid, 'SYSTEM', NULL::jsonb, NULL::text, NULL::jsonb, NULL::jsonb, NULL::text
-    FROM relevant_audit e WHERE e.action='Parcel Edited' AND e.changes->'status'->>'before'='Overdue'
+    FROM relevant_audit e WHERE (
+      (e.action='Parcel Edited' AND e.changes->'status'->>'before'='Overdue')
+      OR (e.action='Parcel Collection Corrected'
+        AND (e.changes->'collection_deadline'->>'before')::timestamptz < (e.previous_collection->>'collected_at')::timestamptz)
+    )
       AND e.changes->'collection_deadline'->>'before' IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM relevant_audit previous WHERE previous.action='Parcel Overdue'
         AND previous.created_at=(e.changes->'collection_deadline'->>'before')::timestamptz)
   UNION ALL SELECT 'reminder:'||n.notification_id, n.created_at, 'Parcel Reminder Sent',
-    'Automatic overdue reminder sent.', NULL::uuid, 'SYSTEM', NULL::jsonb, NULL::text, NULL::jsonb, NULL::jsonb, NULL::text
+    'Automatic overdue reminder delivered to the in-app inbox.', NULL::uuid, 'SYSTEM', NULL::jsonb, NULL::text, NULL::jsonb, NULL::jsonb, NULL::text
     FROM notifications n WHERE n.related_parcel_id=$1 AND n.type='PARCEL_OVERDUE'
       AND (n.deduplication_key='parcel-overdue:'||$1::text OR n.deduplication_key LIKE 'parcel-overdue:'||$1::text||':%')
-)
+)`;
+
+const HISTORY = `${HISTORY_EVENTS}
 SELECT e.*, COALESCE(NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), ''),
   CASE WHEN u.role='RESIDENT' THEN units.full_unit_code END, 'System') AS actor_name,
   COALESCE(e.actor_role, u.role, 'SYSTEM') AS role,
+  CASE WHEN u.role='RESIDENT' THEN u.email END AS actor_email,
+  CASE WHEN u.role IN ('ADMIN', 'GUARD', 'RESIDENT') AND u.status='ACTIVE' THEN u.profile_photo_updated_at END AS actor_photo_updated_at,
   CASE WHEN e.action='Parcel Registered' THEN COALESCE(e.registration_photo_snapshot,
     (SELECT jsonb_build_object('photo', edit.metadata->'registration_photo'->'before') FROM audit_logs edit
       WHERE edit.entity_type='PARCEL' AND edit.entity_id=$1 AND edit.action='Parcel Edited'
@@ -117,8 +126,9 @@ export async function getParcelHistory(requester, parcelId, query = {}) {
   const photo = (await pool.query(COLLECTION_PHOTO, [parcelId])).rows[0];
   return { events: events.map(event => {
     const previous = event.previous_collection;
-    const { registration_photo, registration_photo_snapshot, ...record } = event;
-    return { ...record, registration_photos: registrationPhotoLinks(registration_photo, event.action), previous_collection: previous ? {
+    const { registration_photo, registration_photo_snapshot, actor_email, ...record } = event;
+    return { ...record, ...(record.role === 'RESIDENT' && { actor_avatar_initial: residentAvatarInitial(actor_email) }),
+      registration_photos: registrationPhotoLinks(registration_photo, event.action), previous_collection: previous ? {
       collected_at: previous.collected_at, collected_by: previous.collected_by,
       verified_by_name: previous.verified_by_name, photo_uploaded_at: previous.photo_uploaded_at,
       has_photo: Boolean(previous.photo_filename)
@@ -136,7 +146,21 @@ export async function getStaffParcelCollectionPhoto(requester, parcelId, history
       metadata->'previous_collection'->>'photo_mime_type' AS photo_mime_type FROM audit_logs
     WHERE audit_log_id=$2 AND entity_type='PARCEL' AND entity_id=$1 AND action='Parcel Collection Corrected'`,
   [parcelId, historyEventId])).rows[0] : (await pool.query(COLLECTION_PHOTO, [parcelId])).rows[0];
-  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png)$/.test(photo.photo_filename)
-    || !['image/jpeg', 'image/png'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
+  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo.photo_filename)
+    || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
   return { filename: photo.photo_filename, mime: photo.photo_mime_type, root: path.resolve(COLLECTION_PHOTO_DIR) };
+}
+
+export async function getParcelHistoryResidentPhoto(requester, parcelId, eventId) {
+  const denied = await authorize(requester, parcelId);
+  if (denied) return denied;
+  const missing = { error: 'HISTORY_PROFILE_PHOTO_NOT_FOUND' };
+  if (!UUID.test(eventId) && eventId !== `collected:${parcelId}`) return missing;
+  const { rows: [photo] } = await pool.query(`${HISTORY_EVENTS}
+    SELECT u.profile_photo, u.profile_photo_type
+    FROM events e JOIN users u ON u.user_id=e.actor_user_id
+    WHERE e.event_id=$2 AND COALESCE(e.actor_role, u.role)='RESIDENT'
+      AND u.role='RESIDENT' AND u.status='ACTIVE' AND u.profile_photo IS NOT NULL`, [parcelId, eventId]);
+  if (!photo || !['image/jpeg', 'image/png'].includes(photo.profile_photo_type)) return missing;
+  return { content: photo.profile_photo, mime: photo.profile_photo_type };
 }

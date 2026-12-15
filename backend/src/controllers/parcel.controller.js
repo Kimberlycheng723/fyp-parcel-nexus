@@ -9,7 +9,7 @@ import {
   updateParcelStatus
 } from "../services/parcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
-import { getParcelHistory, getStaffParcelCollectionPhoto } from '../services/parcelHistory.service.js';
+import { getParcelHistory, getStaffParcelCollectionPhoto, getParcelHistoryResidentPhoto } from '../services/parcelHistory.service.js';
 
 function parcelErrorResponse(error) {
   const responses = {
@@ -29,7 +29,8 @@ function parcelErrorResponse(error) {
     FORBIDDEN_EXPORT: [403, "Only Admin can export parcel records."],
     PARCEL_NOT_FOUND: [404, "Parcel record was not found."],
     COLLECTION_PHOTO_NOT_FOUND: [404, 'No collection photo is available for this parcel.'],
-    PARCEL_NOT_COLLECTED: [409, 'Only a collected parcel can be changed to Awaiting Collection. Refresh the parcel and try again.'],
+    HISTORY_PROFILE_PHOTO_NOT_FOUND: [404, 'No profile photo is available for this activity.'],
+    PARCEL_NOT_COLLECTED: [409, 'Only a collected parcel can be changed to Pending Collection. Refresh the parcel and try again.'],
     COLLECTION_CORRECTION_REASON_REQUIRED: [400, 'Please give a reason for changing the collection status.'],
     COLLECTION_CORRECTION_REASON_TOO_LONG: [400, 'The reason must be 500 characters or fewer.'],
     INVALID_STATUS: [400, "Choose a valid parcel status."],
@@ -129,6 +130,18 @@ export async function getParcelHistoryRecord(req, res) {
     return res.status(response.status).json(response.body);
   }
   return res.json(result);
+}
+
+export async function getParcelHistoryResidentPhotoRecord(req, res) {
+  if (!ensureValidParcelId(req, res)) return;
+  const result = await getParcelHistoryResidentPhoto(req.user, req.params.parcelId, req.params.eventId);
+  res.set('Cache-Control', 'private, no-store');
+  if (result.error) {
+    const response = parcelErrorResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  res.set({ 'Content-Type': result.mime, 'X-Content-Type-Options': 'nosniff' });
+  return res.send(result.content);
 }
 
 export async function getParcelCollectionPhotoRecord(req, res) {

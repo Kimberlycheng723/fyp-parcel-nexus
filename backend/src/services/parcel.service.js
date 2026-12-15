@@ -7,7 +7,7 @@ import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { validateCollectionDateFilter } from "../utils/parcelCollectionDateFilter.js";
 import { parcelSorting } from '../utils/parcelSorting.js';
 import { correctParcelCollection, validateCollectionCorrection } from './parcelCollectionCorrection.service.js';
-import { deliverPersistedNotification, persistParcelRoomChangeNotification, persistParcelUnitChangeNotifications } from './notification.service.js';
+import { deliverPersistedNotification, persistParcelLifecycleNotice, persistParcelRoomChangeNotification, persistParcelUnitChangeNotifications } from './notification.service.js';
 
 const MANAGEMENT_ROLES = ["ADMIN", "GUARD"];
 const EXPORT_ROLES = ["ADMIN"];
@@ -202,6 +202,7 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
     }
   }
 
+  whereClauses.push("p.status <> 'CANCELLED'");
   if (!includeDeleted) {
     whereClauses.push("p.deleted_at IS NULL");
   }
@@ -216,26 +217,14 @@ function buildParcelFilters({ filters = {}, requesterRole, forExport = false }) 
   }
 
   if (search) {
-    params.push(`%${search.toLowerCase()}%`);
+    params.push(search.toLowerCase());
     const index = params.length;
     whereClauses.push(`
       (
-        LOWER(p.tracking_number) LIKE $${index}
-        OR LOWER(u.full_unit_code) LIKE $${index}
-        OR LOWER(c.courier_name) LIKE $${index}
-        OR LOWER(COALESCE(c.courier_code, '')) LIKE $${index}
-        OR LOWER(p.status) LIKE $${index}
-        OR LOWER(
-          CASE
-            WHEN p.status = 'COLLECTED' THEN 'COLLECTED'
-            WHEN p.status IN ('PENDING', 'PENDING_COLLECTION')
-              AND p.collection_deadline IS NOT NULL
-              AND p.collection_deadline < NOW()
-              THEN 'OVERDUE'
-            WHEN p.status IN ('PENDING', 'PENDING_COLLECTION') THEN 'PENDING_COLLECTION'
-            ELSE p.status
-          END
-        ) LIKE $${index}
+        STRPOS(LOWER(p.tracking_number), $${index}) > 0
+        OR STRPOS(LOWER(u.full_unit_code), $${index}) > 0
+        OR STRPOS(LOWER(c.courier_name), $${index}) > 0
+        OR STRPOS(LOWER(c.courier_code), $${index}) > 0
       )
     `);
   }
@@ -456,8 +445,27 @@ export async function listParcels({ requester, filters = {} }) {
     params
   );
 
-  const total = Number(result.rows[0]?.total_count || 0);
+  const total = Number(result.rows[0]?.total_count ?? (page > 1
+    ? (await pool.query(`SELECT COUNT(*) AS total_count FROM parcels p ${PARCEL_JOINS}
+        ${filterResult.whereSql}`, filterResult.params)).rows[0].total_count
+    : 0));
   const totalPages = Math.ceil(total / limit);
+  let statusCounts;
+  if (filters.status_counts === 'true') {
+    const scope = buildParcelFilters({ filters: { ...filters, status: 'ALL' }, requesterRole: requester.role });
+    const { rows: [counts] } = await pool.query(`
+      SELECT COUNT(*) AS "ALL",
+        COUNT(*) FILTER (WHERE p.status IN ('PENDING', 'PENDING_COLLECTION')
+          AND (p.collection_deadline IS NULL OR p.collection_deadline >= NOW())) AS "PENDING_COLLECTION",
+        COUNT(*) FILTER (WHERE p.status IN ('PENDING', 'PENDING_COLLECTION')
+          AND p.collection_deadline < NOW()) AS "OVERDUE",
+        COUNT(*) FILTER (WHERE p.status = 'COLLECTED') AS "COLLECTED"
+      FROM parcels p
+      ${PARCEL_JOINS}
+      ${scope.whereSql}
+    `, scope.params);
+    statusCounts = Object.fromEntries(Object.entries(counts).map(([key, count]) => [key, Number(count)]));
+  }
 
   return {
     data: result.rows.map((row) =>
@@ -473,7 +481,8 @@ export async function listParcels({ requester, filters = {} }) {
       has_next: page < totalPages,
       has_prev: page > 1
     },
-    filters: { ...filterResult.appliedFilters, sort_by: sorting.sort_by, sort_order: sorting.sort_order }
+    filters: { ...filterResult.appliedFilters, sort_by: sorting.sort_by, sort_order: sorting.sort_order },
+    ...(statusCounts && { status_counts: statusCounts })
   };
 }
 
@@ -609,7 +618,7 @@ export async function updateParcel({ requester, parcelId, updates }) {
     addChange("unit", currentParcel.full_unit_code, updatedRow.full_unit_code);
     if (resetCollectionDeadline) {
       addChange('collection_deadline', currentParcel.collection_deadline, updatedRow.collection_deadline);
-      addChange('status', currentParcel.is_overdue ? 'Overdue' : 'Awaiting Collection', 'Awaiting Collection');
+      addChange('status', currentParcel.is_overdue ? 'Overdue' : 'Pending Collection', 'Pending Collection');
     }
     if (currentParcel.delivery_person_contact !== updatedRow.delivery_person_contact) changes.delivery_contact_changed = true;
     if (currentParcel.parcel_photo_url !== updatedRow.parcel_photo_url) {
@@ -668,13 +677,15 @@ export async function updateParcel({ requester, parcelId, updates }) {
     }) : null;
     const notifications = unitChanged ? await persistParcelUnitChangeNotifications({ client, previous: currentParcel,
       parcel: updatedRow, auditId: editAudit.auditLog.audit_log_id }) : [];
-    if (roomChanged) {
+    if (roomChanged && !unitChanged) {
       const notification = await persistParcelRoomChangeNotification({ client, previous: currentParcel,
         parcel: updatedRow, auditId: editAudit.auditLog.audit_log_id });
       if (notification) notifications.push(notification);
     }
-    if (correctCollection) await correctParcelCollection(client, requester, currentParcel, correction.reason);
-    const finalRow = correctCollection ? await getParcelRowById(parcelId, {}, client) : updatedRow;
+    const { row: finalRow, notice } = correctCollection
+      ? await reverseCollectionWithNotice(client, requester, currentParcel, correction.reason)
+      : { row: updatedRow };
+    if (notice) notifications.push(notice);
     await client.query("COMMIT");
 
     await Promise.all(notifications.map(envelope => deliverPersistedNotification(envelope)));
@@ -695,6 +706,13 @@ export async function updateParcel({ requester, parcelId, updates }) {
   }
 }
 
+async function reverseCollectionWithNotice(client, requester, current, reason) {
+  const { auditLog } = await correctParcelCollection(client, requester, current, reason);
+  const row = await getParcelRowById(current.parcel_id, {}, client);
+  const notice = await persistParcelLifecycleNotice({ client, parcel: row, type: 'COLLECTION_REVERSED', auditId: auditLog.audit_log_id });
+  return { row, notice };
+}
+
 export async function updateParcelStatus({ requester, parcelId, status, reason }) {
   if (!canManageParcels(requester.role)) {
     return { error: "FORBIDDEN" };
@@ -711,19 +729,20 @@ export async function updateParcelStatus({ requester, parcelId, status, reason }
   }
 
   const client = await pool.connect();
+  let row, notice;
   try {
     await client.query('BEGIN');
     const current = await getParcelRowById(parcelId, { lock: true }, client);
     const validation = current ? validateCollectionCorrection(current, normalizedStatus, reason) : { error: 'PARCEL_NOT_FOUND' };
     if (validation.error) { await client.query('ROLLBACK'); return validation; }
-    await correctParcelCollection(client, requester, current, validation.reason);
-    const row = await getParcelRowById(parcelId, {}, client);
+    ({ row, notice } = await reverseCollectionWithNotice(client, requester, current, validation.reason));
     await client.query('COMMIT');
-    return { parcel: toSafeParcel(row) };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
+  await deliverPersistedNotification(notice);
+  return { parcel: toSafeParcel(row) };
 }
 
 export async function softDeleteParcel({ requester, parcelId }) {
@@ -732,6 +751,7 @@ export async function softDeleteParcel({ requester, parcelId }) {
   }
 
   const client = await pool.connect();
+  let deletedRow, notice;
   try {
     await client.query('BEGIN');
     const currentParcel = await getParcelRowById(parcelId, { lock: true }, client);
@@ -754,7 +774,7 @@ export async function softDeleteParcel({ requester, parcelId }) {
       [requester.user_id, parcelId]
     );
 
-    await recordAuditLog({
+    const { auditLog } = await recordAuditLog({
       client,
       actor: requester,
       action: AUDIT_ACTIONS.PARCEL_DELETED,
@@ -771,19 +791,20 @@ export async function softDeleteParcel({ requester, parcelId }) {
       }
     });
 
-    const deletedRow = await getParcelRowById(parcelId, {
+    if (currentParcel.status === 'PENDING_COLLECTION') {
+      notice = await persistParcelLifecycleNotice({ client, parcel: currentParcel, type: 'PARCEL_REMOVED', auditId: auditLog.audit_log_id });
+    }
+    deletedRow = await getParcelRowById(parcelId, {
       includeDeleted: true
     }, client);
     await client.query('COMMIT');
 
-    return {
-      message: "Parcel record deleted successfully.",
-      parcel: toSafeParcel(deletedRow, { includeDeleted: true })
-    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
+  await deliverPersistedNotification(notice);
+  return { message: "Parcel record deleted successfully.", parcel: toSafeParcel(deletedRow, { includeDeleted: true }) };
 }
 
 export async function exportParcels({ requester, filters = {} }) {
@@ -806,9 +827,29 @@ export async function exportParcels({ requester, filters = {} }) {
 
   const result = await pool.query(
     `
-      SELECT ${PARCEL_DETAIL_COLUMNS}
+      SELECT ${PARCEL_DETAIL_COLUMNS}, collection.collected_by_name, collection.verified_by_name
       FROM parcels p
       ${PARCEL_JOINS}
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ', resident.first_name, resident.last_name)), ''),
+            session.unit_reference, 'Resident') AS collected_by_name,
+          COALESCE(NULLIF(TRIM(CONCAT_WS(' ', verifier.first_name, verifier.last_name)), ''),
+            CASE WHEN verifier.user_id IS NOT NULL THEN 'Guard' END) AS verified_by_name
+        FROM parcel_collection_items item
+        JOIN parcel_collections pickup ON pickup.collection_id = item.collection_id
+        LEFT JOIN collection_verification_sessions session ON session.collection_id = pickup.collection_id AND session.status = 'COMPLETED'
+        LEFT JOIN users resident ON resident.user_id = pickup.resident_id
+        LEFT JOIN users verifier ON verifier.user_id = COALESCE(session.guard_id, pickup.verified_by)
+        WHERE item.parcel_id = p.parcel_id AND p.status = 'COLLECTED' AND p.collected_at IS NOT NULL
+          AND pickup.collection_status = 'USED'
+          AND NOT EXISTS (
+            SELECT 1 FROM audit_logs a
+            WHERE a.entity_type = 'PARCEL' AND a.entity_id = p.parcel_id AND a.action = 'Parcel Collection Corrected'
+              AND a.metadata->'previous_collection'->>'collection_id' = pickup.collection_id::text
+          )
+        ORDER BY COALESCE(session.completed_at, pickup.collected_at) DESC NULLS LAST, pickup.collection_id DESC
+        LIMIT 1
+      ) collection ON TRUE
       ${filterResult.whereSql}
       ORDER BY ${sorting.sql}
     `,
@@ -826,15 +867,13 @@ export async function exportParcels({ requester, filters = {} }) {
       is_overdue: Boolean(row.is_overdue),
       unit_full_code: row.full_unit_code,
       courier_name: row.courier_name,
-      courier_code: row.courier_code,
       registered_by_name: registeredByName || registeredBy?.role || null,
-      registered_by_email: registeredBy?.email || null,
       parcel_room_name: row.parcel_room_name || "Not Assigned",
-      delivery_person_contact: row.delivery_person_contact,
-      parcel_photo_url: row.parcel_photo_url,
       collection_deadline: row.collection_deadline,
-      created_at: row.created_at,
-      updated_at: row.updated_at
+      collected_at: row.collected_at,
+      collected_by_name: row.collected_by_name ?? null,
+      verified_by_name: row.verified_by_name ?? null,
+      created_at: row.created_at
     };
   });
 

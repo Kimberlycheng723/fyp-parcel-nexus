@@ -1,11 +1,11 @@
 import { malaysiaToday } from './adminDashboard.js';
 
 export const PARCEL_SORT_OPTIONS = [
-  { value: 'registered_newest', label: 'Newest registered', by: 'created_at', order: 'desc' },
-  { value: 'registered_oldest', label: 'Oldest registered', by: 'created_at', order: 'asc' },
-  { value: 'deadline_earliest', label: 'Earliest deadline', by: 'collection_deadline', order: 'asc' },
-  { value: 'collected_newest', label: 'Recently collected', by: 'collected_at', order: 'desc' },
-  { value: 'collected_oldest', label: 'Oldest collected', by: 'collected_at', order: 'asc' }
+  { value: 'registered_newest', label: 'Newest Registered', by: 'created_at', order: 'desc' },
+  { value: 'registered_oldest', label: 'Oldest Registered', by: 'created_at', order: 'asc' },
+  { value: 'deadline_earliest', label: 'Earliest Deadline', by: 'collection_deadline', order: 'asc' },
+  { value: 'collected_newest', label: 'Recently Collected', by: 'collected_at', order: 'desc' },
+  { value: 'collected_oldest', label: 'Oldest Collected', by: 'collected_at', order: 'asc' }
 ];
 export const PARCEL_STATUSES = ['ALL', 'UNCOLLECTED', 'PENDING_COLLECTION', 'OVERDUE', 'COLLECTED'];
 const overdueBuckets = ['1-7','8-30','31-60','61-plus'];
@@ -16,7 +16,9 @@ export function defaultParcelSort(status) {
 }
 export function readParcelFilters(query = '') {
   const params = new URLSearchParams(query);
-  const requestedStatus = params.get('status') === 'PENDING_COLLECTION' ? 'UNCOLLECTED' : params.get('status');
+  const statusParam = params.get('status');
+  const requestedStatus = statusParam === 'PENDING_COLLECTION' ? 'UNCOLLECTED'
+    : statusParam === 'PENDING' ? 'PENDING_COLLECTION' : statusParam;
   const status = PARCEL_STATUSES.includes(requestedStatus) ? requestedStatus : 'ALL';
   const sort = PARCEL_SORT_OPTIONS.find(option => option.by === params.get('sort_by') && option.order === params.get('sort_order'))?.value || defaultParcelSort(status);
   return { status, sort, search: (params.get('search') || '').slice(0, 120), room: params.get('parcel_room_id') || '',
@@ -25,7 +27,7 @@ export function readParcelFilters(query = '') {
 }
 export function parcelFilterQuery(filters, { api = false } = {}) {
   const query = new URLSearchParams();
-  if (api || filters.status !== 'ALL') query.set('status', filters.status);
+  if (api || filters.status !== 'ALL') query.set('status', !api && filters.status === 'PENDING_COLLECTION' ? 'PENDING' : filters.status);
   if (filters.search.trim()) query.set('search', filters.search.trim());
   if (filters.room) query.set('parcel_room_id', filters.room);
   if (filters.status === 'OVERDUE' && overdueBuckets.includes(filters.overdue_bucket)) query.set('overdue_bucket', filters.overdue_bucket);

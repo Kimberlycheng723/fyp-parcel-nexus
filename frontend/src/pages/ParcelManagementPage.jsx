@@ -1,4 +1,8 @@
+import { RequestError } from '../components/RequestError.jsx';
+import { ToastCard } from '../components/ToastCard.jsx';
 import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import parcelDeleteArt from '../assets/parcel-delete-confirm.png';
+import { ParcelEmptyArt } from '../components/ParcelEmptyArt.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import {
   Building2,
@@ -15,32 +19,33 @@ import {
   Package,
   Pencil,
   Phone,
-  PackagePlus,
+  Plus,
   QrCode,
   Search,
   Tag,
   Truck,
   Trash2,
-  X,
-  XCircle
+  X
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from 'react-dom';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { useParcelListFilters } from '../hooks/useParcelListFilters.js';
+import { useListSessionState } from '../hooks/useListSessionState.js';
 import { defaultParcelSort, hasParcelFilters, PARCEL_SORT_OPTIONS, parcelDateLabel, parcelFilterQuery, readParcelFilters } from '../utils/parcelListFilters.js';
 import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
 import { ParcelCollectionPhoto, ParcelDetailStatusBadge, parcelDetailStatusLabel, ParcelDetailRow, ParcelHistoryLog, ParcelRecordHeading, ParcelPhotoCard, useParcelHistory } from '../components/ParcelDetailSections.jsx';
-import { Spinner } from "../components/Spinner.jsx";
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
-import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilters } from '../components/MobileFilters.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
 import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
 import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getParcelRooms, getActiveParcelRooms, getParcelRegistrationPhoto } from "../services/api.js";
-import { parcelRoomCsvValue, parcelRoomLabel, parcelRoomUpdate } from "../utils/parcelRooms.js";
+import { parcelRoomLabel, parcelRoomUpdate } from "../utils/parcelRooms.js";
+import { buildParcelCsv } from '../utils/parcelCsv.js';
 import { navigate } from "../utils/navigation.js";
 import { ParcelCourier } from '../components/ParcelCourier.jsx';
 import { formatParcelTableDateTime as formatDatetime } from '../utils/parcelTableDateTime.js';
@@ -49,7 +54,8 @@ import { downloadAuditedFile } from '../utils/auditedDownload.js';
 
 const STATUS_OPTIONS = [
   { label: "All", value: "ALL" },
-  { label: "Awaiting Collection", value: "UNCOLLECTED" },
+  { label: "All Uncollected", value: "UNCOLLECTED" },
+  { label: "Pending Collection", value: "PENDING_COLLECTION" },
   { label: "Overdue", value: "OVERDUE" },
   { label: "Collected", value: "COLLECTED" }
 ];
@@ -73,57 +79,8 @@ function statusMeta(parcel) {
   return { label: "Pending Collection", className: "pending" };
 }
 
-function searchText(value) {
-  return String(value || "").trim().toLowerCase();
-}
-
-function parcelMatchesSearchFields(parcel, term) {
-  const query = searchText(term);
-
-  if (!query) {
-    return true;
-  }
-
-  return [
-    parcel.tracking_number,
-    parcel.unit?.full_unit_code,
-    parcel.courier?.courier_name,
-    parcel.courier?.courier_code
-  ].some((value) => searchText(value).includes(query));
-}
-
-function exportRowMatchesSearchFields(row, term) {
-  const query = searchText(term);
-
-  if (!query) {
-    return true;
-  }
-
-  return [
-    row.tracking_number,
-    row.unit_full_code,
-    row.courier_name,
-    row.courier_code
-  ].some((value) => searchText(value).includes(query));
-}
-
-function csvEscape(value) {
-  const text = String(value ?? "");
-
-  if (/[",\n]/.test(text)) {
-    return `"${text.replaceAll("\"", "\"\"")}"`;
-  }
-
-  return text;
-}
-
 function exportCsv(rows, filterLabels) {
-  const headers = rows.length ? Object.keys(rows[0]) : [];
-  const csv = [headers.map((header) => header === "parcel_room_name" ? "Parcel Room" : header),
-    ...rows.map((row) => headers.map((header) => header === "parcel_room_name" ? parcelRoomCsvValue(row[header]) : row[header]))]
-    .map((row) => row.map(csvEscape).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(['\uFEFF', buildParcelCsv(rows)], { type: "text/csv;charset=utf-8" });
   return downloadAuditedFile(blob, { dataset: 'Parcels', filename: csvExportFilename('Parcels', filterLabels),
     filters: filterLabels, recordCount: rows.length });
 }
@@ -131,20 +88,29 @@ function exportCsv(rows, filterLabels) {
 export function ParcelManagementPage() {
   const { user } = useAuth();
   const canAccess = roleCanAccess(user?.role);
+  const mobile = useMobileFilterLayout();
+  // Tablets use the same parcel cards as phones.
+  const compactCards = useSyncExternalStore(subscribeToCompactCards, () => window.matchMedia(COMPACT_CARDS_QUERY).matches, () => false) || mobile;
+  const tabletCards = compactCards && !mobile;
   const isAdmin = user?.role === "ADMIN";
   const isGuard = user?.role === "GUARD";
+  const owner = `${user.user_id}:${user.role}`;
   const [parcels, setParcels] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
   const parcelRequestRef = useRef(0);
-  const [page, setPage] = useState(1);
-  const [filters, updateFilters] = useParcelListFilters(setPage);
+  const [page, setPage] = useListSessionState(owner, 'parcels:page', 1);
+  const [filters, updateFilters] = useParcelListFilters(setPage, owner);
   const { status, search, room: roomFilter, sort } = filters;
   const mobileFilters = useMobileFilters(hasParcelFilters({ ...filters, search: '' }));
   const filterQuery = parcelFilterQuery(filters, { api: true }).toString();
   const dateLabel = parcelDateLabel(filters);
+  function changeStatus(nextStatus) {
+    updateFilters({ status: nextStatus, sort: defaultParcelSort(nextStatus), overdue_bucket: '',
+      date_from: '', date_to: '', collected_from: '', collected_to: '' });
+  }
   function handleSort(column) {
     const current = PARCEL_SORT_OPTIONS.find(option => option.value === sort);
     const order = current?.by === column && current.order === 'desc' ? 'asc' : 'desc';
@@ -152,22 +118,50 @@ export function ParcelManagementPage() {
   }
   const roomOptions = [{ value: '', label: 'All' },
     ...rooms.map(room => ({ value: room.id, label: room.name }))];
-  const [limit, setLimit] = useState(10);
-  const [isLoadingParcels, setIsLoadingParcels] = useState(false);
+  const [limit, setLimit] = useListSessionState(owner, 'parcels:pageSize', 10);
+  const [isLoadingParcels, setIsLoadingParcels] = useState(true);
+  const [parcelLoadFailed, setParcelLoadFailed] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [toast, setToast] = useState(null);
   const [openFilter, setOpenFilter] = useState(null);
   const [detailsParcel, setDetailsParcel] = useState(null);
+  const detailRequestRef = useRef(null);
   const [linkedParcelId, setLinkedParcelId] = useState(() => new URLSearchParams(window.location.search).get('parcel_id') || '');
   const [editingParcel, setEditingParcel] = useState(null);
   const [deletingParcel, setDeletingParcel] = useState(null);
   const deleteReturnParcel = useRef(null);
 
+  const showToast = useCallback((message, type = "success") => {
+    setToast({ id: Date.now(), message, type });
+  }, []);
+
+  const loadParcelDetails = useCallback(async (parcelId, fallback, controller = new AbortController()) => {
+    detailRequestRef.current?.abort();
+    detailRequestRef.current = controller;
+    const isCurrent = () => detailRequestRef.current === controller && !controller.signal.aborted;
+    try {
+      const data = await apiRequest(`/parcels/${encodeURIComponent(parcelId)}`, { signal: controller.signal });
+      if (isCurrent()) setDetailsParcel(data.parcel);
+    } catch (error) {
+      if (isCurrent()) showToast(error.message || fallback, 'error');
+    } finally {
+      if (detailRequestRef.current === controller) detailRequestRef.current = null;
+    }
+  }, [showToast]);
+
+  useEffect(() => () => detailRequestRef.current?.abort(), []);
+
   useEffect(() => {
-    const sync = () => setLinkedParcelId(new URLSearchParams(window.location.search).get('parcel_id') || '');
+    const sync = () => {
+      const nextParcelId = new URLSearchParams(window.location.search).get('parcel_id') || '';
+      if (nextParcelId === linkedParcelId) return;
+      detailRequestRef.current?.abort();
+      setDetailsParcel(null);
+      setLinkedParcelId(nextParcelId);
+    };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, []);
+  }, [linkedParcelId]);
 
   useEffect(() => {
     if (!canAccess || !linkedParcelId) return;
@@ -176,13 +170,12 @@ export function ParcelManagementPage() {
       return;
     }
     const controller = new AbortController();
-    apiRequest(`/parcels/${encodeURIComponent(linkedParcelId)}`, { signal: controller.signal })
-      .then(data => { if (!controller.signal.aborted) setDetailsParcel(data.parcel); })
-      .catch(error => { if (!controller.signal.aborted) showToast(error.message || 'Unable to open this parcel.', 'error'); });
+    loadParcelDetails(linkedParcelId, 'Unable to open this parcel.', controller);
     return () => controller.abort();
-  }, [canAccess, linkedParcelId]);
+  }, [canAccess, linkedParcelId, loadParcelDetails, showToast]);
 
   function closeParcelDetails() {
+    detailRequestRef.current?.abort();
     const url = new URL(window.location.href);
     url.searchParams.delete('parcel_id');
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
@@ -205,16 +198,13 @@ export function ParcelManagementPage() {
 
   useEffect(() => { if (canAccess) loadRooms(); }, [canAccess]);
 
-  function showToast(message, type = "success") {
-    setToast({ id: Date.now(), message, type });
-  }
-
   async function loadParcels() {
     if (!canAccess) {
       return;
     }
 
     const requestId = ++parcelRequestRef.current;
+    let switchingPage = false;
     setIsLoadingParcels(true);
 
     try {
@@ -224,33 +214,28 @@ export function ParcelManagementPage() {
 
       const data = await apiRequest(`/parcels?${query.toString()}`);
       if (requestId !== parcelRequestRef.current) return;
-      const serverParcels = data.data || [];
-      const visibleParcels = search.trim()
-        ? serverParcels.filter((parcel) => parcelMatchesSearchFields(parcel, search))
-        : serverParcels;
-
-      setParcels(visibleParcels);
-
-      if (search.trim() && visibleParcels.length !== serverParcels.length) {
-        setPagination({
-          ...(data.pagination || {}),
-          page: 1,
-          total: visibleParcels.length,
-          total_pages: visibleParcels.length > 0 ? 1 : 0,
-          has_next: false,
-          has_prev: false
-        });
-      } else {
-        setPagination(data.pagination || null);
+      const lastPage = Math.max(1, data.pagination?.total_pages ?? Math.ceil((data.pagination?.total ?? 0) / limit));
+      if (!data.data?.length && page > lastPage) {
+        switchingPage = true;
+        setPage(lastPage);
+        return;
       }
-    } catch (error) {
-      if (requestId === parcelRequestRef.current) showToast(error.message || "Unable to load parcel records.", "error");
+      setParcels(data.data || []);
+      setParcelLoadFailed(false);
+      setPagination(data.pagination || null);
+    } catch {
+      if (requestId !== parcelRequestRef.current) return;
+      setParcels([]);
+      setPagination(null);
+      setParcelLoadFailed(true);
     } finally {
-      if (requestId === parcelRequestRef.current) setIsLoadingParcels(false);
+      if (!switchingPage && requestId === parcelRequestRef.current) setIsLoadingParcels(false);
     }
   }
 
   useEffect(() => {
+    if (!canAccess) return;
+    setIsLoadingParcels(true);
     const timer = window.setTimeout(() => {
       loadParcels();
     }, 250);
@@ -268,7 +253,7 @@ export function ParcelManagementPage() {
   }, [toast]);
 
   function resetFilters() {
-    updateFilters(() => readParcelFilters());
+    updateFilters(current => ({ ...readParcelFilters(), search: current.search }));
     setOpenFilter(null);
   }
 
@@ -277,26 +262,21 @@ export function ParcelManagementPage() {
     await loadParcels();
   }
 
-  async function handleView(parcel) {
-    try {
-      const data = await apiRequest(`/parcels/${parcel.parcel_id}`);
-      setDetailsParcel(data.parcel);
-    } catch (error) {
-      showToast(error.message || "Unable to load parcel details.", "error");
-    }
+  function handleView(parcel) {
+    return loadParcelDetails(parcel.parcel_id, 'Unable to load parcel details.');
   }
 
+  const exportDisabled = isLoadingParcels || parcelLoadFailed || isExporting || !(pagination?.total ?? parcels.length);
+
   async function handleExport() {
-    if (isExporting) return;
+    if (exportDisabled) return;
     setIsExporting(true);
     try {
       const query = new URLSearchParams(filterQuery);
 
       const data = await apiRequest(`/parcels/export?${query.toString()}`);
 
-      const exportRows = search.trim()
-        ? (data.data || []).filter((row) => exportRowMatchesSearchFields(row, search))
-        : (data.data || []);
+      const exportRows = data.data || [];
 
       if (!exportRows.length) {
         showToast("No parcel records available to export.", "error");
@@ -318,15 +298,15 @@ export function ParcelManagementPage() {
   if (!canAccess) {
     return (
       <ProtectedLayout>
-        <main className="parcel-management-page animate-rise">
+        <div className="parcel-management-page animate-rise">
           <div className="access-denied-card">
             <h1>Access denied</h1>
             <p>Parcel management is available only to Admin and Guard users.</p>
             <button className="primary-button compact-action" type="button" onClick={() => navigate("/profile")}>
-              Back to profile
+              Back to Profile
             </button>
           </div>
-        </main>
+        </div>
       </ProtectedLayout>
     );
   }
@@ -335,15 +315,14 @@ export function ParcelManagementPage() {
     <ProtectedLayout pageActions={<>
       {isGuard && <div className="admin-issue-actions parcel-page-actions">
         <button className="dispute-primary-button admin-issue-report-button" type="button" onClick={() => navigate("/parcels/new")}>
-          <PackagePlus size={16} aria-hidden="true" /> Register Parcel
+          <Plus size={16} aria-hidden="true" /> Register Parcel
         </button>
         <button className="dispute-primary-button admin-issue-report-button" type="button" onClick={() => navigate("/verify-collection")}>
           <QrCode size={16} aria-hidden="true" /> Verify Collection
         </button>
       </div>}
     </>}>
-      <main className="parcel-management-page compact-data-page animate-rise">
-
+      <div className={`parcel-management-page compact-data-page animate-rise${mobile ? ' parcel-phone-page' : ''}`}>
         <section className={`parcel-management-toolbar${isAdmin ? ' has-export' : ''}`} aria-label="Parcel search and filters">
           <div className="parcel-management-search">
             <Search size={16} aria-hidden="true" />
@@ -353,12 +332,12 @@ export function ParcelManagementPage() {
               onChange={(event) => {
                 updateFilters({ search: event.target.value });
               }}
-              placeholder="Search by tracking number, unit number or courier"
+              placeholder="Search by tracking number, unit or courier"
             />
-            <MobileFilterToggle {...mobileFilters.toggle} />
+            {!mobile && <MobileFilterToggle {...mobileFilters.toggle} forced={tabletCards} />}
           </div>
 
-          <MobileFilterPanel {...mobileFilters.panel} onReset={() => { updateFilters({ ...readParcelFilters(), search }); setOpenFilter(null); }}><div className="parcel-filter-controls">
+          <MobileFilterPanel {...mobileFilters.panel} force={tabletCards} onReset={() => { updateFilters({ ...readParcelFilters(), search }); setOpenFilter(null); }}><div className="parcel-filter-controls">
           <ParcelFilterDropdown
             id="status"
             icon={Filter}
@@ -367,25 +346,23 @@ export function ParcelManagementPage() {
             value={status}
             openFilter={openFilter}
             setOpenFilter={setOpenFilter}
-            onChange={(nextStatus) => {
-              updateFilters({ status: nextStatus, sort: defaultParcelSort(nextStatus),
-                date_from: '', date_to: '', collected_from: '', collected_to: '' });
-            }}
+            onChange={changeStatus}
           />
 
           <ParcelFilterDropdown id="room" icon={Building2} label="Room:" ariaLabel="Parcel Room" options={roomOptions} value={roomFilter}
             openFilter={openFilter} setOpenFilter={setOpenFilter} onChange={value => updateFilters({ room: value })} />
 
-          {hasParcelFilters(filters) && <button className="parcel-reset-button desktop-filter-reset" type="button" onClick={resetFilters} title="Clear filters" aria-label="Clear filters">
+          {hasParcelFilters({ ...filters, search: '' }) && <button className="parcel-reset-button desktop-filter-reset" type="button" onClick={resetFilters} title="Clear filters" aria-label="Clear filters">
             <X size={16} aria-hidden="true" />
           </button>}
           <MobileSortOptions legend="Sort parcels by date" options={PARCEL_SORT_OPTIONS} value={sort} onChange={value => updateFilters({ sort: value })} />
           </div></MobileFilterPanel>
 
           <div className="parcel-search-actions">
+            {mobile && <MobileFilterToggle {...mobileFilters.toggle} />}
             {isAdmin && <button className="secondary-button parcel-export-button" type="button" onClick={handleExport}
-              disabled={isLoadingParcels || isExporting} aria-busy={isExporting} title="Export filtered parcels" aria-label="Export filtered parcels">
-              {isExporting ? <Spinner label="Exporting parcels" /> : <Download size={16} aria-hidden="true" />} <span className="export-label">Export</span>
+              disabled={exportDisabled} aria-busy={isExporting} title="Export filtered parcels" aria-label="Export filtered parcels">
+              {<Download size={16} aria-hidden="true" />} <span className="export-label">Export</span>
             </button>}
           </div>
 
@@ -394,15 +371,19 @@ export function ParcelManagementPage() {
         <div className="parcel-filter-feedback">
           {filters.overdue_bucket && status === 'OVERDUE' && <span className="parcel-date-filter">Overdue: {filters.overdue_bucket === '61-plus' ? 'over 60 days' : filters.overdue_bucket + ' days'}<button type="button" aria-label="Clear overdue age filter" onClick={() => updateFilters({ overdue_bucket: '' })}><X size={14} /></button></span>}
           {dateLabel && <span className="parcel-date-filter"><CalendarDays size={14} aria-hidden="true" />{dateLabel}</span>}
-          {roomsLoading && <span role="status">Loading rooms...</span>}
-          {roomsError && <><span role="alert">{roomsError}</span><button className="secondary-button" type="button" onClick={loadRooms}>Retry</button></>}
+          {roomsLoading && <span role="status" className="sr-only">Loading rooms...</span>}
         </div>
+        {roomsError && <RequestError message={roomsError} onRetry={loadRooms} />}
 
         <ParcelTable
+          hasMatchesFilter={hasParcelFilters({ ...filters, sort: defaultParcelSort('ALL') })}
+          mobile={compactCards}
           parcels={parcels}
           pagination={pagination}
           limit={limit}
           isLoading={isLoadingParcels}
+          loadFailed={parcelLoadFailed}
+          onRetry={loadParcels}
           isAdmin={isAdmin}
           sort={sort}
           onSort={handleSort}
@@ -423,10 +404,10 @@ export function ParcelManagementPage() {
             onClose={() => setToast(null)}
           />
         )}
-      </main>
+      </div>
 
       {detailsParcel && (
-        <ParcelDetailsDialog parcel={detailsParcel} onClose={closeParcelDetails}
+        <ParcelDetailsDialog key={detailsParcel.parcel_id} parcel={detailsParcel} onClose={closeParcelDetails}
           renderEditor={({ editing, history, onEdit, onCancel, onDone, onBusyChange }) => <ParcelEditModal embedded parcel={detailsParcel}
             editing={editing} sharedHistory={history} onEdit={onEdit}
             onDelete={isAdmin ? () => {
@@ -434,8 +415,8 @@ export function ParcelManagementPage() {
               setDeletingParcel(detailsParcel);
             } : undefined}
             onClose={closeParcelDetails} onCancel={onCancel} onBusyChange={onBusyChange}
-            onSaved={async () => {
-              await handleView(detailsParcel);
+            onSaved={async savedParcel => {
+              setDetailsParcel(current => current?.parcel_id === savedParcel.parcel_id ? savedParcel : current);
               onDone();
               await refreshAfterAction('Parcel record updated successfully.');
             }} onError={message => showToast(message, 'error')} />} />
@@ -474,11 +455,30 @@ export function ParcelManagementPage() {
   );
 }
 
+const COMPACT_CARDS_QUERY = '(max-width: 1023px)';
+function subscribeToCompactCards(callback) {
+  const query = window.matchMedia(COMPACT_CARDS_QUERY);
+  query.addEventListener('change', callback);
+  return () => query.removeEventListener('change', callback);
+}
+
+function ParcelListEmpty({ filtered }) {
+  return <div className="parcel-list-empty illustrated-empty-state">
+    <ParcelEmptyArt />
+    <strong className="illustrated-empty-title">{filtered ? 'No parcels found' : 'No parcels yet'}</strong>
+    <p className="illustrated-empty-description">{filtered ? 'Try a different search or change your filters.' : 'Registered parcels will appear here.'}</p>
+  </div>;
+}
+
 function ParcelTable({
+  hasMatchesFilter,
+  mobile,
   parcels,
   pagination,
   limit,
   isLoading,
+  loadFailed,
+  onRetry,
   isAdmin,
   sort,
   onSort,
@@ -500,8 +500,10 @@ function ParcelTable({
     onView(parcel);
   }
 
+  if (!isLoading && loadFailed) return <RequestError message="Unable to load parcels" onRetry={onRetry} />;
+
   return (
-    <section className="parcel-table-card compact-table-frame">
+    <section className={`parcel-table-card compact-table-frame${mobile ? ' parcel-phone-cards' : ''}`}>
       <div className="parcel-table-scroll">
         <table className={`parcel-management-table system-compact-table ${isAdmin ? "is-admin" : "is-guard"}`}>
           <thead>
@@ -510,7 +512,7 @@ function ParcelTable({
               <th scope="col">Unit</th>
               <th scope="col">Courier</th>
               <th scope="col">Parcel room</th>
-              {['Register', 'Collected'].map((label, index) => {
+              {['Registered', 'Collected'].map((label, index) => {
                 const column = index === 0 ? 'created_at' : 'collected_at';
                 const current = PARCEL_SORT_OPTIONS.find(option => option.value === sort);
                 return <th key={column} scope="col" className="parcel-sortable-column"
@@ -526,7 +528,7 @@ function ParcelTable({
             {isLoading && (
               <tr>
                 <td colSpan={8} className="parcel-empty-cell">
-                  <Spinner label="Loading parcels" />
+                  <LoadingSkeleton label="Loading parcels" variant="rows" />
                 </td>
               </tr>
             )}
@@ -534,8 +536,7 @@ function ParcelTable({
             {!isLoading && parcels.length === 0 && (
               <tr>
                 <td colSpan={8} className="parcel-empty-cell">
-                  <strong>No parcels found.</strong>
-                  <span>Adjust filters or register a new parcel session.</span>
+                  <ParcelListEmpty filtered={hasMatchesFilter} />
                 </td>
               </tr>
             )}
@@ -565,14 +566,13 @@ function ParcelTable({
       <div className="parcel-mobile-card-list" aria-label="Parcel records">
         {isLoading && (
           <div className="parcel-mobile-empty">
-            <Spinner label="Loading parcels" />
+            <LoadingSkeleton label="Loading parcels" variant="rows" />
           </div>
         )}
 
         {!isLoading && parcels.length === 0 && (
           <div className="parcel-mobile-empty">
-            <strong>No parcels found.</strong>
-            <span>Adjust filters or register a new parcel session.</span>
+            <ParcelListEmpty filtered={hasMatchesFilter} />
           </div>
         )}
 
@@ -580,6 +580,22 @@ function ParcelTable({
           <article className="parcel-mobile-card parcel-record-row" key={parcel.parcel_id} tabIndex={0}
             aria-label={`View parcel ${parcel.tracking_number}`}
             onClick={event => openRow(event, parcel)} onKeyDown={event => openRowWithKeyboard(event, parcel)}>
+            {mobile ? <>
+              <div className="parcel-phone-card-heading">
+                <strong title={parcel.tracking_number}>{parcel.tracking_number}</strong>
+                <ParcelStatusBadge parcel={parcel} />
+              </div>
+              <div className="parcel-phone-card-body">
+                <ParcelCourier courier={parcel.courier} badgeOnly />
+                <dl>
+                  <div><dt>Unit:</dt><dd>{parcel.unit?.full_unit_code || '-'}</dd></div>
+                  <div><dt>Parcel room:</dt><dd>{parcelRoomLabel(parcel)}</dd></div>
+                  <div><dt>Registered:</dt><dd><time dateTime={parcel.created_at || undefined}>{formatDatetime(parcel.created_at)}</time></dd></div>
+                  {parcel.collected_at && <div><dt>Collected:</dt><dd><time dateTime={parcel.collected_at}>{formatDatetime(parcel.collected_at)}</time></dd></div>}
+                </dl>
+              </div>
+              <ParcelRowActions parcel={parcel} isAdmin={isAdmin} mobile onEdit={onEdit} onDelete={onDelete} />
+            </> : <>
             <div className="parcel-mobile-card-header">
               <strong className="parcel-tracking-number" title={parcel.tracking_number}>{parcel.tracking_number}</strong>
               <ParcelStatusBadge parcel={parcel} />
@@ -591,9 +607,9 @@ function ParcelTable({
                 <dd>{parcel.unit?.full_unit_code || "-"}</dd>
               </div>
               <div><dt>Courier</dt><dd><ParcelCourier courier={parcel.courier} /></dd></div>
-              <div><dt>Parcel Room</dt><dd>{parcelRoomLabel(parcel)}</dd></div>
+              <div><dt>Parcel room</dt><dd>{parcelRoomLabel(parcel)}</dd></div>
               <div>
-                <dt>Register</dt>
+                <dt>Registered</dt>
                 <dd className="parcel-date-cell">
                   <time dateTime={parcel.created_at || undefined}>{formatDatetime(parcel.created_at)}</time>
                 </dd>
@@ -604,12 +620,13 @@ function ParcelTable({
             <div className="parcel-mobile-actions">
               <ParcelRowActions parcel={parcel} isAdmin={isAdmin} onEdit={onEdit} onDelete={onDelete} />
             </div>
+            </>}
           </article>
         ))}
       </div>
 
-      <CompactTablePagination pagination={{ total }} shown={parcels.length} page={page} pageSize={limit} loading={isLoading}
-        onPage={onPageChange} onPageSize={onLimitChange} label="Parcel pages" />
+      {(isLoading || !loadFailed) && <CompactTablePagination pagination={{ total }} shown={parcels.length} page={page} pageSize={limit} loading={isLoading}
+        onPage={onPageChange} onPageSize={onLimitChange} label="Parcel pages" />}
     </section>
   );
 }
@@ -625,7 +642,8 @@ function ParcelSortButton({ label, column, sort, onSort }) {
   </button>;
 }
 
-function ParcelRowActions({ parcel, isAdmin, onEdit, onDelete }) {
+function ParcelRowActions({ parcel, isAdmin, mobile, onEdit, onDelete }) {
+  const showMenu = isAdmin || mobile;
   const trigger = useRef(null), menu = useRef(null);
   const [open, setOpen] = useState(false), [position, setPosition] = useState(null);
   useLayoutEffect(() => {
@@ -666,14 +684,14 @@ function ParcelRowActions({ parcel, isAdmin, onEdit, onDelete }) {
     callback(parcel);
   }
   return <div className="parcel-row-actions" onClick={event => event.stopPropagation()}>
-    <button ref={trigger} type="button" title={isAdmin ? 'More actions' : 'Edit parcel'}
-      aria-label={isAdmin ? 'More actions' : 'Edit parcel'} aria-haspopup={isAdmin ? 'menu' : undefined}
-      aria-expanded={isAdmin ? open : undefined}
+    <button ref={trigger} type="button" title={showMenu ? 'More actions' : 'Edit parcel'}
+      aria-label={showMenu ? 'More actions' : 'Edit parcel'} aria-haspopup={showMenu ? 'menu' : undefined}
+      aria-expanded={showMenu ? open : undefined}
       onKeyDown={event => {
-        if (isAdmin && event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); }
+        if (showMenu && event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); }
       }}
-      onClick={() => isAdmin ? setOpen(value => !value) : onEdit(parcel)}>
-      {isAdmin ? <MoreVertical size={17} /> : <Pencil size={15} />}
+      onClick={() => showMenu ? setOpen(value => !value) : onEdit(parcel)}>
+      {showMenu ? <MoreVertical size={17} aria-hidden="true" /> : <Pencil size={15} aria-hidden="true" />}
     </button>
     {open && createPortal(<div ref={menu} className="parcel-actions-menu workspace-theme-surface" role="menu" aria-label="Parcel actions"
       style={{ ...position, visibility: position ? 'visible' : 'hidden' }} onClick={event => event.stopPropagation()}
@@ -693,7 +711,7 @@ function ParcelRowActions({ parcel, isAdmin, onEdit, onDelete }) {
         }
       }}>
       <button type="button" role="menuitem" onClick={() => act(onEdit)}><Pencil size={16} /> Edit parcel</button>
-      <button type="button" role="menuitem" className="is-danger" onClick={() => act(onDelete)}><Trash2 size={16} /> Delete parcel</button>
+      {isAdmin && <button type="button" role="menuitem" className="is-danger" onClick={() => act(onDelete)}><Trash2 size={16} /> Delete parcel</button>}
     </div>, document.body)}
   </div>;
 }
@@ -704,17 +722,11 @@ function ParcelStatusBadge({ parcel }) {
 }
 
 function ParcelToast({ type = "success", message, onClose }) {
-  return (
-    <div className={`parcel-management-toast ${type}`} role="status" aria-live="polite">
-      <span>{message}</span>
-      <button type="button" onClick={onClose} aria-label="Close notification">
-        <X size={14} />
-      </button>
-    </div>
-  );
+  return <ToastCard className="parcel-management-toast" tone={type} message={message} onClose={onClose} />;
 }
-function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError, embedded = false, onBusyChange, editing = true, sharedHistory, onEdit, onDelete }) {
+export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError, embedded = false, onBusyChange, editing = true, sharedHistory, onEdit, onDelete }) {
   const { user } = useAuth();
+  const mobile = useMobileFilterLayout();
   const localHistory = useParcelHistory(parcel.parcel_id, !sharedHistory);
   const history = sharedHistory || localHistory;
   const fieldId = useId();
@@ -766,12 +778,17 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
     || deliveryPhone.country !== initialDeliveryPhone.country || deliveryPhone.national !== initialDeliveryPhone.national
     || (photoValue || null) !== (parcel.parcel_photo_url || null) || collectionStatus !== parcel.status
     || Boolean(correctionReason || unitChangeReason || roomChangeReason));
+  const phoneChanged = deliveryPhone.country !== initialDeliveryPhone.country || deliveryPhone.national !== initialDeliveryPhone.national;
+  const deliveryContact = phoneChanged ? profilePhoneNumber(deliveryPhone.country, deliveryPhone.national) : parcel.delivery_person_contact || '';
+  const canSaveParcel = parcelDirty && !isSaving && !isUploadingPhoto && !missingChangeReason
+    && Boolean(trackingNumber.trim() && selectedUnit?.unit_id && selectedCourierId && deliveryPhone.national.trim())
+    && !(roomChanged && (roomsLoading || roomsError));
   const fileInputRef = useRef(null);
   const objectUrlRef = useRef("");
   const formRef = useRef(null);
   useEffect(() => { onBusyChange?.(isSaving || isUploadingPhoto); }, [isSaving, isUploadingPhoto, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-  useEffect(() => { if (embedded && editing) formRef.current?.querySelector('[data-edit-cancel]')?.focus({ preventScroll: true }); }, [embedded, editing]);
+  useEffect(() => { if (embedded && editing) formRef.current?.querySelector('[data-edit-cancel]')?.focus({ preventScroll: true }); }, [embedded, editing, mobile]);
   useLayoutEffect(() => {
     if (editing) return;
     setTrackingNumber(parcel.tracking_number || '');
@@ -1019,7 +1036,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!editing) return;
+    if (!canSaveParcel) return;
     if (savingRef.current || isUploadingPhoto) return;
     setFormError("");
     setDeliveryPhoneError('');
@@ -1059,8 +1076,6 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
       return;
     }
 
-    const phoneChanged = deliveryPhone.country !== initialDeliveryPhone.country || deliveryPhone.national !== initialDeliveryPhone.national;
-    const deliveryContact = phoneChanged ? profilePhoneNumber(deliveryPhone.country, deliveryPhone.national) : parcel.delivery_person_contact || '';
     if (!deliveryContact) {
       setDeliveryPhoneError(deliveryPhone.national.trim() ? 'Please enter a valid delivery contact number.' : 'Delivery contact is required.');
       formRef.current?.querySelector(`[id="${CSS.escape(`${fieldId}-contact`)}"]`)?.focus();
@@ -1083,8 +1098,10 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
       if (selectedCourierId !== parcel.courier_id) body.courier_id = selectedCourierId;
       if (deliveryContact !== parcel.delivery_person_contact) body.delivery_person_contact = deliveryContact;
       if ((photoValue || null) !== (parcel.parcel_photo_url || null)) body.parcel_photo_url = photoValue || null;
-      if (Object.keys(body).length) await apiRequest(`/parcels/${parcel.parcel_id}`, { method: "PATCH", body });
-      await onSaved();
+      const savedParcel = Object.keys(body).length
+        ? (await apiRequest(`/parcels/${parcel.parcel_id}`, { method: "PATCH", body })).parcel
+        : parcel;
+      await onSaved(savedParcel);
     } catch (error) {
       const message = error.message || "Unable to update parcel.";
       setFormError(message);
@@ -1100,9 +1117,9 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
     <button data-edit-cancel className="secondary-button" type="button" onClick={onCancel} disabled={isSaving || isUploadingPhoto} aria-label="Cancel" title="Cancel editing">
       <X size={16} /><span className="parcel-record-action-label">Cancel</span>
     </button>
-    <button data-unsaved-save className="dark-action-button" type="submit" disabled={isSaving || isUploadingPhoto || missingChangeReason || Boolean(roomChanged && (roomsLoading || roomsError))}
-      aria-label={isSaving ? 'Saving...' : 'Save changes'} title="Save changes">
-      <Check size={16} /><span className="parcel-record-action-label">{isSaving ? 'Saving...' : 'Save changes'}</span>
+    <button data-unsaved-save className="dark-action-button" type="submit" disabled={!canSaveParcel}
+      aria-busy={isSaving} aria-label="Save Changes" title="Save Changes">
+      <Check size={16} /><span className="parcel-record-action-label">{'Save Changes'}</span>
     </button>
   </>;
   const form = <form ref={formRef} data-unsaved-changes={parcelDirty} data-unsaved-busy={isSaving || isUploadingPhoto} className={`${embedded ? '' : 'parcel-management-modal parcel-edit-modal parcel-side-panel '}parcel-record-edit-form parcel-record-panel${editing ? ' is-editing' : ''}`}
@@ -1112,7 +1129,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
           <div className="parcel-record-header-actions">
           {user?.role === 'ADMIN' && onDelete && <button className="parcel-record-header-delete" type="button" onClick={onDelete}
             disabled={isSaving || isUploadingPhoto} aria-label="Delete parcel" title="Delete parcel"><Trash2 size={18} aria-hidden="true" /></button>}
-          <button type="button" onClick={() => { if (!blockUnsavedDismissal(formRef.current)) onClose(); }} disabled={isSaving || isUploadingPhoto} aria-label="Close edit modal">
+          <button type="button" onClick={() => { if (!blockUnsavedDismissal(formRef.current)) onClose(); }} disabled={isSaving || isUploadingPhoto} aria-label="Close parcel details">
             <X size={19} />
           </button>
           </div>
@@ -1122,16 +1139,16 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
           <div className="parcel-record-main">
           <div className="parcel-record-fields parcel-record-edit-fields">
           <div className="parcel-record-section-header"><h3 className="parcel-record-section-title">Parcel Details</h3>
-            {editing ? <div className="parcel-record-actions parcel-record-section-actions">{actions}</div> :
+            {editing ? (!mobile && <div className="parcel-record-actions parcel-record-section-actions">{actions}</div>) :
               <button className="parcel-record-section-edit" type="button" aria-label="Edit" title="Edit parcel details" onClick={onEdit}><Pencil size={15} aria-hidden="true" /><span>Edit</span></button>}
           </div>
           {formError && !reasonError && !unitReasonError && !roomReasonError && <p className="form-error compact" role="alert">{formError}</p>}
-          <ParcelDetailRow icon={Barcode} label="Tracking Number" htmlFor={editing ? `${fieldId}-tracking` : undefined} required={editing} value={parcel.tracking_number}>
+          <ParcelDetailRow icon={Barcode} label="Tracking number" htmlFor={editing ? `${fieldId}-tracking` : undefined} required={editing} value={parcel.tracking_number}>
             {editing && <input id={`${fieldId}-tracking`} value={trackingNumber} onChange={event => setTrackingNumber(event.target.value)}
               disabled={isCollected} title={isCollected ? 'The tracking number of a collected parcel cannot be changed.' : undefined} />}
           </ParcelDetailRow>
-          <ParcelDetailRow icon={Building2} label="Unit Number" htmlFor={editing ? `${fieldId}-unit` : undefined} required={editing} className="unit-edit-field" value={parcel.unit?.full_unit_code || parcel.unit_full_code || 'Not recorded'}>
-            {editing && <input id={`${fieldId}-unit`} aria-label="Unit Number" value={unitSearch}
+          <ParcelDetailRow icon={Building2} label="Unit number" htmlFor={editing ? `${fieldId}-unit` : undefined} required={editing} className="unit-edit-field" value={parcel.unit?.full_unit_code || parcel.unit_full_code || 'Not recorded'}>
+            {editing && <input id={`${fieldId}-unit`} aria-label="Unit number" value={unitSearch}
               onFocus={() => {
                 setIsUnitOpen(true);
               }}
@@ -1140,9 +1157,9 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
                 if (selectedUnit?.full_unit_code !== event.target.value) setSelectedUnit(null);
               }} placeholder="Search by unit number" />}
             {isUnitOpen && <div className="parcel-modal-dropdown unit">
-              {isSearchingUnits ? <span role="status">Searching units...</span> : unitSearchError ? <>
+              {isSearchingUnits ? <span role="status" className="sr-only">Searching units...</span> : unitSearchError ? <>
                 <span role="alert">{unitSearchError}</span>
-                <button type="button" onClick={() => setUnitSearchRetry(value => value + 1)}>Try again</button>
+                <button type="button" onClick={() => setUnitSearchRetry(value => value + 1)}>Try Again</button>
               </> : unitResults.length ? unitResults.map(unit =>
                 <button type="button" key={unit.unit_id} onClick={() => selectUnit(unit)}>
                   <strong>{unit.full_unit_code}</strong><small>{unit.resident_status ? unit.resident_status.replaceAll('_', ' ').toLowerCase() : 'unit record'}</small>
@@ -1160,7 +1177,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
           <ParcelDetailRow icon={Truck} label="Courier" htmlFor={editing ? `${fieldId}-courier` : undefined} required={editing} className="courier-edit-field" value={parcel.courier?.courier_name || parcel.courier_name || 'Not recorded'}>
             {editing && <button id={`${fieldId}-courier`} className="parcel-modal-select" type="button" aria-haspopup="listbox"
               aria-expanded={isCourierOpen} onClick={() => setIsCourierOpen(current => !current)}>
-              {selectedCourier ? <strong>{selectedCourier.courier_name}</strong> : <small>{isLoadingCouriers ? 'Loading couriers...' : 'Select courier'}</small>}
+              {selectedCourier ? <strong>{selectedCourier.courier_name}</strong> : <small>{'Select courier'}</small>}
               <ChevronDown size={15} />
             </button>}
             {isCourierOpen && <div className="parcel-modal-dropdown courier">{couriers.map(courier =>
@@ -1168,13 +1185,13 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
                 <strong>{courier.courier_name}</strong>
               </button>)}</div>}
           </ParcelDetailRow>
-          <ParcelDetailRow icon={Phone} label="Delivery Person Contact" htmlFor={editing ? `${fieldId}-contact` : undefined} required={editing} className="parcel-delivery-contact" value={parcel.delivery_person_contact || 'Not recorded'}>
+          <ParcelDetailRow icon={Phone} label="Delivery person contact" htmlFor={editing ? `${fieldId}-contact` : undefined} required={editing} className="parcel-delivery-contact" value={parcel.delivery_person_contact || 'Not recorded'}>
             {editing && <ProfilePhoneField inputId={`${fieldId}-contact`} showLabel={false} country={deliveryPhone.country} number={deliveryPhone.national}
               readOnly={isSaving || isUploadingPhoto} error={deliveryPhoneError} onChange={(country, national) => {
                 setDeliveryPhone({ country, national }); setDeliveryPhoneError('');
               }} />}
           </ParcelDetailRow>
-          <ParcelDetailRow icon={Package} label="Parcel Room" htmlFor={editing ? 'edit-parcel-room' : undefined} className="parcel-room-edit-field" value={parcelRoomLabel(parcel)}>
+          <ParcelDetailRow icon={Package} label="Parcel room" htmlFor={editing ? 'edit-parcel-room' : undefined} className="parcel-room-edit-field" value={parcelRoomLabel(parcel)}>
             {editing && <button id="edit-parcel-room" className="parcel-modal-select" type="button" disabled={roomsLoading || Boolean(roomsError)}
               aria-haspopup="listbox" aria-expanded={isRoomOpen} aria-controls={`${fieldId}-rooms`}
               onClick={() => setIsRoomOpen(current => !current)}>
@@ -1190,7 +1207,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
               {!roomOptions.length && <span>No active rooms available.</span>}
             </div>}
             {editing && roomsError && <small role="alert">{roomsError}</small>}
-            {editing && roomsError && <button className="secondary-button parcel-room-refresh" type="button" disabled={roomsLoading} onClick={loadActiveRooms}>Retry loading rooms</button>}
+            {editing && roomsError && <button className="secondary-button parcel-room-refresh" type="button" disabled={roomsLoading} onClick={loadActiveRooms}>Retry Loading Rooms</button>}
           </ParcelDetailRow>
           {editing && roomChanged && <div className="parcel-collection-correction">
             <label htmlFor={`${fieldId}-room-reason`}>Reason for changing parcel room <em>*</em></label>
@@ -1205,10 +1222,10 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
             {editing && isCollected && <button id={`${fieldId}-status`} className="parcel-modal-select" type="button"
               aria-haspopup="listbox" aria-expanded={isStatusOpen} aria-controls={`${fieldId}-status-options`}
               onClick={() => setIsStatusOpen(current => !current)}>
-              <strong>{collectionStatus === 'COLLECTED' ? 'Collected' : 'Awaiting Collection'}</strong><ChevronDown size={15} aria-hidden="true" />
+              <strong>{parcelDetailStatusLabel({ status: collectionStatus })}</strong><ChevronDown size={15} aria-hidden="true" />
             </button>}
             {editing && isCollected && isStatusOpen && <div id={`${fieldId}-status-options`} className="parcel-modal-dropdown status" role="listbox" aria-label="Parcel status">
-              {[{ value: 'COLLECTED', label: 'Collected' }, { value: 'PENDING_COLLECTION', label: 'Awaiting Collection' }].map(option =>
+              {['COLLECTED', 'PENDING_COLLECTION'].map(status => ({ value: status, label: parcelDetailStatusLabel({ status }) })).map(option =>
                 <button type="button" key={option.value} role="option" aria-selected={collectionStatus === option.value}
                   onClick={() => {
                     setCollectionStatus(option.value); setFormError(''); setIsStatusOpen(false);
@@ -1224,7 +1241,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
               value={correctionReason} onChange={event => { setCorrectionReason(event.target.value); if (reasonError) setFormError(''); }}
               aria-required="true" aria-invalid={reasonError} aria-describedby={`${fieldId}-correction-help${reasonError ? ` ${fieldId}-correction-error` : ''}`} />
             {reasonError && <p id={`${fieldId}-correction-error`} className="parcel-correction-error" role="alert">{formError}</p>}
-            <p id={`${fieldId}-correction-help`}>The parcel will be returned to Awaiting Collection, and the resident will be notified. Previous collection details and photos will be preserved in the Activity Log.</p>
+            <p id={`${fieldId}-correction-help`}>The parcel will return to Pending Collection with a new collection deadline, and the resident will be notified. Previous collection details and photos will stay in the Activity Log.</p>
           </div>}
           <div className="parcel-record-photos">
             <ParcelPhotoCard title="Registration Photo" date={parcel.registered_at || parcel.created_at}
@@ -1238,6 +1255,7 @@ function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, onError
           </div>
           <ParcelHistoryLog history={history} />
         </fieldset>
+        {editing && mobile && <footer className="parcel-record-actions parcel-record-edit-footer">{actions}</footer>}
       </form>;
   return embedded ? form : <ModalBackdrop className="modal-backdrop parcel-management-modal-backdrop parcel-edit-modal-backdrop parcel-side-panel-backdrop workspace-theme-surface" onClose={onClose} disabled={isSaving || isUploadingPhoto}>{form}</ModalBackdrop>;
 }
@@ -1272,13 +1290,13 @@ function DeleteParcelModal({ parcel, onClose, onDeleted, onError, layered = fals
   }
 
   const content = <>
-        <span className="parcel-confirm-icon"><XCircle size={30} /></span>
+        <img className="parcel-delete-confirm-art" src={parcelDeleteArt} alt="" />
         <h2 id="delete-parcel-title">Delete parcel record?</h2>
         <p>This parcel record will be removed from the parcel list.</p>
         <div>
           <button className="secondary-button" type="button" onClick={onClose} disabled={isDeleting}>Cancel</button>
-          <button className="danger-confirm-button" type="button" onClick={handleDelete} disabled={isDeleting}>
-            {isDeleting ? "Deleting..." : "Delete parcel"}
+          <button className="danger-confirm-button" type="button" onClick={handleDelete} aria-busy={isDeleting} disabled={isDeleting}>
+            {"Delete Parcel"}
           </button>
         </div>
   </>;
