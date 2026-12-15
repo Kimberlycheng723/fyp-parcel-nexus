@@ -1,21 +1,25 @@
+import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
+import { LoadingSkeleton } from './Spinner.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Check, Info, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
 import '../styles/collection-policy.css';
 
 const labels = ['First reminder', 'Second reminder', 'Third reminder'];
+const defaultDays = [0, 3, 7];
 const editable = policy => ({ collection_days: String(policy.collection_days),
   reminder_days: policy.reminder_days.map(day => day === null ? null : String(day)) });
 
 export function CollectionPolicySettings() {
   const [policy, setPolicy] = useState(null), [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
-  const [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [saved, setSaved] = useState(false);
   const pending = useRef(false);
   const dirty = Boolean(policy && JSON.stringify(form) !== JSON.stringify(editable(policy)));
   async function load(signal) {
-    setLoading(true); setError(''); setNotice(''); setConflict(false);
+    setLoading(true); setError(''); setConflict(false); setSaved(false);
     try {
       const result = await apiRequest('/collection-policy', { signal });
       if (!signal?.aborted) { setPolicy(result.policy); setForm(editable(result.policy)); }
@@ -28,48 +32,65 @@ export function CollectionPolicySettings() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  function change(next) { setForm(next); setNotice(''); setError(''); }
-  const enabled = form?.reminder_days.filter(day => day !== null).map(Number) || [];
-  const valid = form && /^\d+$/.test(form.collection_days) && Number(form.collection_days) >= 1 && Number(form.collection_days) <= 365
-    && form.reminder_days.every(day => day === null || /^\d+$/.test(day) && Number(day) <= 365)
-    && enabled.every((day, index) => index === 0 || day > enabled[index - 1]);
+  function change(next) { setForm(next); setError(''); setSaved(false); }
+  const wholeDays = (day, min = 0) => /^\d+$/.test(day) && Number(day) >= min && Number(day) <= 365;
+  const collectionValid = form && wholeDays(form.collection_days, 1);
+  const reminderErrors = form?.reminder_days.map((day, index, days) => {
+    if (day === null) return '';
+    if (!wholeDays(day)) return 'Enter whole days from 0 to 365.';
+    const conflicts = labels.slice(0, index).filter((_, i) => wholeDays(days[i]) && Number(day) <= Number(days[i]));
+    return conflicts.length ? `Must be later than the ${conflicts.map(label => label.toLowerCase()).join(' and ')}.` : '';
+  }) || [];
+  const valid = collectionValid && !reminderErrors.some(Boolean);
   async function save(event) {
     event.preventDefault();
     if (!valid || !dirty || pending.current) return;
-    pending.current = true; setSaving(true); setError(''); setNotice('');
+    pending.current = true; setSaving(true); setError('');
     try {
       const result = await apiRequest('/collection-policy', { method: 'PUT', body: {
         collection_days: Number(form.collection_days), reminder_days: form.reminder_days.map(day => day === null ? null : Number(day)), version: policy.version
       } });
-      setPolicy(result.policy); setForm(editable(result.policy)); setNotice('Collection policy saved.');
+      setPolicy(result.policy); setForm(editable(result.policy)); setConflict(false); setSaved(true);
     } catch (failure) { setError(failure.message); setConflict(failure.status === 409); }
     finally { pending.current = false; setSaving(false); }
   }
   return <section className="collection-policy-settings">
     <header><h2>Collection Policy</h2><p>Set the collection period and automatic overdue reminders.</p></header>
-    {loading ? <p role="status">Loading collection policy...</p> : !form ? <div role="alert"><p className="collection-inline-error">{error}</p>
+    {loading ? <LoadingSkeleton label="Loading collection policy" /> : !form ? <div role="alert"><p className="collection-inline-error">{error}</p>
       <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Retry</button></div> : <>
+      <div className="collection-policy-scope"><p className="system-settings-note"><Info size={16} aria-hidden="true" /><span>Changes apply to newly registered parcels and future deadline resets. Existing collection deadlines and reminder schedules remain unchanged.</span></p></div>
       <form onSubmit={save} data-unsaved-changes={dirty} data-unsaved-busy={saving}>
-        <div className="collection-policy-row"><label htmlFor="policy-collection-days">Collection period</label>
+        <div className="system-settings-field">
+          <div><label htmlFor="policy-collection-days">Collection period</label><p id="policy-collection-help">Number of days residents have to collect their parcels after registration.</p></div>
           <div className="collection-policy-value"><input id="policy-collection-days" type="number" min="1" max="365" step="1" required
-            value={form.collection_days} disabled={saving} onChange={event => change({ ...form, collection_days: event.target.value })} /><span>days</span></div></div>
-        <fieldset disabled={saving}><legend>Overdue reminders</legend><p>Days are counted from the collection deadline. Use 0 to send a reminder when the parcel becomes overdue.</p>
+            aria-describedby="policy-collection-help" value={form.collection_days} disabled={saving}
+            onChange={event => change({ ...form, collection_days: event.target.value })} /><span>days after registration</span>
+            {form.collection_days !== String(policy.collection_days) && <span className="collection-policy-previous">(was {policy.collection_days})</span>}</div>
+        </div>
+        <div className="system-settings-field">
+          <div><h3 id="policy-reminder-title">Overdue reminders</h3><p id="policy-reminder-help">Schedule automatic reminders based on the number of days a parcel is overdue.</p></div>
+          <fieldset className="collection-policy-reminders" aria-labelledby="policy-reminder-title" aria-describedby="policy-reminder-help" disabled={saving}>
           {labels.map((label, index) => <div className="collection-policy-row" key={label}>
             <label className="collection-policy-toggle"><input type="checkbox" checked={form.reminder_days[index] !== null}
-              onChange={event => change({ ...form, reminder_days: form.reminder_days.map((day, i) => i === index ? event.target.checked ? String([0, 3, 7][i]) : null : day) })} />{label}</label>
+              onChange={event => change({ ...form, reminder_days: form.reminder_days.map((day, i) => i === index ? event.target.checked ? String(defaultDays[i]) : null : day) })} />{label}:</label>
             <div className="collection-policy-value"><input aria-label={`${label} days overdue`} type="number" min="0" max="365" step="1" required
-              disabled={form.reminder_days[index] === null} value={form.reminder_days[index] ?? ''}
-              onChange={event => change({ ...form, reminder_days: form.reminder_days.map((day, i) => i === index ? event.target.value : day) })} /><span>days overdue</span></div>
+              aria-invalid={reminderErrors[index] ? true : undefined} aria-describedby={reminderErrors[index] ? `policy-reminder-error-${index}` : undefined}
+              disabled={form.reminder_days[index] === null} value={form.reminder_days[index] ?? ''} placeholder={String(defaultDays[index])}
+              onChange={event => change({ ...form, reminder_days: form.reminder_days.map((day, i) => i === index ? event.target.value : day) })} /><span>days overdue</span>
+              {reminderErrors[index] && <p id={`policy-reminder-error-${index}`} className="collection-inline-error" role="alert">{reminderErrors[index]}</p>}</div>
           </div>)}
-        </fieldset>
-        <p className="collection-policy-scope">Changes apply to new registrations and future unit-reassignment deadline resets. Existing parcels keep their current deadlines and reminder schedules.</p>
-        {!valid && <p className="collection-inline-error" role="alert">Use whole-day values from 1 to 365 for collection and 0 to 365 for reminders. Enabled reminders must be in increasing order.</p>}
+          </fieldset>
+        </div>
+        {!collectionValid && <p className="collection-inline-error" role="alert">Use whole-day values from 1 to 365 for collection.</p>}
         {error && <p className="collection-inline-error" role="alert">{error}</p>}
-        {conflict && <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Reload latest policy</button>}
-        {notice && <p role="status">{notice}</p>}
-        <footer><span>{policy.updated_by ? `Last updated: ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(policy.updated_at))} · ${policy.updated_by_name || 'Admin'}` : 'Default policy'}</span>
-          <div><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => { setForm(editable(policy)); setError(''); setNotice(''); }}>Cancel</button>
-            <button className="dark-action-button" data-unsaved-save type="submit" disabled={!dirty || !valid || saving}>{saving ? 'Saving...' : 'Save changes'}</button></div></footer>
+        {conflict && <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Reload Latest Policy</button>}
+        <footer className="system-settings-form-footer">
+          <span className={!policy.updated_by ? 'settings-footer-meta-empty' : undefined}>
+            {policy.updated_by && `Last updated: ${formatParcelTableDateTime(policy.updated_at)} by ${policy.updated_by_name || 'Admin'}`}
+            <span className="settings-save-status" role="status">{saved ? 'Changes saved.' : ''}</span>
+          </span>
+          <div><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => { setForm(editable(policy)); setError(''); }}><X size={16} aria-hidden="true" />Cancel</button>
+            <button className="dark-action-button" data-unsaved-save type="submit" aria-busy={saving} disabled={!dirty || !valid || saving}><Check size={16} aria-hidden="true" />Save Changes</button></div></footer>
       </form>
     </>}
   </section>;

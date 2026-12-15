@@ -24,7 +24,7 @@ the current development database successfully.
 ## Room APIs
 
 All routes require the existing Bearer authentication. Responses follow the
-existing `{ message }` error convention. Super Admin and Resident get 403 on all
+existing `{ message, code }` error convention. Super Admin and Resident get 403 on all
 room-management routes; unauthenticated requests get 401.
 
 | Method | Endpoint | Roles | Response |
@@ -32,6 +32,7 @@ room-management routes; unauthenticated requests get 401.
 | GET | `/api/parcel-rooms` | Admin, Guard | `{ parcel_rooms: [...] }`, active and inactive |
 | GET | `/api/parcel-rooms/active` | Admin, Guard | `{ parcel_rooms: [...] }`, active only |
 | GET | `/api/parcel-rooms/:id` | Admin, Guard | `{ parcel_room: {...} }` |
+| GET | `/api/parcel-rooms/:id/deactivation-impact` | Admin | `{ parcels_still_waiting, can_deactivate }` |
 | POST | `/api/parcel-rooms` | Admin | 201, `{ parcel_room: {...} }` |
 | PATCH | `/api/parcel-rooms/:id` | Admin | `{ parcel_room: {...} }` |
 | PATCH | `/api/parcel-rooms/:id/status` | Admin | `{ parcel_room: {...} }` |
@@ -46,6 +47,8 @@ it. Status PATCH accepts only `{ "is_active": false }` or true. Unknown fields,
 invalid types/lengths/NUL characters, blank names, and malformed IDs return 400;
 nonexistent rooms return 404 and duplicate names return 409. Deactivated names
 remain reserved. No-op room updates do not create misleading audit entries.
+Turning off the final in-use room returns 409 (`PARCEL_ROOM_LAST_ACTIVE`) on either PATCH route.
+The preview reports the current count of pending, non-deleted parcels; the update rechecks room availability and records the waiting count at save time.
 
 ## Parcel Integration
 

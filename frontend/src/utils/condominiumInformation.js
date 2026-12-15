@@ -1,4 +1,4 @@
-export const DEFAULT_CONDOMINIUM_INFORMATION = Object.freeze({ name: 'GEMS Residences', management_email: 'admin@gemsresidences.com' });
+export const DEFAULT_CONDOMINIUM_INFORMATION = Object.freeze({ name: '', management_email: '' });
 let current = DEFAULT_CONDOMINIUM_INFORMATION;
 
 export function setCurrentCondominiumInformation(information) {

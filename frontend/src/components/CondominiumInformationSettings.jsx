@@ -1,20 +1,29 @@
+import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
+import { LoadingSkeleton } from './Spinner.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Check, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
 import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
+import { SettingsConfirmDialog } from './SettingsConfirmDialog.jsx';
 
 const editable = information => ({ name: information.name, management_email: information.management_email });
+const fields = [
+  ['name', 'Property name', 'text', 100, 'Displayed in the system header, emails and reports.'],
+  ['management_email', 'Management email', 'email', 254, 'Displayed to signed-in users in Help & Contact, the Terms of Use and the Privacy Notice.'],
+];
 
 export function CondominiumInformationSettings() {
   const { updateInformation } = useCondominiumInformation();
   const [information, setInformation] = useState(null), [form, setForm] = useState(null);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
   const [error, setError] = useState(''), [fieldErrors, setFieldErrors] = useState({});
-  const [notice, setNotice] = useState(''), [conflict, setConflict] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [saved, setSaved] = useState(false);
   const pending = useRef(false);
   const dirty = Boolean(information && JSON.stringify(form) !== JSON.stringify(editable(information)));
   async function load(signal) {
-    setLoading(true); setError(''); setNotice(''); setConflict(false); setFieldErrors({});
+    setLoading(true); setError(''); setConflict(false); setFieldErrors({}); setSaved(false);
     try {
       const result = await apiRequest('/condominium-information/settings', { signal });
       if (!signal?.aborted) { setInformation(result.information); setForm(editable(result.information)); updateInformation(result.information); }
@@ -28,46 +37,62 @@ export function CondominiumInformationSettings() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   function change(field, value) {
-    setForm(current => ({ ...current, [field]: value })); setNotice('');
+    setSaved(false);
+    setForm(current => ({ ...current, [field]: value }));
     setFieldErrors(current => ({ ...current, [field]: undefined }));
   }
-  async function save(event) {
+  function save(event) {
     event.preventDefault();
-    if (!dirty || pending.current) return;
+    if (!dirty || pending.current || confirmation) return;
     const errors = {};
-    if (!form.name.trim() || form.name.trim().length > 100 || /[\x00-\x1f\x7f]/.test(form.name)) errors.name = 'Enter a condominium name from 1 to 100 characters.';
+    if (!form.name.trim() || form.name.trim().length > 100 || /[\x00-\x1f\x7f]/.test(form.name)) errors.name = 'Enter a property name';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.management_email.trim()) || form.management_email.trim().length > 254) errors.management_email = 'Enter a valid management email address.';
     setFieldErrors(errors);
     if (Object.keys(errors).length) { document.getElementById(`condominium-${Object.keys(errors)[0]}`)?.focus(); return; }
-    pending.current = true; setSaving(true); setError(''); setNotice('');
+    const payload = { ...form, management_email: form.management_email.trim().toLowerCase(), version: information.version };
+    if (payload.management_email !== information.management_email.trim().toLowerCase()) setConfirmation(payload);
+    else void persist(payload);
+  }
+  async function persist(payload) {
+    if (pending.current) return;
+    setConfirmation(null);
+    pending.current = true; setSaving(true); setError('');
     try {
-      const result = await apiRequest('/condominium-information', { method: 'PUT', body: { ...form, version: information.version } });
+      const result = await apiRequest('/condominium-information', { method: 'PUT', body: payload });
       setInformation(result.information); setForm(editable(result.information)); updateInformation(result.information);
-      setConflict(false); setNotice('Condominium information saved.');
+      setConflict(false);
+      setSaved(true);
     } catch (failure) { setError(failure.message); setFieldErrors(failure.fieldErrors || {}); setConflict(failure.status === 409); }
     finally { pending.current = false; setSaving(false); }
   }
   return <section className="collection-policy-settings condominium-information-settings">
-    <header><h2>Condominium Information</h2><p>Condominium name and public management contact.</p></header>
-    {loading ? <p role="status">Loading condominium information...</p> : !form ? <div role="alert">
+    <header><h2>Property</h2><p>Manage your property&rsquo;s name and contact information.</p></header>
+    {loading ? <LoadingSkeleton label="Loading property information" /> : !form ? <div role="alert">
       <p className="collection-inline-error">{error}</p><button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Retry</button>
     </div> : <form noValidate onSubmit={save} data-unsaved-changes={dirty} data-unsaved-busy={saving}>
-      {[['name', 'Condominium name', 'text', 100], ['management_email', 'Management email', 'email', 254]].map(([field, label, type, max]) => <div className="condominium-information-field" key={field}>
-        <label htmlFor={`condominium-${field}`}>{label}</label>
-        <div><input id={`condominium-${field}`} type={type} value={form[field]} maxLength={max} required disabled={saving}
-          autoComplete={field === 'name' ? 'organization' : 'off'} aria-invalid={Boolean(fieldErrors[field])}
-          aria-describedby={fieldErrors[field] ? `condominium-${field}-error` : undefined} onChange={event => change(field, event.target.value)} />
-          {fieldErrors[field] && <p id={`condominium-${field}-error`} className="collection-inline-error" role="alert">{fieldErrors[field]}</p>}</div>
-      </div>)}
-      <p className="collection-policy-scope">The management email is shown publicly in the login page's Need help? dialog. It does not change any account's login email.</p>
+      {fields.map(([field, label, type, max, help]) => {
+        const id = `condominium-${field}`;
+        const isEmail = field === 'management_email';
+        return <div className="condominium-information-field" key={field}>
+          <div><label htmlFor={id}>{label}</label><p id={`${id}-help`}>{help}</p></div>
+          <div><input id={id} type={type} value={form[field]} maxLength={max} required disabled={saving}
+            autoComplete={isEmail ? 'off' : 'organization'} aria-invalid={Boolean(fieldErrors[field])}
+            aria-describedby={[`${id}-help`, fieldErrors[field] && `${id}-error`].filter(Boolean).join(' ')} onChange={event => change(field, event.target.value)} />
+            {fieldErrors[field] && <p id={`${id}-error`} className="collection-inline-error" role="alert">{fieldErrors[field]}</p>}
+          </div>
+        </div>;
+      })}
       {error && <p className="collection-inline-error" role="alert">{error}</p>}
-      {conflict && <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Reload latest information</button>}
-      {notice && <p role="status">{notice}</p>}
-      <footer><span>{information.updated_by ? `Last updated: ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(information.updated_at))} · ${information.updated_by_name || 'Admin'}` : 'Default information'}</span>
-        <div><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => {
-          setForm(editable(information)); setError(''); setFieldErrors({}); setConflict(false); setNotice('');
-        }}>Cancel</button><button className="dark-action-button" data-unsaved-save type="submit" disabled={!dirty || saving}>{saving ? 'Saving...' : 'Save changes'}</button></div>
+      {conflict && <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Reload Latest Information</button>}
+      <footer className="system-settings-form-footer"><span>{information.updated_by ? `Last updated: ${formatParcelTableDateTime(information.updated_at)} by ${information.updated_by_name || 'Admin'}` : 'Default information'}<span className="settings-save-status" role="status">{saved ? 'Changes saved.' : ''}</span></span>
+        <div className="property-settings-actions"><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => {
+          setForm(editable(information)); setError(''); setFieldErrors({}); setConflict(false);
+        }}><X size={16} aria-hidden="true" />Cancel</button><button className="dark-action-button" data-unsaved-save type="submit" aria-busy={saving} disabled={!dirty || saving}><Check size={16} aria-hidden="true" />Save Changes</button></div>
       </footer>
     </form>}
+    {confirmation && <SettingsConfirmDialog title="Confirm management email" confirmLabel="Save Changes"
+      onCancel={() => setConfirmation(null)} onConfirm={() => persist(confirmation)}>
+      Residents will see <strong>{confirmation.management_email}</strong>. Is this correct?
+    </SettingsConfirmDialog>}
   </section>;
 }

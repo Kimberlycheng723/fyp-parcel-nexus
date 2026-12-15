@@ -33,7 +33,7 @@ export async function saveCollectionPolicy(requester, input) {
       await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.COLLECTION_POLICY_UPDATED,
         entityType: 'SYSTEM_CONFIGURATION', entityReference: 'Collection Policy',
         description: 'Collection period or overdue reminder schedule updated.',
-        metadata: { changes, applies_to: 'New registrations and future unit-reassignment deadline resets only' } });
+        metadata: { changes, applies_to: 'New registrations and future deadline resets after unit reassignment or collection reversal' } });
     }
     const policy = await readCollectionPolicy(client);
     await client.query('COMMIT');
