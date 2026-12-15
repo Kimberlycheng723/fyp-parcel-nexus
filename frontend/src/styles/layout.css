@@ -279,7 +279,7 @@
   background: #d73f3f;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .app-shell {
     grid-template-columns: 1fr;
     background: var(--workspace-dark-soft, #f5f6f8);
@@ -428,7 +428,7 @@
 
 }
 
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .workspace {
     padding: 18px 10px 44px;
   }

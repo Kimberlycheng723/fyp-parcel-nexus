@@ -3,7 +3,7 @@ import { SlidersHorizontal } from 'lucide-react';
 
 export const MobileFilterContext = createContext(false);
 
-const mobileQuery = '(max-width: 760px)';
+const mobileQuery = '(max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse)';
 const isMobile = () => window.matchMedia(mobileQuery).matches;
 function subscribeToMobile(callback) {
   const query = window.matchMedia(mobileQuery);
@@ -24,9 +24,9 @@ export function useMobileFilters(active) {
   };
 }
 
-export function MobileFilterToggle({ id, open, active, onToggle, standalone = false }) {
+export function MobileFilterToggle({ id, open, active, onToggle, standalone = false, forced = false }) {
   const label = active ? 'Filters (active)' : 'Filters';
-  return <button id={`${id}-trigger`} type="button" className={`mobile-filter-toggle${standalone ? ' is-standalone' : ''}`}
+  return <button id={`${id}-trigger`} type="button" className={`mobile-filter-toggle${standalone ? ' is-standalone' : ''}${forced ? ' is-forced' : ''}`}
     aria-label={label} title={label} aria-expanded={open} aria-haspopup="dialog" aria-controls={id} data-active={active} onClick={onToggle}>
     <SlidersHorizontal size={17} aria-hidden="true" />
     {standalone && 'Filters'}
@@ -53,8 +53,9 @@ export function MobileSortOptions({ legend = 'Sort by', ...props }) {
   return <MobileFilterChoices {...props} legend={legend} sort />;
 }
 
-export function MobileFilterPanel({ id, open, onClose, children, desktopContent = children, heading = 'Filter', onReset, onApply }) {
-  const mobile = useMobileFilterLayout();
+export function MobileFilterPanel({ id, open, onClose, children, desktopContent = children, heading = 'Filter', onReset, onApply, force = false }) {
+  // force: pages that show phone cards on tablets also use the phone filter sheet there.
+  const mobile = useMobileFilterLayout() || force;
   const dialog = useRef(null);
   const body = useRef(null);
 

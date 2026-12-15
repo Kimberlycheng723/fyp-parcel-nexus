@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { PageLoading } from './components/Spinner.jsx';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
@@ -10,10 +11,13 @@ import { AuditTrailPage } from "./pages/AuditTrailPage.jsx";
 import { DashboardPage } from "./pages/DashboardPage.jsx";
 import { preloadQuickActionArt } from "./components/ParcelQuickActionArt.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
+import { HelpContactPage } from "./pages/HelpContactPage.jsx";
 import { ParcelManagementPage } from "./pages/ParcelManagementPage.jsx";
 import { ParcelRegistrationPage } from "./pages/ParcelRegistrationPage.jsx";
 import { ParcelTrace3Page } from "./pages/ParcelTrace3Page.jsx";
 import { ProfilePage } from "./pages/ProfilePage.jsx";
+import { PrivacyNoticePage } from "./pages/PrivacyNoticePage.jsx";
+import { TermsOfUsePage } from "./pages/TermsOfUsePage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { GuardVerifyCollectionPage } from "./pages/GuardVerifyCollectionPage.jsx";
 import { ResidentCollectionPage } from "./pages/ResidentCollectionPage.jsx";
@@ -24,19 +28,25 @@ import { StaffDisputesPage } from "./pages/StaffDisputesPage.jsx";
 import { ResidentNotificationsPage } from "./pages/ResidentNotificationsPage.jsx";
 import { RaiseDisputePage } from "./pages/RaiseDisputePage.jsx";
 import { ActivateAccountPage, ResetPasswordPage, VerifyEmailChangePage } from "./pages/ResetPasswordPage.jsx";
-import { getCurrentPath, navigate, replaceNavigate } from "./utils/navigation.js";
+import { getCurrentPath, replaceNavigate } from "./utils/navigation.js";
 import { landingPathForRole } from "./utils/roleLanding.js";
 import { signInDestination } from './utils/securityAlerts.js';
 import { installNativeModalDismissal } from './utils/modalBehavior.js';
 
+const LandingPage = lazy(() => import("./pages/LandingPage.jsx"));
+
 const APP_PATHS = new Set([
   "/",
+  "/explore",
   "/login",
   "/forgot-password",
   "/reset-password",
   "/activate",
   "/verify-email-change",
   "/profile",
+  "/privacy",
+  "/terms",
+  "/help",
   "/accounts",
   "/audit-logs",
   "/dashboard",
@@ -59,24 +69,20 @@ function isKnownAppPath(path) {
   return APP_PATHS.has(path) || DISPUTE_DETAIL_PATH.test(path);
 }
 
-function PublicAuthRoute({ children }) {
+function PublicAuthRoute({ children, allowSignedIn = false }) {
   const { token, user, isCheckingSession } = useAuth();
 
   useEffect(() => {
-    if (!isCheckingSession && token && user) {
+    if (!allowSignedIn && !isCheckingSession && token && user) {
       replaceNavigate(signInDestination(user.role, window.location.search));
     }
-  }, [token, user, isCheckingSession]);
+  }, [allowSignedIn, token, user, isCheckingSession]);
 
-  if (isCheckingSession) {
-    return (
-      <main className="center-screen">
-        <span>Checking session...</span>
-      </main>
-    );
+  if (!allowSignedIn && isCheckingSession) {
+    return <PageLoading label="Checking session" />;
   }
 
-  if (token && user) {
+  if (!allowSignedIn && token && user) {
     return null;
   }
 
@@ -119,8 +125,8 @@ function Router() {
   }, [currentPath, path]);
 
   useEffect(() => {
-    if (path === "/" && !isCheckingSession) {
-      replaceNavigate(token && user ? landingPathForRole(user.role) : "/login");
+    if (path === "/" && !isCheckingSession && token && user) {
+      replaceNavigate(landingPathForRole(user.role));
     }
   }, [path, token, user, isCheckingSession]);
 
@@ -146,10 +152,20 @@ function Router() {
   if (personalSettingsRoute) return <ProtectedRoute>{user?.role === 'SUPER_ADMIN' ? <AccountsPage /> : <DashboardPage />}</ProtectedRoute>;
   if (path === '/dashboard' && !isCheckingSession && user?.role === 'SUPER_ADMIN') return null;
 
+  if (path === "/explore" || (path === "/" && !isCheckingSession && !(token && user))) {
+    return <Suspense fallback={<PageLoading label="Opening Parcel Nexus" />}><LandingPage /></Suspense>;
+  }
+
+  if (path === "/privacy") return <PrivacyNoticePage />;
+  if (path === "/terms") return <TermsOfUsePage />;
+  if (path === "/help") return <HelpContactPage />;
+
   if (path === "/login" || path === "/forgot-password") {
+    const resetPassword = path === "/forgot-password";
+    const afterActivation = new URLSearchParams(window.location.search).get("from") === "activation";
     return (
-      <PublicAuthRoute>
-        <LoginPage resetPassword={path === "/forgot-password"} />
+      <PublicAuthRoute allowSignedIn={resetPassword || afterActivation}>
+        <LoginPage resetPassword={resetPassword} />
       </PublicAuthRoute>
     );
   }
@@ -191,7 +207,7 @@ function Router() {
   }
 
   if (path === "/settings" || path === "/parcel-rooms") {
-    return <ProtectedRoute allowedRoles={path === '/parcel-rooms' ? ['ADMIN'] : ['ADMIN', 'RESIDENT', 'GUARD']}><SettingsPage /></ProtectedRoute>;
+    return <ProtectedRoute allowedRoles={path === '/parcel-rooms' ? ['ADMIN'] : ['ADMIN', 'RESIDENT', 'GUARD']}><SettingsPage key={path} initialTab={path === '/parcel-rooms' ? 'rooms' : undefined} /></ProtectedRoute>;
   }
 
   if (path === "/parcel-lens") {
@@ -279,11 +295,7 @@ function Router() {
     );
   }
 
-  return (
-    <main className="center-screen">
-      <span>{isCheckingSession ? "Checking session..." : "Opening Parcel Nexus..."}</span>
-    </main>
-  );
+  return <PageLoading label={isCheckingSession ? "Checking session" : "Opening Parcel Nexus"} />;
 }
 
 function App() {

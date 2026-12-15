@@ -1,0 +1,46 @@
+:is(.parcel-workspace-shell, .workspace-theme-surface) .illustrated-empty-state {
+  --empty-art-width: 112px;
+  --empty-art-height: 104px;
+  gap: 0;
+  padding: 16px;
+  text-align: center;
+}
+
+.illustrated-empty-state > :is(.parcel-empty-art, .ops-unresolved-empty-art, .issue-chat-empty-art,
+  .audit-empty-art, .notifications-empty-art, img) {
+  display: block;
+  width: var(--empty-art-width);
+  max-width: 100%;
+  height: var(--empty-art-height);
+  flex: none;
+  object-fit: contain;
+  user-select: none;
+}
+
+.illustrated-empty-state > .parcel-empty-art {
+  width: 120px;
+  height: 120px;
+}
+
+/* Match the parcel box's neutral grey shading without painting a backdrop. */
+:root[data-workspace-theme=dark] .illustrated-empty-state > :is(
+  .parcel-empty-art, .ops-unresolved-empty-art, .issue-chat-empty-art, img
+) { mix-blend-mode: normal; }
+:root[data-workspace-theme=dark] .illustrated-empty-state > img,
+:root[data-workspace-theme=dark] .illustrated-empty-state > :is(
+  .parcel-empty-art, .ops-unresolved-empty-art, .issue-chat-empty-art
+) > img {
+  filter: url('../assets/dashboard/parcel-empty-dark-filter.svg#parcel-empty-dark');
+}
+
+.illustrated-empty-state > .illustrated-empty-title {
+  margin: 16px 0 0;
+  color: var(--workspace-ink);
+  font: var(--weight-semibold) var(--font-size-body)/1.4 var(--font-body);
+}
+
+.illustrated-empty-state > .illustrated-empty-description {
+  margin: 4px 0 0;
+  color: var(--workspace-muted);
+  font: var(--weight-regular) var(--font-size-secondary)/1.5 var(--font-body);
+}

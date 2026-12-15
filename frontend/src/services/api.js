@@ -49,11 +49,19 @@ export async function apiRequest(path, options = {}) {
   const requestToken = accessToken ?? getAccessToken();
   const isFormData = options.body instanceof FormData;
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...requestOptions,
-    headers: buildHeaders(options, isFormData),
-    body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...requestOptions,
+      headers: buildHeaders(options, isFormData),
+      body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
+    });
+  } catch (requestError) {
+    if (requestError?.name === "AbortError") throw requestError;
+    const error = new Error("Unable to connect. Check your internet connection and try again.", { cause: requestError });
+    error.status = 0;
+    throw error;
+  }
 
   if (response.ok && readResponse && response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
     return readResponse(response);
@@ -69,6 +77,7 @@ export async function apiRequest(path, options = {}) {
     error.status = response.status;
     error.errors = data.errors;
     error.fieldErrors = data.fieldErrors;
+    error.issues = data.issues;
     error.code = data.code;
     error.retryAfter = response.headers.get("Retry-After");
     throw error;
@@ -132,12 +141,6 @@ export function getAuditLogs(filters, options = {}) {
   return apiRequest(`/audit-logs?${auditQuery(filters)}`, options);
 }
 
-export function getParcelTrace(path, filters = {}, options = {}) {
-  return apiRequest(`/parcel-trace/${path}?${traceQuery(filters)}`, options);
-}
-export function searchParcelTraceVision(body, options = {}) {
-  return apiRequest('/parcel-trace/vision/search', { ...options, method: 'POST', body });
-}
 export function searchSimilarParcelPhotos(body, { onProgress, ...options } = {}) {
   return apiRequest('/parcel-trace/similar/search', {
     ...options, method: 'POST', body,
@@ -180,9 +183,6 @@ export function manageParcelTraceReference(id, method) {
 }
 export function getParcelTraceVisionPhoto(source, id, options = {}) {
   return apiDownload(`/parcel-trace/vision/photos/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, options);
-}
-export function mutateParcelInvestigation(path, body, method = 'POST', filters = {}) {
-  return apiRequest(`/parcel-trace/investigations${path}?${traceQuery(filters)}`, { method, body });
 }
 export function getParcelTracePhoto(parcelId, evidenceId, filters, options = {}) {
   const { photoSource, ...downloadOptions } = options;
@@ -264,10 +264,6 @@ export function getCollectionVerification(sessionId, options = {}) {
   return apiRequest(`/collection-verifications/${sessionId}`, options);
 }
 
-export function verifyCollectionBarcode(sessionId, parcelId, input) {
-  return apiRequest(`/collection-verifications/${sessionId}/parcels/${parcelId}/barcode`, { method: "POST", body: input });
-}
-
 export function uploadCollectionPhoto(sessionId, parcelId, photo) {
   const body = new FormData();
   body.append("photo", photo);
@@ -307,7 +303,7 @@ export function confirmProfileEmailChange(token) {
   });
 }
 
-export function getNotifications({ page = 1, limit = 10, unreadOnly = false } = {}) {
+export function getNotifications({ page = 1, limit = 10, unreadOnly = false, category } = {}, options) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit)
@@ -317,7 +313,8 @@ export function getNotifications({ page = 1, limit = 10, unreadOnly = false } = 
     params.set("unread_only", "true");
   }
 
-  return apiRequest(`/notifications?${params.toString()}`);
+  if (category) params.set('category', category);
+  return apiRequest(`/notifications?${params.toString()}`, options);
 }
 
 export function getUnreadNotificationCount() {
@@ -467,12 +464,12 @@ export function getDisputes({
   return apiRequest(`/issues?${params.toString()}`, options);
 }
 
-export function getDispute(disputeId) {
-  return apiRequest(`/issues/${disputeId}`);
+export function getDispute(disputeId, options) {
+  return apiRequest(`/issues/${disputeId}`, options);
 }
 
-export function getDisputeHistory(disputeId) {
-  return apiRequest(`/issues/${disputeId}/history`);
+export function getDisputeHistory(disputeId, options) {
+  return apiRequest(`/issues/${disputeId}/history`, options);
 }
 
 export function getDisputeEvidence(disputeId, evidenceId) {
@@ -514,8 +511,8 @@ export function getDisputeMessages(disputeId, { page = 1, limit = 100, scope } =
   return apiRequest(`/issues/${disputeId}/messages?${params.toString()}`, options);
 }
 
-export function markDisputeMessagesRead(disputeId, messageIds, options = {}) {
-  return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds } });
+export function markDisputeMessagesRead(disputeId, messageIds, { scope, ...options } = {}) {
+  return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds, ...(scope && { scope }) } });
 }
 
 export function getDisputeMessagePhoto(disputeId, messageId, options = {}) {
@@ -544,56 +541,22 @@ export function getIssueCollaborationStaff(page = 1, options = {}) {
   return apiRequest(`/issues/collaboration-staff?${new URLSearchParams({ page: String(page), limit: '100' })}`, options);
 }
 
-export function joinIssueCollaboration(disputeId) {
-  return apiRequest(`/issues/${disputeId}/collaborators/join`, { method: 'POST', body: {} });
-}
-
 export function inviteIssueCollaborator(disputeId, userId, options = {}) {
   return apiRequest(`/issues/${disputeId}/collaborators`, { ...options, method: 'POST', body: { user_id: userId } });
 }
 
-export function declineIssueCollaboration(disputeId, reason) {
-  return apiRequest(`/issues/${disputeId}/collaborators/decline`, { method: 'POST', body: { ...(reason ? { reason } : {}) } });
+export function assignIssueToSelf(disputeId, options = {}) {
+  return apiRequest(`/issues/${disputeId}/handlers/self`, { ...options, method: 'POST' });
 }
 
-export function assignIssueToSelf(disputeId) {
-  return apiRequest(`/issues/${disputeId}/handlers/self`, { method: 'POST', body: {} });
-}
-
-export function leaveIssue(disputeId, reason) {
-  return apiRequest(`/issues/${disputeId}/handlers/leave`, { method: 'POST', body: { reason } });
-}
-
-export function removeIssueHandler(disputeId, userId, reason) {
-  return apiRequest(`/issues/${disputeId}/handlers/${userId}/remove`, { method: 'POST', body: { reason } });
-}
-
-export function cancelIssueInvitation(disputeId, userId, reason) {
-  return apiRequest(`/issues/${disputeId}/collaborators/${userId}/cancel`, { method: 'POST', body: { reason } });
-}
-
-export function getIssueInvitations(page = 1, options = {}) {
-  return apiRequest(`/issues/invitations?${new URLSearchParams({ page: String(page), limit: '5' })}`, options);
+export function leaveIssue(disputeId, reason, successorId) {
+  return apiRequest(`/issues/${disputeId}/handlers/leave`, { method: 'POST', body: { reason, successor_user_id: successorId || undefined } });
 }
 
 export function transitionDispute(disputeId, status, extra = {}) {
   return apiRequest(`/issues/${disputeId}/transition`, {
     method: "PATCH",
     body: { status, ...extra }
-  });
-}
-
-export function updateGuardDisputeResponse(disputeId, guardResponse) {
-  return apiRequest(`/issues/${disputeId}/guard-response`, {
-    method: "PATCH",
-    body: { guard_response: guardResponse }
-  });
-}
-
-export function updateAdminDisputeNotes(disputeId, adminResolutionNotes) {
-  return apiRequest(`/issues/${disputeId}/admin-resolution-notes`, {
-    method: "PATCH",
-    body: { admin_resolution_notes: adminResolutionNotes }
   });
 }
 
@@ -607,6 +570,10 @@ export function getActiveParcelRooms(options = {}) {
 
 export function createParcelRoom(input) {
   return apiRequest("/parcel-rooms", { method: "POST", body: input });
+}
+
+export function getParcelRoomDeactivationImpact(roomId) {
+  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}/deactivation-impact`);
 }
 
 export function updateParcelRoom(roomId, input) {

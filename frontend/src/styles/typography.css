@@ -17,10 +17,7 @@ body { font: var(--type-body); font-variant-numeric: tabular-nums; }
 .login-redesign .pr-auth h2,
 .auth-heading h1 { font: var(--type-page); }
 
-.adm-operations .ops-overview-title h2,
-.adm-operations .adm-panel-heading h2,
 .resident-dashboard-page .resident-parcels-heading h2,
-.analytics-page .analytics-panel h2,
 .card-heading h2 { font: var(--type-section); }
 .login-redesign dialog.auth-success-dialog h2,
 .login-redesign .login-help-dialog h2 { font: var(--type-section); }
@@ -47,9 +44,11 @@ table.system-compact-table { font-variant-numeric: tabular-nums; }
 .parcel-workspace-shell .nav-item { font-size: var(--font-size-control); }
 .parcel-workspace-shell.workspace-rail-collapsed .nav-item { font-size: 0; }
 .parcel-workspace-shell :is(.primary-button, .secondary-button, .ghost-button) { font-size: var(--font-size-control); }
+.parcel-workspace-shell :is(.parcel-export-button, .parcel-lens-button, .notifications-mark-all) { font-size: var(--font-size-secondary); }
 
 /* Match the Board/List labels without changing badge typography. */
 :is([role=tablist] [role=tab], .accounts-tabs > button,
+  .system-settings-menu > button,
   .admin-issue-detail-discussion .admin-dispute-detail-tabs [role=tab],
   .personal-settings-dialog .account-settings-tabs > button) {
   font-size: var(--font-size-secondary);
@@ -75,10 +74,10 @@ table.system-compact-table { font-variant-numeric: tabular-nums; }
   .collection-verification-closed button, .verify-result-card button
 ) { font-weight: var(--weight-button); }
 
-@media (max-width: 700px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: var(--font-size-body); }
 }
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .parcel-workspace-shell.workspace-rail-collapsed .nav-item { font-size: var(--font-size-control); }
 }
 

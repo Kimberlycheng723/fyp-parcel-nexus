@@ -1,7 +1,10 @@
 /* List controls share the parcel toolbar's height without changing form fields. */
-:root { --toolbar-control-height: 40px; }
+:root { --toolbar-control-height: 40px; --toolbar-results-gap: 20px; }
+@media (max-width: 1023px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  :root { --toolbar-results-gap: 12px; }
+}
 :root body .parcel-workspace-shell .mobile-filter-toggle { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   :root { --toolbar-control-height: 44px; }
   :root body .parcel-workspace-shell .mobile-filter-toggle {
     position: relative;
@@ -33,6 +36,33 @@
   .mobile-filter-dot { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .mobile-filter-toggle:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: -2px; }
 }
+
+/* Compact toolbars can also show the filter button inside the search box. */
+@media (min-width: 600px) and (not ((max-height: 500px) and (hover: none) and (pointer: coarse))) {
+  :root body .parcel-workspace-shell .mobile-filter-toggle.is-forced {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    margin-inline: auto -12px;
+    padding: 0;
+    border: 0;
+    border-inline-start: 1px solid var(--workspace-border);
+    border-radius: 0 6px 6px 0;
+    background: transparent;
+    color: var(--workspace-muted);
+    cursor: pointer;
+  }
+  :root body .parcel-workspace-shell .mobile-filter-toggle.is-forced:is([aria-expanded="true"], [data-active="true"]) { color: var(--workspace-accent); }
+  :root body .parcel-workspace-shell .mobile-filter-toggle.is-forced[aria-expanded="true"] { background: var(--workspace-accent-soft); }
+  .mobile-filter-toggle.is-forced .mobile-filter-dot { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .mobile-filter-toggle.is-forced:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: -2px; }
+  :root body .parcel-workspace-shell .admin-disputes-search .mobile-filter-toggle.is-forced { margin-inline-end: -10px; }
+}
+
+:root[data-workspace-theme=dark] body .parcel-workspace-shell .mobile-filter-toggle:is([aria-expanded="true"], [data-active="true"]) { color: var(--workspace-nav-accent); }
 
 .mobile-filter-drawer:not([open]) { display: none; }
 .mobile-filter-drawer[open] {
@@ -67,7 +97,6 @@
   max-width: none;
 }
 .mobile-filter-drawer .mobile-filter-body .parcel-filter-dropdown { width: 100%; }
-.mobile-filter-drawer .admin-disputes-filter-symbol { display: none; }
 .mobile-choice-group, .mobile-filter-drawer .desktop-filter-reset { display: none; }
 .mobile-filter-drawer .mobile-choice-group { display: block; min-width: 0; margin: 0; padding: 0; border: 0; }
 .mobile-choice-group legend { padding: 0 0 8px; color: var(--workspace-muted); font-size: var(--font-size-control); font-weight: var(--weight-medium); }
@@ -79,9 +108,6 @@
 .mobile-choice-grid label:has(input:disabled) { opacity: .55; cursor: default; }
 .parcel-workspace-shell .filter-date-field { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--toolbar-control-height); padding: 0 10px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); font-size: var(--font-size-secondary); }
 .parcel-workspace-shell .filter-date-field > input[type="date"] { flex: 1; min-width: 0; width: 100%; height: calc(var(--toolbar-control-height) - 2px); min-height: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
-.mobile-filter-drawer .trace-finder-filter-row.has-custom-dates > * { grid-column: 1 / -1; }
-.mobile-filter-drawer :is(.audit-custom-dates, .trace-custom-dates) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.mobile-filter-drawer .trace-custom-dates > .filter-date-field { grid-column: auto; }
 @media (max-width: 360px) {
   .parcel-workspace-shell .mobile-filter-drawer .filter-date-field { gap: 5px; padding-inline: 6px; }
 }
@@ -129,15 +155,42 @@
   flex-basis: var(--toolbar-control-height);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   input:is([type="search"], [role="searchbox"], [role="combobox"][aria-autocomplete="list"])::placeholder,
   :is(.parcel-management-search, .trace-search-input, .unit-search-field) input::placeholder {
     font-size: var(--font-size-label);
   }
 }
 
+/* Every Export button matches the Parcels page one: 13px regular text, 6px corners, same border and spacing. */
+.parcel-workspace-shell :is(.parcel-export-button, .accounts-export-button, .audit-export-button, .admin-issues-export, .ops-dashboard-report) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px;
+  border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-ink);
+  font-size: var(--font-size-secondary); font-weight: var(--weight-button); white-space: nowrap;
+}
+.parcel-workspace-shell :is(.parcel-export-button, .accounts-export-button, .audit-export-button):disabled {
+  opacity: 0.45;
+}
+/* Filters on every page match the Parcels page: 13px filter buttons, 12px dropdown options, 13px search text.
+   (The Issues page body is 15px, so without these its filters came out larger.) */
+.parcel-workspace-shell button.parcel-filter-trigger { font-size: var(--font-size-secondary); }
+.parcel-workspace-shell .parcel-filter-menu button { font-size: var(--font-size-label); font-weight: var(--weight-medium); }
+.filter-menu-search { display: flex; align-items: center; gap: 8px; padding: 0 8px; margin: 0 2px 4px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-muted); }
+.filter-menu-search svg { flex: none; }
+.filter-menu-search:focus-within { border-color: var(--workspace-accent); }
+.filter-menu-search input[type="search"] { width: 100%; min-width: 0; min-height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--workspace-ink); font-size: var(--font-size-label); }
+.parcel-filter-search { position: sticky; top: 0; z-index: 1; }
+.parcel-filter-menu > [role="listbox"] + .parcel-filter-search { margin-block-start: 8px; }
+.parcel-filter-menu > p[role="status"] { margin: 8px; color: var(--workspace-muted); font-size: var(--font-size-label); }
+.mobile-filter-drawer .parcel-filter-menu.is-inline { max-height: none; overflow: visible; margin: 8px 0 0; padding: 0; border: 0; background: transparent; }
+.parcel-filter-menu.is-inline .parcel-filter-search { position: static; margin-inline: 0; }
+.parcel-filter-menu.is-inline button { min-height: 44px; }
+@media (min-width: 600px) and (not ((max-height: 500px) and (hover: none) and (pointer: coarse))) {
+  .parcel-workspace-shell :is(.parcel-management-search, .accounts-search, .admin-disputes-search, .audit-search, .resident-issue-list-search) input { font-size: var(--font-size-secondary); }
+}
+
 /* Mobile: Export becomes a 44px icon button on the same row as the search bar */
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   :root body .parcel-workspace-shell :is(.parcel-export-button, .accounts-export-button, .admin-issues-export, .audit-filters .audit-export-button) {
     display: inline-flex; flex: 0 0 var(--toolbar-control-height); align-items: center; justify-content: center;
     width: var(--toolbar-control-height); min-width: var(--toolbar-control-height);

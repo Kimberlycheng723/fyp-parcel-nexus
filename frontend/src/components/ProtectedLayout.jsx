@@ -1,11 +1,11 @@
 import { ModalBackdrop } from './ModalBackdrop.jsx';
+import logoutArt from '../assets/logout-confirm.png';
 import {
   Package,
   ScanSearch,
   House,
   ClipboardList,
   Gauge,
-  LogOut,
   Settings,
   Users,
   AlertCircle,
@@ -97,7 +97,7 @@ const MENU_GROUPS = {
   ]
 };
 
-export function ProtectedLayout({ profile, children, dashboardVariant = false, pageHeading = true, pageActions, bottomBar }) {
+export function ProtectedLayout({ profile, children, dashboardVariant = false, pageHeading = true, pageActions, bottomBar, showTopBar = true }) {
   const { logout, user } = useAuth();
   const { unreadCount } = useResidentNotifications();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -161,7 +161,8 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false, p
 
   function handleNavigate(path) {
     if (path) {
-      navigate(path);
+      navigate(path, path === '/settings' && currentPath !== '/settings' && currentPath !== '/parcel-rooms'
+        ? { fromSystemConfigurationMenu: true } : undefined);
       setIsSidebarOpen(false);
     }
   }
@@ -176,12 +177,16 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false, p
     logout();
   }
 
-  function renderMenuItem(item) {
-    const Icon = item.icon;
-    const isActive = item.path === currentPath
+  function isMenuItemActive(item) {
+    return item.path === currentPath
       || (item.path === "/parcels" && currentPath.startsWith("/parcels"))
       || (item.path === "/issues" && currentPath.startsWith("/issues"))
       || (item.path === "/settings" && currentPath === "/parcel-rooms");
+  }
+
+  function renderMenuItem(item) {
+    const Icon = item.icon;
+    const isActive = isMenuItemActive(item);
     return (
       <button
         type="button"
@@ -243,10 +248,10 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false, p
       </aside>
 
       <section ref={workspaceRef} className="workspace">
-        <WorkspaceHeader path={currentPath} role={role} unreadCount={unreadCount} onOpenMenu={() => setIsSidebarOpen(true)}
+        {showTopBar && <WorkspaceHeader path={currentPath} role={role} unreadCount={unreadCount} onOpenMenu={() => setIsSidebarOpen(true)}
           theme={theme} onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           profile={sidebarUser} roleLabel={roleLabel} onLogout={handleLogout}
-          onOpenSettings={element => { settingsReturnFocus.current = element; setSettingsTarget({ section: 'profile', sessions: false }); setIsSettingsOpen(true); }} />
+          onOpenSettings={element => { settingsReturnFocus.current = element; setSettingsTarget({ section: 'profile', sessions: false }); setIsSettingsOpen(true); }} />}
         <div className={'workspace-page-content' + (dashboardVariant ? ' is-dashboard' : '')}>
           {pageHeading && currentPath !== '/dashboard' && <header className="workspace-page-heading">
             <h1>{workspacePageTitle(currentPath, role)}</h1>
@@ -260,17 +265,15 @@ export function ProtectedLayout({ profile, children, dashboardVariant = false, p
       {isSettingsOpen && <AccountSettingsModal key={settingsTarget.section} initialSection={settingsTarget.section} focusActiveSessions={settingsTarget.sessions} returnFocus={settingsReturnFocus.current} onClose={() => setIsSettingsOpen(false)} />}
       {isLogoutModalOpen && (
         <ModalBackdrop className="modal-backdrop logout-modal-backdrop" onClose={() => setIsLogoutModalOpen(false)}>
-          <section className="logout-confirm-modal animate-modal" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title">
-            <div className="logout-confirm-icon">
-              <LogOut size={22} />
-            </div>
+          <section className="logout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="logout-confirm-title">
+            <img className="logout-confirm-art" src={logoutArt} alt="" />
             <h2 id="logout-confirm-title">Are you sure you want to log out?</h2>
             <div className="logout-confirm-actions">
               <button className="secondary-button" type="button" onClick={() => setIsLogoutModalOpen(false)}>
                 Cancel
               </button>
               <button className="danger-confirm-button" type="button" onClick={confirmLogout}>
-                Log out
+                Log Out
               </button>
             </div>
           </section>

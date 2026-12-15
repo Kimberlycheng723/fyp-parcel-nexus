@@ -1,7 +1,23 @@
 /* Shared blue palette, set on the document before the application renders. */
+:root[data-workspace-palette=bright-blue] { --workspace-page-surface: #ffffff; }
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark] { --workspace-page-surface: #23252a; }
+
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign)
+  :is(.pr-primary, .primary-button, .dark-action-button, .save-button, .save-preferences-button,
+    .dispute-primary-button, .parcel-primary-button, .finish-registration-button, .guard-action-button,
+    .staff-note-save-button, .staff-transition-button:not(.warning), .adm-primary, .analytics-primary):disabled {
+  --disabled-primary: color-mix(in srgb, var(--workspace-accent, var(--cobalt)) 65%, var(--workspace-surface, var(--workspace-page-surface)));
+  background: var(--disabled-primary);
+  border-color: var(--disabled-primary);
+  color: #fff;
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) {
   --workspace-canvas: #ffffff;
-  --workspace-surface: #ffffff;
+  --workspace-surface: var(--workspace-page-surface);
   --workspace-header: #ffffff;
   --workspace-search: #f5f6f8;
   --workspace-sidebar: #ffffff;
@@ -25,6 +41,7 @@
   --workspace-selection: #b2d2fb;
   --workspace-ink: #22262d;
   --workspace-muted: #626874;
+  --workspace-search-placeholder: #9ca3af;
   --workspace-filter-border: #9aa9b8;
   --workspace-status-registered: var(--workspace-nav-accent);
   --workspace-status-collected: #24734e;
@@ -51,26 +68,29 @@
 }
 :root[data-workspace-palette=bright-blue][data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) {
   --workspace-canvas: #18191c;
-  --workspace-surface: #23252a;
   --workspace-header: #1d1f23;
   --workspace-search: #2b2e34;
   --workspace-sidebar: #1d1f23;
-  --workspace-sidebar-foreground: #f0f2f6;
+  --workspace-sidebar-foreground: #f0efed;
   --workspace-sidebar-muted: #b4bcc9;
   --workspace-sidebar-hover: #303640;
   --workspace-sidebar-focus: #60a5fa;
-  --workspace-selected: #22334d;
+  --workspace-selected: #28374e;
   --workspace-nav-accent: #93c5fd;
   --workspace-icon-accent: #60a5fa;
   --workspace-border: #424852;
   --workspace-border-hover: #7b899e;
   --workspace-accent: #2563eb;
   --workspace-accent-hover: #1d4ed8;
-  --workspace-accent-soft: #22334d;
-  --workspace-accent-surface: #252e3b;
+  --workspace-accent-soft: #28374e;
+  --workspace-accent-surface: #28374e;
   --workspace-selection: #2c4a7a;
-  --workspace-ink: #f0f2f6;
+  --workspace-avatar-surface: #22334d;
+  --workspace-avatar-ink: #93c5fd;
+  --workspace-chat-own-surface: #22334d;
+  --workspace-ink: #f0efed;
   --workspace-muted: #b4bcc9;
+  --workspace-search-placeholder: var(--workspace-muted);
   --workspace-filter-border: var(--workspace-muted);
   --workspace-status-collected: #8bd2ad;
   --workspace-status-collected-soft: #23392e;
@@ -80,13 +100,13 @@
   --workspace-status-overdue-soft: var(--alert-surface);
 }
 
-/* All photo-free avatars share the same dark-blue fallback, including portals. */
+/* Initial-based avatars share the same dark-blue fallback, including portals. */
 :root[data-workspace-palette=bright-blue][data-workspace-theme=dark]
 :is(.parcel-workspace-shell, .workspace-theme-surface) :is(
   .account-avatar, .workspace-profile-avatar, .shared-staff-avatar,
   .account-name-cell > span, .issue-staff-avatar, .admin-case-handler i,
   .staff-card-handler i, .admin-issue-activity-avatar, .parcel-history-avatar,
-  .issue-handler-avatars i, .issue-handler-people i, .issue-investigation-owner i,
+  .issue-handler-avatars i, .issue-handler-people i,
   .sidebar-footer .avatar
 ):not(:has(img)) {
   background-color: var(--workspace-avatar-surface);
@@ -151,17 +171,12 @@
 }
 :root[data-workspace-palette=bright-blue] .jelly-radio { --jr-active-text: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell .nav-item.active > svg { color: var(--workspace-icon-accent); }
-:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .issue-parcel-detail-link, .parcel-history-photo-link, .admin-disputes-symbol, .admin-case-handler i, .profile-email-status.is-new) { color: var(--workspace-nav-accent); }
-:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.analytics-segmented, .adm-period, .ops-segmented) button[aria-pressed=true] { color: var(--workspace-nav-accent); background: var(--workspace-surface); }
-:root[data-workspace-palette=bright-blue] .parcel-workspace-shell .ops-volume-panel .analytics-segmented { background: var(--workspace-search); }
-:root[data-workspace-palette=bright-blue][data-workspace-theme=dark] .parcel-workspace-shell .ops-volume-panel .analytics-segmented { background: var(--workspace-sidebar-hover); }
-:root[data-workspace-palette=bright-blue] .parcel-workspace-shell .ops-volume-panel .analytics-segmented button[aria-pressed=true] { background: var(--workspace-accent-soft); box-shadow: none; }
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .issue-parcel-detail-link, .parcel-history-photo-link, .admin-case-handler i, .profile-email-status.is-new) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active) { color: var(--workspace-nav-accent); }
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) [role=tab][aria-selected=true] { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .account-actions-menu .blue-menu-item { color: var(--workspace-nav-accent) !important; }
 :root[data-workspace-palette=bright-blue] :is(.admin-issue-card, .admin-dispute-list, .ops-unresolved-table) .admin-issue-card-metric.is-awaiting-reply { color: var(--workspace-nav-accent); }
-:root[data-workspace-palette=bright-blue] .admin-issue-card-metric.is-staff .admin-issue-metric-symbol { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .admin-issue-reply-dot { background: var(--workspace-status-overdue); }
-:root[data-workspace-palette=bright-blue] :is(.admin-issues-minimal .admin-dispute-column > header > span, .admin-issues-minimal .admin-dispute-group-toggle > span) { background: var(--workspace-muted); }
 
 /* Shared semantic badges stay consistent without recolouring courier logos or evidence. */
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.account-status-badge.active, .parcel-status-badge.collected, .ops-recent-meta em.collected, .resident-status-pill.collected) { background: var(--workspace-status-collected-soft); color: var(--workspace-status-collected); }
@@ -173,6 +188,13 @@
 :root[data-workspace-palette=bright-blue] .guard-illustrated-action { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell :is(.trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input, textarea) { caret-color: var(--workspace-ink); }
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface)
+  :is(input[type="search"], input[role="searchbox"], input[aria-autocomplete="list"],
+    .parcel-management-search input, .trace-search-input input, .unit-search-field input,
+    .unit-edit-field input)::placeholder {
+  color: var(--workspace-search-placeholder);
+  opacity: 1;
+}
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) ::selection { background: var(--workspace-selection); color: var(--workspace-ink); }
 
 /* Only the status group bars use Audit Trail's blue group treatment. */
@@ -207,3 +229,15 @@
   --dashboard-alert-surface: #302128;
 }
 :is(.ops-consolidated, .guard-dashboard-page) .ops-unresolved-overdue { background: var(--alert-dot); }
+
+/* The area revealed when scrolling past the top or bottom (overscroll bounce) matches the page, not the light grey body. */
+:root[data-workspace-palette=bright-blue]:has(.parcel-workspace-shell),
+:root[data-workspace-palette=bright-blue]:has(.parcel-workspace-shell) body,
+:root[data-workspace-palette=bright-blue]:has(.pn-landing),
+:root[data-workspace-palette=bright-blue]:has(.pn-landing) body { background: #ffffff; }
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.parcel-workspace-shell):not(:has(.resident-issue-edit-page)),
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.parcel-workspace-shell):not(:has(.resident-issue-edit-page)) body { background: #18191c; }
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.pn-landing),
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.pn-landing) body { background: #23252a; }
+:root[data-workspace-palette=bright-blue]:has(.resident-issue-edit-page),
+:root[data-workspace-palette=bright-blue]:has(.resident-issue-edit-page) body { background: var(--workspace-page-surface); }

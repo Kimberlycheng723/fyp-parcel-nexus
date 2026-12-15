@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 
 export default function JellyRadio({
-  items = [], value, defaultValue, onChange, disabled = false, ariaLabel = 'Options', className = ''
+  items = [], value, defaultValue, onChange, disabled = false, ariaLabel = 'Options', className = '', inset = 4
 }) {
   const list = items.map(item => typeof item === 'string' ? { value: item, label: item } : item);
   const [inner, setInner] = useState(() => defaultValue ?? list[0]?.value);
@@ -13,7 +13,7 @@ export default function JellyRadio({
   const applied = useRef(at), interaction = useRef(null), reduced = useRef(reduce);
   reduced.current = reduce;
   const left = useMotionValue(0), right = useMotionValue(0), trackWidth = useMotionValue(0);
-  const clipPath = useTransform(() => `inset(4px ${Math.max(0, trackWidth.get() - right.get())}px 4px ${Math.max(0, left.get())}px round 999px)`);
+  const clipPath = useTransform(() => `inset(${inset}px ${Math.max(0, trackWidth.get() - right.get())}px ${inset}px ${Math.max(0, left.get())}px round 999px)`);
   const itemsKey = JSON.stringify(list.map(item => item.value));
 
   function apply(selected, instant) {

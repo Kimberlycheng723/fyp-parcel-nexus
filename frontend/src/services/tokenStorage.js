@@ -1,8 +1,12 @@
 const ACCESS_TOKEN_KEY = "parcel_nexus_access_token";
 const TAB_SIGNED_OUT_KEY = 'parcel_nexus_tab_signed_out';
 
+export function isTabSignedOut() {
+  return Boolean(sessionStorage.getItem(TAB_SIGNED_OUT_KEY));
+}
+
 export function getAccessToken() {
-  if (sessionStorage.getItem(TAB_SIGNED_OUT_KEY)) return null;
+  if (isTabSignedOut()) return null;
   return localStorage.getItem(ACCESS_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY);
 }
 

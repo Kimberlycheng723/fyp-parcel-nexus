@@ -1,15 +1,31 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readWorkspaceTheme, saveWorkspaceTheme, workspaceThemeKey } from '../utils/workspaceTheme.js';
 
-export function useWorkspaceTheme(userId) {
+export function useWorkspaceTheme(userId, { lightWhenSignedOut = false } = {}) {
   const key = workspaceThemeKey(userId);
   const [choice, setChoice] = useState(() => ({ key, theme: readWorkspaceTheme(userId) }));
-  const theme = choice.key === key ? choice.theme : readWorkspaceTheme(userId);
+  const savedTheme = choice.key === key ? choice.theme : readWorkspaceTheme(userId);
+  const theme = lightWhenSignedOut && !userId ? 'light' : savedTheme;
+  const appliedTheme = useRef(null);
 
   // Applying before paint also themes dialogs rendered through portals.
   useLayoutEffect(() => {
-    document.documentElement.dataset.workspaceTheme = theme;
-    return () => { delete document.documentElement.dataset.workspaceTheme; };
+    const root = document.documentElement;
+    // Colour fades are paused while the theme switches, so controls change at once
+    // instead of passing through grey between the light and dark colours.
+    const switching = appliedTheme.current !== null && appliedTheme.current !== theme;
+    appliedTheme.current = theme;
+    let frame;
+    if (switching) {
+      root.dataset.themeSwitching = '';
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { delete root.dataset.themeSwitching; }); });
+    }
+    root.dataset.workspaceTheme = theme;
+    return () => {
+      cancelAnimationFrame(frame);
+      delete root.dataset.themeSwitching;
+      delete root.dataset.workspaceTheme;
+    };
   }, [theme]);
 
   useEffect(() => {

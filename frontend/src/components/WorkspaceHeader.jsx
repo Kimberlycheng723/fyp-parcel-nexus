@@ -1,8 +1,8 @@
-import { Bell, Building2, CircleHelp, Command, LogOut, Menu, Moon, Search, Settings, Sun, User, X } from 'lucide-react';
+import { Bell, Building2, CircleHelp, LogOut, Menu, Moon, Settings, Sun, User } from 'lucide-react';
 import { ProfileAvatar } from './ProfilePhoto.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { navigate } from '../utils/navigation.js';
-import { workspacePageTitle, workspaceSearchConfig } from '../utils/workspaceHeader.js';
+import { workspacePageTitle } from '../utils/workspaceHeader.js';
 import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
 
 function profileName(profile, roleLabel) {
@@ -31,30 +31,17 @@ export function WorkspaceHeader({
   roleLabel,
   onLogout,
   onOpenSettings,
+  residenceName,
 }) {
   const { information } = useCondominiumInformation();
-  const [search, setSearch] = useState('');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const searchRef = useRef(null);
   const profileMenuRootRef = useRef(null);
   const profileMenuRef = useRef(null);
   const profileTriggerRef = useRef(null);
-  const config = workspaceSearchConfig(role);
-  const canUseHelp = role === 'ADMIN' || role === 'GUARD';
+  const profileOpenedByKeyboard = useRef(false);
   const name = role === 'RESIDENT'
     ? profile?.unit?.full_unit_code || profile?.unit_full_code || profile?.unit?.unit_number || 'Unit not assigned'
     : profileName(profile, roleLabel);
-
-  useEffect(() => {
-    const focusSearch = (event) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && searchRef.current) {
-        event.preventDefault();
-        searchRef.current.focus();
-      }
-    };
-    document.addEventListener('keydown', focusSearch);
-    return () => document.removeEventListener('keydown', focusSearch);
-  }, []);
 
   useEffect(() => {
     setIsProfileMenuOpen(false);
@@ -62,7 +49,8 @@ export function WorkspaceHeader({
 
   useEffect(() => {
     if (!isProfileMenuOpen) return undefined;
-    const frame = requestAnimationFrame(() => profileMenuRef.current?.querySelector('[role="menuitem"]')?.focus());
+    // Move focus into the menu only when it was opened with the keyboard, so a mouse click shows no focus ring.
+    const frame = profileOpenedByKeyboard.current ? requestAnimationFrame(() => profileMenuRef.current?.querySelector('[role="menuitem"]')?.focus()) : 0;
     const closeOnPointerDown = (event) => {
       if (!profileMenuRootRef.current?.contains(event.target)) setIsProfileMenuOpen(false);
     };
@@ -85,34 +73,13 @@ export function WorkspaceHeader({
     <button type="button" className="workspace-menu-button" onClick={onOpenMenu} aria-label="Open menu"><Menu size={20} /></button>
     <div className="workspace-page-identity">
       <Building2 size={21} strokeWidth={1.5} aria-hidden="true" />
-      <span className="workspace-residence-name">{information.name}</span>
+      <span className="workspace-residence-name">{residenceName ?? information.name}</span>
       {path === '/dashboard' && <h1 className="sr-only">{workspacePageTitle(path)}</h1>}
     </div>
 
-    {config && <form className="workspace-search" role="search" onSubmit={(event) => {
-      event.preventDefault();
-      const query = search.trim();
-      if (query) {
-        navigate(config.path + '?' + new URLSearchParams({ search: query }));
-        setSearch('');
-      }
-    }}>
-      <Search size={17} aria-hidden="true" />
-      <input ref={searchRef} type="search" maxLength={120} aria-label={config.label} placeholder={config.placeholder}
-        value={search} onChange={(event) => setSearch(event.target.value)} />
-      {search && <button type="button" aria-label="Clear header search" onClick={() => {
-        setSearch('');
-        searchRef.current?.focus();
-      }}><X size={14} /></button>}
-      <button type="button" className="workspace-search-key" aria-label="Focus search"
-        title="Focus search (Command+K or Ctrl+K)" onClick={() => searchRef.current?.focus()}>
-        <Command size={12} aria-hidden="true" />K
-      </button>
-    </form>}
-
     <div className="workspace-header-actions">
-      {canUseHelp && <button type="button" className="workspace-help" aria-label="Help assistant, coming soon"
-        title="Help assistant coming soon" disabled><CircleHelp size={19} aria-hidden="true" /></button>}
+      <button type="button" className="workspace-help" aria-label="Help & Contact"
+        title="Help & Contact" onClick={() => navigate('/help', { informationReturnTo: window.location.pathname + window.location.search + window.location.hash })}><CircleHelp size={19} aria-hidden="true" /></button>
       <button type="button" className="workspace-theme-toggle" role="switch" aria-label="Dark mode"
         aria-checked={theme === 'dark'} title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={onToggleTheme}>
         {theme === 'dark' ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
@@ -124,7 +91,7 @@ export function WorkspaceHeader({
       <div className="workspace-profile-menu-root" ref={profileMenuRootRef}>
         <button ref={profileTriggerRef} type="button" className="workspace-profile-trigger" aria-haspopup="menu"
           aria-expanded={isProfileMenuOpen} aria-label={`Open profile menu for ${name}`}
-          title={name} onClick={() => setIsProfileMenuOpen((value) => !value)}>
+          title={name} onClick={(event) => { profileOpenedByKeyboard.current = event.detail === 0; setIsProfileMenuOpen((value) => !value); }}>
           <ProfileAvatar profile={profile} className="workspace-profile-avatar" fallback={profileInitials(profile, roleLabel)} />
         </button>
         {isProfileMenuOpen && <div ref={profileMenuRef} className="workspace-profile-menu" role="menu" aria-label="Profile menu">

@@ -1,0 +1,171 @@
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  [data-modal-backdrop][data-mobile-form] {
+    place-items: end center;
+    padding: 0;
+    inset-block-end: var(--modal-keyboard-inset, 0px);
+  }
+
+  [data-mobile-form] > :is(.account-form-modal, .parcel-small-modal, .password-modal),
+  dialog.parcel-room-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    max-height: min(90dvh, var(--modal-visible-height, 100dvh));
+    margin: 0;
+    overflow: hidden;
+    border-radius: 16px 16px 0 0;
+    animation: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: bottom-drawer-in 280ms cubic-bezier(.22,1,.36,1) both;
+    }
+  }
+
+  dialog.parcel-room-dialog[open] {
+    position: fixed;
+    inset: auto 0 var(--modal-keyboard-inset, 0px);
+  }
+
+  :is(.account-form-modal, .parcel-room-dialog) > form,
+  [data-mobile-form] .password-email-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  [data-mobile-form] .account-modal-footer .create-another { align-self: flex-start; }
+
+  :is([data-mobile-form], .parcel-room-dialog) .mobile-form-fields {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px;
+    padding-bottom: 12px;
+  }
+
+  :is([data-mobile-form], .parcel-room-dialog) .mobile-form-fields :is(input:not([type=checkbox]), textarea, select),
+  .parcel-room-dialog .mobile-form-fields .parcel-room-status-field :is(.parcel-filter-trigger, .parcel-filter-menu button) {
+    font-size: max(16px, var(--font-size-control));
+  }
+
+  .account-form-modal > .account-modal-header,
+  .parcel-room-dialog .account-modal-heading {
+    flex-shrink: 0;
+  }
+
+  [data-mobile-form] > :is(.parcel-small-modal, .password-modal) > :is(header, .modal-heading) {
+    flex-shrink: 0;
+  }
+
+  [data-mobile-form] .account-modal-footer,
+  [data-mobile-form] .parcel-small-modal > footer,
+  [data-mobile-form] .password-email-actions,
+  dialog.parcel-room-dialog[open] footer {
+    flex-shrink: 0;
+    margin: 0;
+    padding: 10px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border-top: 1px solid var(--workspace-border);
+    background: var(--workspace-surface);
+  }
+
+  [data-mobile-form] .account-modal-footer .modal-footer-actions,
+  [data-mobile-form] .parcel-small-modal > footer,
+  [data-mobile-form] .password-email-actions,
+  dialog.parcel-room-dialog[open] footer .modal-footer-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 8px;
+  }
+
+  [data-mobile-form] :is(.account-modal-footer, .parcel-small-modal > footer, .password-email-actions) button,
+  [data-mobile-form] .parcel-small-modal footer .parcel-primary-button.compact,
+  dialog.parcel-room-dialog[open] footer button {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 44px;
+    padding: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    justify-content: center;
+  }
+
+  [data-mobile-form] .password-modal { padding: 16px 16px 0; }
+  [data-mobile-form] .password-email-actions { margin-inline: -16px; }
+  [data-mobile-form] .password-modal > .modal-heading { margin-bottom: 8px; }
+
+  @media (max-height: 500px) {
+    .account-form-modal .account-modal-heading, .parcel-room-dialog .account-modal-heading,
+    [data-mobile-form] .parcel-small-modal > header { padding-block: 8px; }
+    [data-mobile-form] .account-modal-footer { gap: 4px; }
+  }
+
+  :root dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox, .trace-photo-dialog, .profile-crop-dialog)[open] {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #181818;
+    color: white;
+    box-shadow: none;
+  }
+
+  :root dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox)[open] {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    padding: max(64px, calc(56px + env(safe-area-inset-top))) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+
+  dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox)[open] > img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox)[open] > button {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 44px;
+    height: 44px;
+  }
+
+  dialog:is(.trace-photo-dialog, .profile-crop-dialog)[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    overflow: auto;
+  }
+
+  dialog:is(.trace-photo-dialog, .profile-crop-dialog)[open] h2 { color: inherit; }
+  :is(.trace-photo-dialog, .profile-crop-dialog) :is(header, footer) { flex-shrink: 0; }
+  :is(.trace-photo-dialog, .profile-crop-dialog) header { margin: 0; }
+  .trace-photo-dialog header button { min-width: 44px; min-height: 44px; }
+  .trace-photo-dialog .trace-photo-zoom { flex: 1; min-height: 0; max-height: none; background: transparent; }
+  .profile-crop-dialog .profile-crop-icon { color: inherit; }
+  .profile-crop-dialog .profile-crop-icon:hover:not(:disabled) { background: transparent; color: inherit; }
+  .profile-crop-dialog .profile-crop-tools { display: flex; margin: 0 auto; width: 100%; flex-shrink: 0; }
+  .profile-crop-dialog footer { margin: 0; }
+  .profile-crop-dialog footer button { flex: 1; justify-content: center; }
+  .profile-crop-viewport { flex: 1; min-height: 100px; display: grid; place-items: center; container-type: size; }
+  .profile-crop-viewport .profile-crop-stage { width: min(100cqw, 100cqh); margin: 0; }
+  .profile-crop-dialog footer .dispute-secondary-button { background: transparent; border-color: currentColor; color: inherit; }
+  .profile-crop-dialog footer .dispute-primary-button { background: var(--workspace-accent); border-color: var(--workspace-accent); color: white; }
+}
+
+@media (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .issue-chat-camera footer.issue-camera-controls { padding-top: 12px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .issue-chat-camera .guided-camera-frame { inset: 65px 12% 94px; }
+  .issue-chat-camera .guided-camera-error { bottom: 100px; }
+}

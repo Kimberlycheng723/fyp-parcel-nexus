@@ -46,6 +46,8 @@
   --type-subsection: var(--weight-semibold) var(--font-size-heading-subsection)/1.4 var(--font-heading);
   --type-body: var(--weight-regular) var(--font-size-body)/var(--line-body) var(--font-body);
   --type-secondary: var(--weight-regular) var(--font-size-secondary)/var(--line-compact) var(--font-body);
+  --font-size-composer: var(--font-size-control);
+  --type-composer: var(--weight-regular) var(--font-size-composer)/var(--line-compact) var(--font-body);
 
   --font-size-preview-tiny: 8px;
   --font-size-preview-small: 9px;
@@ -55,11 +57,12 @@
   --weight-table: 400;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   :root {
     --font-size-page: 24px;
     --font-size-section: 18px;
     --font-size-body: 16px;
+    --font-size-composer: var(--font-size-body);
     --font-size-heading-page: 22px;
     --font-size-heading-section: 17px;
   }
