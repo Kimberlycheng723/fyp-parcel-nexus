@@ -1,9 +1,13 @@
 import { BufferGeometry, DoubleSide, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Mesh, OrthographicCamera, RawShaderMaterial, Scene, WebGLRenderer } from "three";
 
+const dropStart = 1.1;
+const dropDuration = 1.25;
+const openingDurationMs = Math.round((dropStart + dropDuration) * 1000) + 1000;
+
 // Retains the reference's geometry, projection, palette and courier path.
 export function createDeliveryWorld(canvas, fallback) {
   let renderer;
-  const noWorld = () => ({ reset() {}, pause() {}, play() {}, dispose() {} });
+  const noWorld = () => ({ openingDurationMs, reset() {}, pause() {}, play() {}, dispose() {} });
   try { renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: false }); }
   catch { fallback.style.display = "flex"; canvas.hidden = true; return noWorld(); }
   renderer.setClearColor(0, 0);
@@ -85,7 +89,7 @@ export function createDeliveryWorld(canvas, fallback) {
     for(let x=-2.45;x<2.5;x+=.4)cube(x,.018,1.13,.21,.012,.018,white);
     route(.8,.57,.11,1.25);route(-.35,-.04,2.4,.11);route(-1.35,-.38,.11,.73);
     for(let i=0;i<3;i++)ring(.78,.6,.27+i*.2+time*.075% .2,.014,[.43,.55,.98],.40-i*.08);
-    tower(-1.22,-.89,.82,2.64,.87);tower(-.12,-1.21,.75,2.10,.78);
+    tower(-1.22,-.89,.82,2.16,.87);tower(-.12,-1.21,.75,1.92,.78);
     // Shared arrival podium, landscaped pool court, and glazed concierge pavilion.
     cube(-.72,.11,-.6,2.2,.13,1.8,[.91,.93,.96]);
     cube(1.95,.035,-1.05,1.26,.07,.83,pearl);cube(1.95,.083,-1.05,1.09,.025,.66,[.69,.84,.88]);
@@ -96,12 +100,13 @@ export function createDeliveryWorld(canvas, fallback) {
     for(let i=0;i<5;i++)cube(.64+i*.245,.43,.392,.023,.70,.034,[.82,.79,.72]);
     cube(1.13,.77,.397,1.05,.035,.04,[.84,.81,.72]);cube(1.13,.14,.397,1.05,.025,.04,[.84,.81,.72]);
     cube(1.13,.9,-.27,.95,.025,.47,[.69,.79,.72]);
-    cube(.52,.14,.44,.56,.22,.52,pearl);packageAt(.45,.35,.45,.21);packageAt(.7,.32,.55,.17);
+    cube(.52,.14,.44,.56,.22,.52,pearl);packageAt(.7,.32,.55,.17);
     cube(-.71,.37,-.02,.9,.09,.53,white);cube(-1.1,.19,.17,.05,.37,.06,pearl);cube(-.31,.19,.17,.05,.37,.06,pearl);
     tree(-2.25,.23);tree(2.45,-.38);tree(2.26,.3);tree(-2.15,-1.33);
     // The courier decelerates at the lobby; the new parcel arcs toward the counter.
     const v=-2.25+ease(time/1.45)*2.0;van(v,1.15);
-    const p=ease((time-1.1)/1.25);packageAt(v+(1.13-v)*p,.65+Math.sin(p*Math.PI)*.72,.99-(.45*p),.23);
+    const p=ease((time-dropStart)/dropDuration);
+    packageAt(v+(.45-v)*p,.65-(.285*p)+Math.sin(p*Math.PI)*.72,.99-(.54*p),.23);
     const signal=ease((time-1.6)/.9);cube(-1.22,1.91,-.427,.63,.14,.025,[.68-signal*.18,.77-signal*.12,.91]);
     const trail=(time*.6)%1;cube(.8,.06,.88-trail*.87,.09,.025,.09,[.30,.46,.94]);
 
@@ -119,10 +124,11 @@ export function createDeliveryWorld(canvas, fallback) {
     });
     renderer.render(scene, camera);
   }
-  function tick(now) { if (!running) return; if (last) time += Math.min((now - last) / 1000, .1); last = now; render(); frame = requestAnimationFrame(tick); }
-  function pause() { running = false; cancelAnimationFrame(frame); last = 0; }
-  function play() { if (running || !valid) return; running = true; last = 0; frame = requestAnimationFrame(tick); }
-  function reset(still = false) { pause(); time = still ? 2.8 : 0; render(); }
+  function advance(now) { time += Math.max(0, now - last) / 1000; last = now; }
+  function tick(now) { if (!running) return; advance(now); render(); frame = requestAnimationFrame(tick); }
+  function pause() { if (running) advance(performance.now()); running = false; cancelAnimationFrame(frame); }
+  function play() { if (running || !valid) return; running = true; last = performance.now(); frame = requestAnimationFrame(tick); }
+  function reset(still = false) { pause(); time = still ? dropStart + dropDuration : 0; render(); }
   const resize = new ResizeObserver(() => {
     const rect = canvas.getBoundingClientRect();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -133,7 +139,7 @@ export function createDeliveryWorld(canvas, fallback) {
   const onContextLost = () => { valid = false; pause(); canvas.hidden = true; fallback.style.display = "flex"; };
   canvas.addEventListener("webglcontextlost", onContextLost);
   reset();
-  return { reset, pause, play, dispose() {
+  return { openingDurationMs, reset, pause, play, dispose() {
     valid = false;
     pause();
     resize.disconnect();

@@ -68,6 +68,7 @@ export function initializeSocketServer(httpServer) {
   socketServer.on("connection", (socket) => {
     socket.join(privateUserRoom(socket.data.user.user_id));
     socket.join(`session:${socket.data.session_id}`);
+    if (socket.data.user.role === 'RESIDENT') socket.join('resident:assistant');
     if (['ADMIN', 'GUARD'].includes(socket.data.user.role)) socket.join('staff:profiles');
     if (['ADMIN', 'SUPER_ADMIN'].includes(socket.data.user.role)) socket.join(`accounts:profiles:${socket.data.user.role}`);
 
@@ -98,6 +99,10 @@ export function emitProfilePhotoChanged(profile) {
   if (rooms.length) socketServer?.to(rooms).emit('profile:photo-changed', {
     user_id: profile.user_id, profile_photo_updated_at: profile.profile_photo_updated_at
   });
+}
+
+export function emitResidentAssistantChanged(enabled) {
+  socketServer?.to('resident:assistant').emit('assistant:availability-changed', { enabled });
 }
 
 export function disconnectAuthSessions(userId, sessionId = null) {

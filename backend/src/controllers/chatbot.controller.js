@@ -1,8 +1,9 @@
 import { pool } from "../db/pool.js";
 import { createChatbotParcelTools } from "../services/chatbotParcel.service.js";
 import { createChatbotService } from "../services/chatbot.service.js";
+import { listDisputes } from '../services/dispute.service.js';
 
-const replyToResident = createChatbotService({ executeTool: createChatbotParcelTools(pool) });
+const replyToResident = createChatbotService({ executeTool: createChatbotParcelTools(pool, { listDisputes }) });
 
 export function createChatbotController(reply = replyToResident) {
   return async (req, res) => {

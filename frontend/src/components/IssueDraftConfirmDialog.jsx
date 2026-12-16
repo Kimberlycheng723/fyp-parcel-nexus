@@ -1,5 +1,6 @@
-import { FileClock, Trash2 } from 'lucide-react';
+import { FileClock } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import parcelDeleteArt from '../assets/parcel-delete-confirm.png';
 
 export function IssueDraftConfirmDialog({ action, onConfirm, onClose }) {
   const dialogRef = useRef(null);
@@ -7,7 +8,6 @@ export function IssueDraftConfirmDialog({ action, onConfirm, onClose }) {
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const discard = action === 'discard';
-  const Icon = discard ? Trash2 : FileClock;
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -42,15 +42,16 @@ export function IssueDraftConfirmDialog({ action, onConfirm, onClose }) {
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }}
     onCancel={event => { event.preventDefault(); if (!busyRef.current) onClose(); }}>
-    <span><Icon size={23} aria-hidden="true" /></span>
+    {discard ? <img className="parcel-delete-confirm-art" src={parcelDeleteArt} alt="" />
+      : <span><FileClock size={23} aria-hidden="true" /></span>}
     <h2 id="issue-draft-confirm-title">{discard ? 'Start a new report?' : 'Reload your saved draft?'}</h2>
     <p id="issue-draft-confirm-description">{discard
-      ? 'Your saved draft and its photos will be permanently deleted. This cannot be undone.'
+      ? 'Starting a new report will permanently delete your saved draft and any attached photos. This action cannot be undone.'
       : 'Unsaved changes in this tab will be replaced by the latest saved draft.'}</p>
-    <div>
-      <button ref={cancelRef} type="button" className="dispute-secondary-button" disabled={busy} onClick={onClose}>Cancel</button>
-      <button type="button" className={discard ? 'dispute-danger-button' : 'dispute-primary-button'} disabled={busy} onClick={confirm}>
-        {busy ? (discard ? 'Deleting draft...' : 'Reloading draft...') : (discard ? 'Start New Report' : 'Reload draft')}
+    <div className={discard ? 'logout-confirm-actions' : 'issue-draft-confirm-actions'}>
+      <button ref={cancelRef} type="button" className={discard ? 'secondary-button' : 'dispute-secondary-button'} disabled={busy} onClick={onClose}>Cancel</button>
+      <button type="button" className={discard ? 'danger-confirm-button' : 'dispute-primary-button'} aria-busy={busy} disabled={busy} onClick={confirm}>
+        {discard ? 'Start New Report' : 'Reload Draft'}
       </button>
     </div>
   </dialog>;

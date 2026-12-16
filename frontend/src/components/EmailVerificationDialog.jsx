@@ -28,7 +28,7 @@ export function EmailVerificationDialog({ email, returnFocus, fallbackFocus, pur
       <span className="email-verification-plane"><Send size={28} strokeWidth={1.5} /></span>
       <span className="email-verification-confetti"><i /><i /><i /><i /><i /><i /></span>
     </div>
-    <h2 id="email-verification-title">Check your email</h2>
+    <h2 id="email-verification-title">Check Your Email</h2>
     <p id="email-verification-description">{passwordReset ? <>Reset link sent to <strong>{email}</strong>. Open the email and follow the link to reset your password.</> : <>A verification link has been sent to <strong>{email}</strong>. Please check your inbox and click the link to confirm your new email address.</>}</p>
   </dialog>, document.body);
 }

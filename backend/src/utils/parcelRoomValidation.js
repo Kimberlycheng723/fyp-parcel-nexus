@@ -7,6 +7,7 @@ export const PARCEL_ROOM_ERROR_RESPONSES = {
   INVALID_PARCEL_ROOM_NAME: [400, "Parcel room name must be text with at most 100 characters."],
   INVALID_PARCEL_ROOM_DESCRIPTION: [400, "Parcel room description must be text with at most 1000 characters, or null."],
   PARCEL_ROOM_ALREADY_EXISTS: [409, "A parcel room with this name already exists."],
+  PARCEL_ROOM_LAST_ACTIVE: [409, "At least one parcel room must remain in use. Set another room to In use first."],
   INVALID_PARCEL_ROOM_STATUS: [400, "is_active must be a boolean."],
   INVALID_PARCEL_ROOM_INPUT: [400, "Provide only the supported parcel room fields."]
 };
@@ -21,7 +22,7 @@ export function validateParcelRoomId(value) {
 
 export function validateParcelRoomInput(input, { partial = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)
-    || Object.keys(input).some((key) => !["name", "description"].includes(key))
+    || Object.keys(input).some((key) => !["name", "description", "is_active"].includes(key))
     || (partial && Object.keys(input).length === 0)) return { error: "INVALID_PARCEL_ROOM_INPUT" };
   const value = {};
   if (!partial || Object.hasOwn(input, "name")) {
@@ -34,6 +35,10 @@ export function validateParcelRoomInput(input, { partial = false } = {}) {
     if (input.description !== null && typeof input.description !== "string") return { error: "INVALID_PARCEL_ROOM_DESCRIPTION" };
     value.description = input.description?.trim() || null;
     if (value.description && (value.description.includes("\u0000") || Array.from(value.description).length > 1000)) return { error: "INVALID_PARCEL_ROOM_DESCRIPTION" };
+  }
+  if (Object.hasOwn(input, "is_active")) {
+    if (typeof input.is_active !== "boolean") return { error: "INVALID_PARCEL_ROOM_STATUS" };
+    value.is_active = input.is_active;
   }
   return { value };
 }

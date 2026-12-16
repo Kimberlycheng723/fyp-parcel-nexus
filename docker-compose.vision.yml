@@ -1,0 +1,29 @@
+services:
+  backend:
+    environment:
+      PARCEL_VISION_URL: http://parcel-vision:8088
+      PARCEL_TRACE_MIN_SIMILARITY: ${PARCEL_TRACE_MIN_SIMILARITY:-0.65}
+    networks:
+      - default
+      - vision-private
+
+  parcel-vision:
+    build: ./backend/vision
+    restart: unless-stopped
+    environment:
+      PARCEL_BOX_THRESHOLD: ${PARCEL_BOX_THRESHOLD:-0.35}
+      PARCEL_TEXT_THRESHOLD: ${PARCEL_TEXT_THRESHOLD:-0.25}
+    networks:
+      - default
+      - vision-private
+    volumes:
+      - parcel_vision_models:/models
+      - parcel_vision_crops:/crops
+
+networks:
+  vision-private:
+    internal: true
+
+volumes:
+  parcel_vision_models:
+  parcel_vision_crops:

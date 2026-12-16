@@ -1,50 +1,60 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { PageLoading } from './components/Spinner.jsx';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
+import { CondominiumInformationProvider } from './context/CondominiumInformationContext.jsx';
 import { ResidentNotificationProvider } from "./context/ResidentNotificationContext.jsx";
 import { GuardCollectionsProvider } from './context/GuardCollectionsContext.jsx';
 import { AccountsPage } from "./pages/AccountsPage.jsx";
 import { AuditTrailPage } from "./pages/AuditTrailPage.jsx";
 import { DashboardPage } from "./pages/DashboardPage.jsx";
-import { AnalyticsAndReportingPage } from "./pages/AnalyticsAndReportingPage.jsx";
+import { preloadQuickActionArt } from "./components/ParcelQuickActionArt.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
+import { HelpContactPage } from "./pages/HelpContactPage.jsx";
 import { ParcelManagementPage } from "./pages/ParcelManagementPage.jsx";
 import { ParcelRegistrationPage } from "./pages/ParcelRegistrationPage.jsx";
-import { ParcelTracePage } from "./pages/ParcelTracePage.jsx";
+import { ParcelTrace3Page } from "./pages/ParcelTrace3Page.jsx";
 import { ProfilePage } from "./pages/ProfilePage.jsx";
+import { PrivacyNoticePage } from "./pages/PrivacyNoticePage.jsx";
+import { TermsOfUsePage } from "./pages/TermsOfUsePage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { GuardVerifyCollectionPage } from "./pages/GuardVerifyCollectionPage.jsx";
 import { ResidentCollectionPage } from "./pages/ResidentCollectionPage.jsx";
-import { ResidentChatbotPage } from "./pages/ResidentChatbotPage.jsx";
+import { ResidentChatbot } from "./components/ResidentChatbot.jsx";
 import { ResidentDisputeDetailPage } from "./pages/ResidentDisputeDetailPage.jsx";
 import { ResidentDisputesPage } from "./pages/ResidentDisputesPage.jsx";
 import { StaffDisputesPage } from "./pages/StaffDisputesPage.jsx";
 import { ResidentNotificationsPage } from "./pages/ResidentNotificationsPage.jsx";
 import { RaiseDisputePage } from "./pages/RaiseDisputePage.jsx";
 import { ActivateAccountPage, ResetPasswordPage, VerifyEmailChangePage } from "./pages/ResetPasswordPage.jsx";
-import { getCurrentPath, navigate, replaceNavigate } from "./utils/navigation.js";
+import { getCurrentPath, replaceNavigate } from "./utils/navigation.js";
 import { landingPathForRole } from "./utils/roleLanding.js";
 import { signInDestination } from './utils/securityAlerts.js';
 import { installNativeModalDismissal } from './utils/modalBehavior.js';
 
+const LandingPage = lazy(() => import("./pages/LandingPage.jsx"));
+
 const APP_PATHS = new Set([
   "/",
+  "/explore",
   "/login",
   "/forgot-password",
   "/reset-password",
   "/activate",
   "/verify-email-change",
   "/profile",
+  "/privacy",
+  "/terms",
+  "/help",
   "/accounts",
   "/audit-logs",
   "/dashboard",
-  "/analytics",
   "/parcels",
   "/parcels/new",
   "/parcel-rooms",
   "/settings",
-  "/parcel-trace",
+  "/parcel-lens",
   "/parcel-collection",
   "/notifications",
   "/chatbot",
@@ -59,24 +69,20 @@ function isKnownAppPath(path) {
   return APP_PATHS.has(path) || DISPUTE_DETAIL_PATH.test(path);
 }
 
-function PublicAuthRoute({ children }) {
+function PublicAuthRoute({ children, allowSignedIn = false }) {
   const { token, user, isCheckingSession } = useAuth();
 
   useEffect(() => {
-    if (!isCheckingSession && token && user) {
+    if (!allowSignedIn && !isCheckingSession && token && user) {
       replaceNavigate(signInDestination(user.role, window.location.search));
     }
-  }, [token, user, isCheckingSession]);
+  }, [allowSignedIn, token, user, isCheckingSession]);
 
-  if (isCheckingSession) {
-    return (
-      <main className="center-screen">
-        <span>Checking session...</span>
-      </main>
-    );
+  if (!allowSignedIn && isCheckingSession) {
+    return <PageLoading label="Checking session" />;
   }
 
-  if (token && user) {
+  if (!allowSignedIn && token && user) {
     return null;
   }
 
@@ -84,10 +90,20 @@ function PublicAuthRoute({ children }) {
 }
 
 function Router() {
-  const canonicalPath = value => value.replace(/^\/disputes(?=\/|$)/, '/issues');
+  const canonicalPath = value => value === '/analytics' ? '/dashboard'
+    : value.replace(/^\/disputes(?=\/|$)/, '/issues').replace(/^\/(?:parcel-trace(?:-[23])?|parcels\/photo-search)\/?$/, '/parcel-lens');
   const [currentPath, setPath] = useState(getCurrentPath());
   const path = canonicalPath(currentPath);
   const { token, user, isCheckingSession } = useAuth();
+
+  // Start loading the guard dashboard's 3D artwork early (login screen or guard session), so it shows without a placeholder.
+  useEffect(() => {
+    if (isCheckingSession || (user && user.role !== 'GUARD')) return undefined;
+    const start = () => { preloadQuickActionArt().catch(() => {}); };
+    if (user) { start(); return undefined; }
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(start, { timeout: 2000 }) : window.setTimeout(start, 800);
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(idle) : window.clearTimeout(idle));
+  }, [isCheckingSession, user]);
 
   useLayoutEffect(() => {
     function handleRouteChange() {
@@ -101,12 +117,16 @@ function Router() {
   }, []);
 
   useEffect(() => {
+    if (path === '/chatbot' && !isCheckingSession && user?.role === 'RESIDENT') replaceNavigate('/dashboard?chatbot=open');
+  }, [path, isCheckingSession, user?.role]);
+
+  useEffect(() => {
     if (currentPath !== path) replaceNavigate(path + window.location.search + window.location.hash);
   }, [currentPath, path]);
 
   useEffect(() => {
-    if (path === "/" && !isCheckingSession) {
-      replaceNavigate(token && user ? landingPathForRole(user.role) : "/login");
+    if (path === "/" && !isCheckingSession && token && user) {
+      replaceNavigate(landingPathForRole(user.role));
     }
   }, [path, token, user, isCheckingSession]);
 
@@ -132,10 +152,20 @@ function Router() {
   if (personalSettingsRoute) return <ProtectedRoute>{user?.role === 'SUPER_ADMIN' ? <AccountsPage /> : <DashboardPage />}</ProtectedRoute>;
   if (path === '/dashboard' && !isCheckingSession && user?.role === 'SUPER_ADMIN') return null;
 
+  if (path === "/explore" || (path === "/" && !isCheckingSession && !(token && user))) {
+    return <Suspense fallback={<PageLoading label="Opening Parcel Nexus" />}><LandingPage /></Suspense>;
+  }
+
+  if (path === "/privacy") return <PrivacyNoticePage />;
+  if (path === "/terms") return <TermsOfUsePage />;
+  if (path === "/help") return <HelpContactPage />;
+
   if (path === "/login" || path === "/forgot-password") {
+    const resetPassword = path === "/forgot-password";
+    const afterActivation = new URLSearchParams(window.location.search).get("from") === "activation";
     return (
-      <PublicAuthRoute>
-        <LoginPage resetPassword={path === "/forgot-password"} />
+      <PublicAuthRoute allowSignedIn={resetPassword || afterActivation}>
+        <LoginPage resetPassword={resetPassword} />
       </PublicAuthRoute>
     );
   }
@@ -177,11 +207,11 @@ function Router() {
   }
 
   if (path === "/settings" || path === "/parcel-rooms") {
-    return <ProtectedRoute allowedRoles={path === '/parcel-rooms' ? ['ADMIN'] : ['ADMIN', 'RESIDENT', 'GUARD']}><SettingsPage /></ProtectedRoute>;
+    return <ProtectedRoute allowedRoles={path === '/parcel-rooms' ? ['ADMIN'] : ['ADMIN', 'RESIDENT', 'GUARD']}><SettingsPage key={path} initialTab={path === '/parcel-rooms' ? 'rooms' : undefined} /></ProtectedRoute>;
   }
 
-  if (path === "/parcel-trace") {
-    return <ProtectedRoute allowedRoles={["ADMIN", "GUARD"]}><ParcelTracePage /></ProtectedRoute>;
+  if (path === "/parcel-lens") {
+    return <ProtectedRoute allowedRoles={["ADMIN", "GUARD"]}><ParcelTrace3Page /></ProtectedRoute>;
   }
 
   if (path === "/dashboard") {
@@ -190,10 +220,6 @@ function Router() {
         <DashboardPage />
       </ProtectedRoute>
     );
-  }
-
-  if (path === "/analytics") {
-    return <ProtectedRoute allowedRoles={["ADMIN"]}><AnalyticsAndReportingPage /></ProtectedRoute>;
   }
 
   if (path === "/parcels") {
@@ -231,7 +257,7 @@ function Router() {
   if (path === "/chatbot") {
     return (
       <ProtectedRoute allowedRoles={["RESIDENT"]}>
-        <ResidentChatbotPage />
+        {null}
       </ProtectedRoute>
     );
   }
@@ -269,21 +295,17 @@ function Router() {
     );
   }
 
-  return (
-    <main className="center-screen">
-      <span>{isCheckingSession ? "Checking session..." : "Opening Parcel Nexus..."}</span>
-    </main>
-  );
+  return <PageLoading label={isCheckingSession ? "Checking session" : "Opening Parcel Nexus"} />;
 }
 
 function App() {
   useEffect(() => installNativeModalDismissal(), []);
   return (
-    <AuthProvider>
+    <CondominiumInformationProvider><AuthProvider>
       <ResidentNotificationProvider>
-        <GuardCollectionsProvider><Router /></GuardCollectionsProvider>
+        <GuardCollectionsProvider><Router /><ResidentChatbot /></GuardCollectionsProvider>
       </ResidentNotificationProvider>
-    </AuthProvider>
+    </AuthProvider></CondominiumInformationProvider>
   );
 }
 

@@ -20,27 +20,10 @@ export function verificationProgress(session, now = Date.now()) {
 
 export function validateCollectionPhoto(file) {
   if (!file) return "Choose a parcel photo first.";
-  if (!["image/jpeg", "image/png"].includes(file.type)) return "Use a JPG, JPEG or PNG photo.";
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return "Use a JPG, JPEG, PNG or WebP photo.";
   if (!file.size) return "This photo is empty. Please take another photo.";
   if (file.size > 5 * 1024 * 1024) return "The photo must be 5 MB or smaller.";
   return "";
-}
-
-export function validateTrackingNumber(value) {
-  const text = value.trim();
-  if (!text) return "Enter the tracking number printed on this parcel.";
-  if (text.length > 120 || /[\u0000-\u001f\u007f]/.test(text)) return "Enter a valid tracking number (up to 120 characters).";
-  return "";
-}
-
-export function matchSelectedParcel(parcels, value) {
-  const error = validateTrackingNumber(value);
-  if (error) return { error };
-  const tracking = value.trim().toLowerCase();
-  const matches = parcels.filter(parcel => parcel.registered_tracking_number?.trim().toLowerCase() === tracking);
-  if (!matches.length) return { error: "This tracking number is not in your collection. Check the label and try again." };
-  if (matches.length > 1) return { error: "More than one parcel has this tracking number. Ask the guard for assistance." };
-  return { parcel: matches[0] };
 }
 
 export function verificationError(error) {

@@ -20,7 +20,7 @@ function IssueIllustration({ type }) {
   return <span className="issue-type-art" aria-hidden="true"><img className="issue-type-illustration" src={illustrations[type]} alt="" aria-hidden="true" width="56" height="56" /></span>;
 }
 
-export function IssueTypeSelect({ value, onChange, disabled = false, error = '' }) {
+export function IssueTypeSelect({ value, onChange, disabled = false, readOnly = false, error = '', label = 'Issue category', placeholder = 'Choose an issue category', categories = DISPUTE_ISSUE_TYPES }) {
   const id = useId();
   const root = useRef(null);
   const trigger = useRef(null);
@@ -56,18 +56,18 @@ export function IssueTypeSelect({ value, onChange, disabled = false, error = '' 
   }, [open, active]);
 
   function expand() {
-    setActive(Math.max(0, DISPUTE_ISSUE_TYPES.findIndex(item => item.value === value)));
+    setActive(Math.max(0, categories.findIndex(item => item.value === value)));
     setOpen(true);
   }
 
   function choose(index) {
-    onChange(DISPUTE_ISSUE_TYPES[index].value);
+    onChange(categories[index].value);
     setOpen(false);
     trigger.current?.focus();
   }
 
   function keyDown(event) {
-    const last = DISPUTE_ISSUE_TYPES.length - 1;
+    const last = categories.length - 1;
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -88,29 +88,34 @@ export function IssueTypeSelect({ value, onChange, disabled = false, error = '' 
       event.preventDefault();
       const now = Date.now();
       search.current = { text: (now - search.current.time < 700 ? search.current.text : '') + event.key.toLowerCase(), time: now };
-      const match = DISPUTE_ISSUE_TYPES.findIndex(item => item.label.toLowerCase().startsWith(search.current.text));
+      const match = categories.findIndex(item => item.label.toLowerCase().startsWith(search.current.text));
       if (!open) expand();
       if (match >= 0) setActive(match);
     }
   }
 
+  const categoryCopy = <>
+    {selected && <IssueIllustration type={selected.value} />}
+    <span className="issue-type-copy">
+      <span className={`issue-type-title${selected ? '' : ' is-placeholder'}`}>{selected?.label || placeholder}</span>
+      {selected && <span className="issue-type-description" id={`${id}-description`}>{selected.description}</span>}
+    </span>
+  </>;
+
   return <div className="dispute-form-field issue-type-select" ref={root}>
-    <span id={`${id}-label`}>Issue Type <b>*</b></span>
+    <span id={`${id}-label`}>{label} <b>*</b></span>
+    {readOnly ? <div className="issue-type-trigger issue-category-readonly" role="group" aria-labelledby={`${id}-label`}>{categoryCopy}</div> :
     <button ref={trigger} type="button" role="combobox" className="issue-type-trigger"
       aria-labelledby={`${id}-label`} aria-describedby={error ? `${id}-error` : selected ? `${id}-description` : undefined} aria-invalid={Boolean(error)}
       aria-required="true" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-options`}
       aria-activedescendant={open ? `${id}-option-${active}` : undefined} disabled={disabled}
       onClick={() => open ? setOpen(false) : expand()} onKeyDown={keyDown}>
-      {selected && <IssueIllustration type={selected.value} />}
-      <span className="issue-type-copy">
-        <span className={`issue-type-title${selected ? '' : ' is-placeholder'}`}>{selected?.label || 'Choose the type of issue'}</span>
-        {selected && <span className="issue-type-description" id={`${id}-description`}>{selected.description}</span>}
-      </span>
+      {categoryCopy}
       <ChevronDown size={18} aria-hidden="true" />
-    </button>
+    </button>}
     <AuthFieldError id={`${id}-error`} message={error} />
-    {open && <div id={`${id}-options`} className="issue-type-options" role="listbox" aria-labelledby={`${id}-label`}>
-      {DISPUTE_ISSUE_TYPES.map((item, index) => <div key={item.value} id={`${id}-option-${index}`}
+    {!readOnly && open && <div id={`${id}-options`} className="issue-type-options" role="listbox" aria-labelledby={`${id}-label`}>
+      {categories.map((item, index) => <div key={item.value} id={`${id}-option-${index}`}
         ref={node => { options.current[index] = node; }} role="option" aria-selected={value === item.value}
         aria-labelledby={`${id}-title-${index}`} aria-describedby={`${id}-description-${index}`}
         className={`issue-type-option${active === index ? ' is-active' : ''}`} onPointerMove={() => setActive(index)}

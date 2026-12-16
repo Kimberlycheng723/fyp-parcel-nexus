@@ -1,9 +1,12 @@
 import { dashboardDateRange, malaysiaDate } from './adminOperations.js';
 import { validateParcelRoomId } from './parcelRoomValidation.js';
 
-export const ANALYTICS_ISSUES = { MISSING_PARCEL: 'Missing Parcel', INCORRECT_COLLECTION_STATUS: 'Unrecognized Collection', INCORRECT_PARCEL_DETAILS: 'Wrong Parcel', PARCEL_NOT_IN_SYSTEM: 'Parcel Not In System', OTHER: 'Other' };
-export const OVERDUE_BUCKETS = ['Under 3 days', '3-7 days', '8-30 days', '31-60 days', 'Over 60 days'];
+import { DISPUTE_ISSUE_TYPES } from '../../shared/issueLabels.mjs';
+
+export const ANALYTICS_ISSUES = Object.fromEntries(DISPUTE_ISSUE_TYPES.map(({ value, label }) => [value, label]));
+export const OVERDUE_BUCKETS = ['1-7 days', '8-30 days', '31-60 days', 'Over 60 days'];
 export const RESOLUTION_BUCKETS = ['Under 1 day', '1-2 days', '3-6 days', '7-13 days', '14+ days'];
+export const COLLECTION_WAIT_BUCKETS = ['Same day', '1 day', '2-3 days', '4-7 days', 'Over 7 days'];
 export const REPORT_TYPES = { full: 'Full Analytics Report', parcels: 'Parcel Report', disputes: 'Issue Report', system: 'System Summary Report' };
 
 export function validateAnalyticsFilters(filters = {}, now = new Date()) {

@@ -1,3 +1,45 @@
+import { DISPUTE_ISSUE_TYPES } from './disputes.js';
+
+export const CHATBOT_QUESTIONS = Object.freeze({
+  waiting: 'Which parcels are waiting for me?',
+  overdue: 'Do I have any overdue parcels?',
+  issues: 'Any updates on my issues?',
+  report: 'Help me report an issue'
+});
+
+export function chatbotQuestionKind(message) {
+  const normalize = text => text.toLowerCase().trim().replace(/[?.!]+$/, '');
+  return Object.keys(CHATBOT_QUESTIONS).find(kind => normalize(CHATBOT_QUESTIONS[kind]) === normalize(message));
+}
+
+function inlineText(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+export function formatChatbotParcels(kind, data) {
+  const parcels = data.items.filter(parcel => kind !== 'overdue' || parcel.is_overdue);
+  if (!parcels.length) return { reply: kind === 'overdue' ? 'You have no overdue parcels.' : 'No parcels are waiting for you.' };
+  const bounded = parcels.length === data.items.length && Number(data.pagination?.total) > parcels.length;
+  const intro = bounded ? `Showing the first ${parcels.length} ${kind === 'overdue' ? 'overdue' : 'waiting'} parcels.`
+    : kind === 'overdue' ? 'Here are your overdue parcels.' : 'Here are your parcels waiting for collection.';
+  const items = [...parcels].sort((a, b) => Number(Boolean(b.is_overdue)) - Number(Boolean(a.is_overdue))).map(parcel => {
+    const details = [parcel.is_overdue && 'Overdue', inlineText(parcel.tracking_number), inlineText(parcel.courier_name), inlineText(parcel.parcel_room_name)].filter(Boolean);
+    return `- ${details.join(' · ') || 'Parcel awaiting collection'}`;
+  });
+  return { reply: [intro, ...items].join('\n'), action: 'parcels' };
+}
+
+export function formatChatbotIssues(data) {
+  if (!data.disputes.length) return { reply: 'You have no issues to show.' };
+  const status = { OPEN: 'Submitted', IN_REVIEW_GUARD: 'In Review', ESCALATED: 'In Review', IN_REVIEW_ADMIN: 'In Review', RESOLVED: 'Closed' };
+  const items = [...data.disputes].sort((a, b) => Number(Boolean(b.has_unread_staff_reply)) - Number(Boolean(a.has_unread_staff_reply))).map(issue => {
+    const category = DISPUTE_ISSUE_TYPES.find(type => type.value === issue.issue_type)?.label;
+    const reply = issue.has_unread_staff_reply ? 'New staff reply' : issue.latest_update?.kind === 'STAFF_REPLY' ? 'Staff replied' : '';
+    return `- ${[reply, inlineText(issue.dispute_reference), category, status[issue.status]].filter(Boolean).join(' · ') || 'Reported issue'}`;
+  });
+  return { reply: ['Here are your latest issue updates.', ...items].join('\n'), action: 'issues' };
+}
+
 // Mirrors the existing Step 16A input contract; displayed replies remain unabridged.
 export const CHATBOT_LIMITS = Object.freeze({
   message: 2000,

@@ -24,9 +24,15 @@
   box-shadow: none;
 }
 
+/* Sections receive focus after navigation, but are not individual controls. */
+:root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
+  :is(main, section, article, header, footer, nav, aside, h1, h2, h3, div, dialog)[tabindex]:not(:is([role="button"], [role="tab"], [role="menuitem"], [role="combobox"], [role="option"], [role="slider"], [role="treeitem"], [role="row"], .parcel-record-row)):focus {
+  outline: none;
+}
+
 /* Search icons, prefixes and inputs share one complete field border. */
 :root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
-  :is(.workspace-search, .adm-search, .admin-disputes-search, .resident-issue-list-search,
+  :is(.adm-search, .admin-disputes-search, .resident-issue-list-search,
     .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
     .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
     .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
@@ -38,7 +44,7 @@
 }
 
 :root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
-  :is(.workspace-search, .adm-search, .admin-disputes-search, .resident-issue-list-search,
+  :is(.adm-search, .admin-disputes-search, .resident-issue-list-search,
     .accounts-search, .accounts-status-filter, .parcel-management-search, .trace-search-input,
     .issue-parcel-search-input, .issue-courier-custom-control, .issue-handler-search,
     .registration-room-combobox, .parcel-input-icon, .parcel-phone-row, .parcel-modal-input-icon,
@@ -55,7 +61,20 @@
     .profile-phone-shell, .profile-email-input-row, .issue-parcel-search-input):is([aria-invalid="true"], [data-invalid="true"], .is-invalid),
 :root body :is(.parcel-workspace-shell, .workspace-theme-surface, .login-redesign, .auth-page)
   :is(.profile-email-input-row, .profile-phone-shell, .issue-parcel-search-input):has([aria-invalid="true"]) {
-  border-color: var(--registration-error-border, var(--issue-field-error, #ef344c));
+  border-color: var(--alert-ink);
   outline: 0;
   box-shadow: none;
 }
+
+/* Focus rings: one style for the whole system.
+   - Mouse and touch: never show a ring.
+   - Keyboard (Tab): a 2px ring in the accent colour on buttons, links, tabs, options, checkboxes and cards.
+   - Text fields show focus through their border colour (set above), not a ring. */
+:root body *:is(:focus, :focus-within) { outline: none !important; }
+:root body :is(button, a[href], summary, label, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"],
+  [role="radio"], [role="switch"], [role="checkbox"], input[type="checkbox"], input[type="radio"], [tabindex="0"]):not(input:not([type="checkbox"], [type="radio"]), textarea, select, [role="combobox"]):focus-visible {
+  outline: 2px solid var(--workspace-accent, #2563eb) !important;
+  outline-offset: 2px;
+}
+/* Rows and cards inside lists draw the ring inside their edge so it is not cut off. */
+:root body :is(tr, li, article, .parcel-mobile-card)[tabindex]:focus-visible { outline-offset: -2px !important; }

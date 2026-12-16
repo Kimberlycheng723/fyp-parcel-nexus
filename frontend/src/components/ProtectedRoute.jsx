@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { PageLoading } from './Spinner.jsx';
+import { Fragment, useEffect } from "react";
 
 import { useAuth } from "../context/AuthContext.jsx";
 import { navigate, replaceNavigate } from "../utils/navigation.js";
 import { landingPathForRole } from "../utils/roleLanding.js";
-import { Spinner } from "./Spinner.jsx";
 
 export function ProtectedRoute({ children, allowedRoles }) {
   const { token, isCheckingSession, user } = useAuth();
@@ -13,7 +13,10 @@ export function ProtectedRoute({ children, allowedRoles }) {
     if (!isCheckingSession && (!token || !user)) {
       if (window.location.pathname === '/login') return;
       const securityLink = new URLSearchParams(window.location.search).get('account_settings') === 'security';
-      navigate(securityLink ? '/login?next=active-sessions' : "/login");
+      const path = window.location.pathname + window.location.search;
+      const notificationTarget = /^\/(issues(?:[/?]|$)|dashboard\?(?:parcel_id|tab)=)/.test(path);
+      navigate(securityLink ? '/login?next=active-sessions'
+        : notificationTarget ? `/login?next=${encodeURIComponent(path)}` : '/login');
     }
   }, [isCheckingSession, token, user]);
 
@@ -24,16 +27,12 @@ export function ProtectedRoute({ children, allowedRoles }) {
   }, [hasAllowedRole, isCheckingSession, token, user]);
 
   if (isCheckingSession) {
-    return (
-      <main className="center-screen">
-        <Spinner label="Checking session" />
-      </main>
-    );
+    return <PageLoading label="Checking session" />;
   }
 
   if (!token || !user || !hasAllowedRole) {
     return null;
   }
 
-  return children;
+  return <Fragment key={`${user.user_id}:${user.role}`}>{children}</Fragment>;
 }

@@ -1,0 +1,10 @@
+CREATE OR REPLACE FUNCTION enforce_forward_issue_workflow() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status IS DISTINCT FROM NEW.status AND NOT (
+    (OLD.status = 'OPEN' AND NEW.status = 'IN_REVIEW_GUARD') OR
+    (OLD.status = 'IN_REVIEW_GUARD' AND NEW.status IN ('ESCALATED', 'RESOLVED')) OR
+    (OLD.status = 'ESCALATED' AND NEW.status = 'IN_REVIEW_ADMIN') OR
+    (OLD.status = 'IN_REVIEW_ADMIN' AND NEW.status = 'RESOLVED')
+  ) THEN RAISE EXCEPTION 'INVALID_ISSUE_TRANSITION' USING ERRCODE = '23514'; END IF;
+  RETURN NEW;
+END $$;

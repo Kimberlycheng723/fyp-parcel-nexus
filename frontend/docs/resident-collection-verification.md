@@ -34,7 +34,7 @@ partial confirmation rules are updated without a schema or dependency change.
 All paths below include the default `/api` prefix. Existing `apiRequest` and
 `apiDownload` retain Bearer JWT handling and the shared 401 session-expiry flow.
 See [api.js](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/services/api.js)
-and the authoritative [backend contract](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/backend/docs/collection-verification.md).
+and the [shared collection workflow](shared-collection-workflow.md).
 
 | Method | Path | Request / Response Used |
 | --- | --- | --- |
@@ -42,7 +42,6 @@ and the authoritative [backend contract](/Users/kimberlycheng/Desktop/fyp_parcel
 | GET | `/api/resident/parcels/:parcelId` | Existing unit-scoped `parcel`; refresh waiting-state room labels |
 | GET | `/api/resident/collection-verifications/active` | `{ verification_sessions: [...] }`; discover own active session |
 | GET | `/api/collection-verifications/:sessionId` | `{ verification_session }`; restore/refresh authoritative state |
-| POST | `/api/collection-verifications/:sessionId/parcels/:parcelId/barcode` | `{ scanned_tracking_number: "..." }`; authoritative updated session |
 | PUT | `/api/collection-verifications/:sessionId/parcels/:parcelId/photo` | Multipart single `photo` file; authoritative updated session |
 | GET | `/api/collection-verifications/:sessionId/parcels/:parcelId/photo` | Authenticated image Blob, not a public image URL |
 | POST | `/api/collection-verifications/:sessionId/confirm` | Exactly `{}`; session and collection, including idempotent completion |
@@ -50,7 +49,7 @@ and the authoritative [backend contract](/Users/kimberlycheng/Desktop/fyp_parcel
 
 The unchanged Guard request is POST `/api/guard/collections/verify` with `{ token }`;
 Step 18A now returns `verification_session` without marking parcels collected.
-Resident barcode/photo/confirm/cancel operations remain Resident-only. Session
+Barcode matching is Guard-only. Photo, confirm, and cancel operations remain Resident-only. Session
 and photo reads also permit the initiating Guard or Admin under backend scope;
 neither can perform Resident confirmation. Foreign/nonexistent records yield
 404, forbidden roles 403, conflicts/incomplete state 409, expiry 410 and limits
@@ -114,14 +113,9 @@ or a 25-second no-result timeout. Denied/busy/missing cameras and unsupported
 browsers offer retry/manual entry. Camera `getUserMedia` requires a secure context
 (HTTPS or localhost); no environment change is made here.
 
-[CollectionVerificationFlow.jsx](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/components/CollectionVerificationFlow.jsx)
-matches scanned/manual tracking numbers against this authorized session's parcel
-snapshots only (trim/case insensitive, punctuation preserved). Unknown codes show
-an error without modifying another parcel; ambiguous codes ask for guard help.
-The corresponding parcel ID is submitted to the existing barcode endpoint, whose
-returned MATCHED status remains authoritative. Ready parcels are deduplicated.
-The matched parcel's photo tool is shown next; successful upload returns focus to
-tracking entry. Saved progress is recoverable through the checklist and Resume.
+The Guard scans each parcel. Residents receive the authoritative match status and
+can upload collection photos and confirm. Saved progress is recoverable through
+the checklist and Resume.
 
 Photos use the existing GuidedParcelCamera plus a file chooser accepting
 `image/jpeg,image/png`. Client validation rejects empty,

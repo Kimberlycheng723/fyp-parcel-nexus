@@ -1,8 +1,11 @@
 import PDFDocument from "pdfkit";
+import { DISPUTE_STATUS_LABELS } from "../../shared/issueLabels.mjs";
 
 import { pool } from "../db/pool.js";
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getGuardOperations } from './guardOperations.service.js';
+import { readCondominiumInformation } from './condominiumInformation.service.js';
+import { malaysiaDate } from '../utils/adminOperations.js';
 
 const VALID_PERIODS = ["day", "week", "month"];
 const VALID_GUARD_PERIODS = ["today", "day", "week", "month"];
@@ -194,7 +197,7 @@ function csvSection(title, rows = []) {
   return [title, ...rows.map(csvRow), ""].join("\n");
 }
 
-function createMetadata({ reportType, format, config, requester, startDate }) {
+function createMetadata({ reportType, format, config, requester, startDate, condominiumName }) {
   return {
     reportTitle: `Parcel Nexus ${titleCaseReportType(reportType)} Report`,
     reportType,
@@ -206,7 +209,7 @@ function createMetadata({ reportType, format, config, requester, startDate }) {
     rangeStart: toIso(config.start),
     rangeEnd: toIso(config.end),
     systemName: "Parcel Nexus",
-    property: "GEM Condominium",
+    property: condominiumName,
     requestedStartDate: startDate || ""
   };
 }
@@ -497,11 +500,11 @@ async function getDisputeKpi({ start, end, previousStart, previousEnd, compariso
     summary: {
       available: true,
       items: [
-        { status: "New", count: numberValue(row.open_count) },
-        { status: "In review", count: numberValue(row.guard_review_count) },
-        { status: "Escalated", count: numberValue(row.escalated_count) },
-        { status: "Investigation (admin)", count: numberValue(row.admin_review_count) },
-        { status: "Closed", count: numberValue(row.resolved_count) }
+        { status: DISPUTE_STATUS_LABELS.OPEN, count: numberValue(row.open_count) },
+        { status: DISPUTE_STATUS_LABELS.IN_REVIEW_GUARD, count: numberValue(row.guard_review_count) },
+        { status: DISPUTE_STATUS_LABELS.ESCALATED, count: numberValue(row.escalated_count) },
+        { status: DISPUTE_STATUS_LABELS.IN_REVIEW_ADMIN, count: numberValue(row.admin_review_count) },
+        { status: DISPUTE_STATUS_LABELS.RESOLVED, count: numberValue(row.resolved_count) }
       ],
       message: ""
     }
@@ -773,7 +776,6 @@ async function getParcelRecordsForReport(config, parcelRoomId) {
     `
       SELECT
         p.tracking_number,
-        p.status,
         CASE
           WHEN p.status = 'COLLECTED' THEN 'Collected'
           WHEN p.status = 'CANCELLED' THEN 'Cancelled'
@@ -783,26 +785,13 @@ async function getParcelRecordsForReport(config, parcelRoomId) {
             THEN 'Overdue'
           ELSE 'Pending Collection'
         END AS display_status,
-        (
-          p.status IN ('PENDING', 'PENDING_COLLECTION')
-          AND p.collection_deadline IS NOT NULL
-          AND p.collection_deadline < NOW()
-        ) AS is_overdue,
         u.full_unit_code AS unit_full_code,
         c.courier_name,
-        c.courier_code,
         room.name AS parcel_room_name,
-        COALESCE(NULLIF(TRIM(CONCAT(registered.first_name, ' ', registered.last_name)), ''), registered.email) AS registered_by_name,
-        registered.email AS registered_by_email,
-        p.delivery_person_contact,
-        p.parcel_photo_url,
-        p.collection_deadline,
-        p.created_at,
-        p.updated_at
+        p.created_at
       FROM parcels p
       LEFT JOIN units u ON u.unit_id = p.unit_id
       LEFT JOIN courier_companies c ON c.courier_id = p.courier_id
-      LEFT JOIN users registered ON registered.user_id = p.registered_by
       LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
       WHERE p.deleted_at IS NULL
         AND p.created_at >= $1
@@ -814,21 +803,9 @@ async function getParcelRecordsForReport(config, parcelRoomId) {
   );
 
   return result.rows.map((row) => ({
-    tracking_number: row.tracking_number,
-    status: row.status,
-    display_status: row.display_status,
-    is_overdue: Boolean(row.is_overdue),
-    unit_full_code: row.unit_full_code,
-    courier_name: row.courier_name,
-    courier_code: row.courier_code,
+    ...row,
     parcel_room_name: row.parcel_room_name || "Not Assigned",
-    registered_by_name: row.registered_by_name,
-    registered_by_email: row.registered_by_email,
-    delivery_person_contact: row.delivery_person_contact,
-    parcel_photo_url: row.parcel_photo_url,
-    collection_deadline: formatDateTime(row.collection_deadline),
-    created_at: formatDateTime(row.created_at),
-    updated_at: formatDateTime(row.updated_at)
+    created_at: formatDateTime(row.created_at)
   }));
 }
 
@@ -930,45 +907,6 @@ function buildDashboardSummaryCsv({ metadata, dashboard }) {
   return `${sections.join("\n")}\n`;
 }
 
-function buildParcelRecordsCsv({ metadata, records }) {
-  return `${csvSection("Report Metadata", metadataRows(metadata))}\n${csvSection("Parcel Records", [
-    [
-      "Tracking Number",
-      "Status",
-      "Display Status",
-      "Is Overdue",
-      "Unit Full Code",
-      "Courier Name",
-      "Courier Code",
-      "Registered By Name",
-      "Registered By Email",
-      "Delivery Person Contact",
-      "Parcel Photo URL",
-      "Collection Deadline",
-      "Created At",
-      "Updated At",
-      "Parcel Room"
-    ],
-    ...records.map((record) => [
-      record.tracking_number,
-      record.status,
-      record.display_status,
-      record.is_overdue ? "Yes" : "No",
-      record.unit_full_code,
-      record.courier_name,
-      record.courier_code,
-      record.registered_by_name,
-      record.registered_by_email,
-      record.delivery_person_contact,
-      record.parcel_photo_url,
-      record.collection_deadline,
-      record.created_at,
-      record.updated_at,
-      csvRoomName(record.parcel_room_name)
-    ])
-  ])}\n`;
-}
-
 function buildUserAccountSummaryCsv({ metadata, summary }) {
   return `${csvSection("Report Metadata", metadataRows(metadata))}\n${csvSection("Role And Status Summary", [
     ["Role", "Status", "Total Count"],
@@ -985,7 +923,7 @@ function buildUserAccountSummaryCsv({ metadata, summary }) {
 function addPdfHeader(doc, metadata) {
   doc.fontSize(18).fillColor("#0b2239").text(metadata.reportTitle);
   doc.moveDown(0.2);
-  doc.fontSize(11).fillColor("#4f5b67").text("GEM Condominium");
+  doc.fontSize(11).fillColor("#4f5b67").text(metadata.property);
   doc.moveDown(0.8);
   doc.fontSize(9).fillColor("#4f5b67");
   doc.text(`Generated at: ${metadata.generatedAt}`);
@@ -1542,12 +1480,7 @@ async function buildReportContent({ reportType, format, config, metadata, reques
 
   if (reportType === "parcel_records") {
     const records = await getParcelRecordsForReport(config, parcelRoomId);
-
-    return {
-      content: format === "csv"
-        ? buildParcelRecordsCsv({ metadata, records })
-        : await buildParcelRecordsPdf({ metadata, records })
-    };
+    return { content: await buildParcelRecordsPdf({ metadata, records }) };
   }
 
   const summary = await getUserAccountSummaryForReport(config);
@@ -1758,6 +1691,9 @@ export async function generateAdminReport({
   if (!VALID_REPORT_FORMATS.includes(normalizedFormat)) {
     return { error: "INVALID_FORMAT" };
   }
+  if (normalizedReportType === "parcel_records" && normalizedFormat === "csv") {
+    return { error: "PARCEL_RECORDS_CSV_RETIRED" };
+  }
 
   if (!VALID_PERIODS.includes(normalizedPeriod)) {
     return { error: "INVALID_PERIOD" };
@@ -1769,12 +1705,14 @@ export async function generateAdminReport({
     return { error: config.error };
   }
 
+  const { name: condominiumName } = await readCondominiumInformation();
   const metadata = createMetadata({
     reportType: normalizedReportType,
     format: normalizedFormat,
     config,
     requester,
-    startDate
+    startDate,
+    condominiumName
   });
   const reportContent = await buildReportContent({
     reportType: normalizedReportType,
@@ -1800,6 +1738,8 @@ export async function generateAdminReport({
       normalizedFormat === "csv"
         ? "text/csv; charset=utf-8"
         : "application/pdf",
+    exportDetails: { dataset: `${titleCaseReportType(normalizedReportType)} Report`, format: normalizedFormat.toUpperCase(),
+      filters: [`${malaysiaDate(config.start)} to ${malaysiaDate(new Date(config.end.getTime() - 1))}`] },
     content: reportContent.content
   };
 }

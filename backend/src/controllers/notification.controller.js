@@ -11,6 +11,7 @@ function notificationErrorResponse(error) {
   const responses = {
     FORBIDDEN: [403, "Notification access is unavailable for this account."],
     INVALID_UNREAD_FILTER: [400, "Unread filter must be true or false."],
+    INVALID_NOTIFICATION_CATEGORY: [400, "Notification category is invalid."],
     INVALID_NOTIFICATION_ID: [400, "Notification ID format is invalid."],
     NOTIFICATION_NOT_FOUND: [404, "Notification was not found."],
     PREFERENCES_REQUIRED: [400, "At least one notification preference is required."],

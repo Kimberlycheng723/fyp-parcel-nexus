@@ -2,6 +2,7 @@ import { X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clampPhotoPosition, moveProfilePhoto, profilePhotoCrop } from '../utils/profilePhotoCrop.js';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 export function ProfilePhotoCropDialog({ file, busy, uploadError, onCancel, onSave }) {
   const dialog = useRef(null), image = useRef(null), stage = useRef(null), gesture = useRef(null);
@@ -63,11 +64,11 @@ export function ProfilePhotoCropDialog({ file, busy, uploadError, onCancel, onSa
   const ratio = dimensions ? Math.min(dimensions.width, dimensions.height) : 1;
   const width = dimensions ? dimensions.width / ratio * zoom : 1;
   const height = dimensions ? dimensions.height / ratio * zoom : 1;
-  return createPortal(<dialog ref={dialog} className="profile-crop-dialog workspace-theme-surface" aria-labelledby="profile-crop-title"
+  return createPortal(<dialog ref={dialog} data-unsaved-changes="true" data-unsaved-busy={locked} className="profile-crop-dialog workspace-theme-surface" aria-labelledby="profile-crop-title"
     onCancel={event => { event.preventDefault(); if (!locked) onCancel(); }}>
-    <header><h2 id="profile-crop-title">Upload profile picture</h2><div className="profile-crop-header-actions">
-      <button type="button" className="profile-crop-icon" aria-label="Close photo editor" title="Close" disabled={locked} onClick={onCancel}><X size={20} aria-hidden="true" /></button></div></header>
-    <div ref={stage} className="profile-crop-stage" tabIndex={0} role="group" aria-label="Photo position" aria-describedby="profile-crop-help" aria-disabled={locked}
+    <header><h2 id="profile-crop-title">Upload Profile Picture</h2><div className="profile-crop-header-actions">
+      <button type="button" className="profile-crop-icon" aria-label="Close photo editor" title="Close" disabled={locked} onClick={() => { if (!blockUnsavedDismissal(dialog.current)) onCancel(); }}><X size={20} aria-hidden="true" /></button></div></header>
+    <div className="profile-crop-viewport"><div ref={stage} className="profile-crop-stage" tabIndex={0} role="group" aria-label="Photo position" aria-describedby="profile-crop-help" aria-disabled={locked}
       onKeyDown={event => {
         if (['+', '=', '-'].includes(event.key) && !locked) {
           event.preventDefault(); changeZoom(transform.current.zoom + (event.key === '-' ? -.1 : .1)); return;
@@ -95,10 +96,10 @@ export function ProfilePhotoCropDialog({ file, busy, uploadError, onCancel, onSa
         onError={() => { setDimensions(null); setError('This image could not be opened. Please choose another photo.'); }}
         style={{ width: `${width * 100}%`, height: `${height * 100}%`, left: `${50 + position.x * (width - 1) * 50}%`, top: `${50 + position.y * (height - 1) * 50}%` }} />}
       <span className="profile-crop-mask" aria-hidden="true" />
-    </div>
+    </div></div>
     <span id="profile-crop-help" className="profile-crop-help">Drag to position the photo and pinch to zoom. With a keyboard, use arrow keys to move and plus or minus to zoom.</span>
     <div className="profile-crop-tools"><button type="button" className="profile-crop-icon" aria-label="Zoom out" title="Zoom out" disabled={locked || !dimensions || zoom <= 1} onClick={() => changeZoom(zoom - .1)}><ZoomOut size={19} aria-hidden="true" /></button><input type="range" min="1" max="3" step=".01" value={zoom} aria-label="Photo zoom" disabled={locked || !dimensions} onChange={event => changeZoom(Number(event.target.value))} /><button type="button" className="profile-crop-icon" aria-label="Zoom in" title="Zoom in" disabled={locked || !dimensions || zoom >= 3} onClick={() => changeZoom(zoom + .1)}><ZoomIn size={19} aria-hidden="true" /></button></div>
     {(error || uploadError) && <p className="profile-crop-error" role="alert">{error || uploadError}</p>}
-    <footer><button type="button" className="dispute-secondary-button" disabled={locked} onClick={onCancel}>Cancel</button><button type="button" className="dispute-primary-button" disabled={locked || !dimensions} onClick={save}>{locked ? 'Saving...' : 'Save photo'}</button></footer>
+    <footer><button type="button" className="dispute-secondary-button" aria-busy={locked} disabled={locked} onClick={onCancel}>Cancel</button><button data-unsaved-save type="button" className="dispute-primary-button" disabled={locked || !dimensions} onClick={save}>{'Save Photo'}</button></footer>
   </dialog>, document.body);
 }

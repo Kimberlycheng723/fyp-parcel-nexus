@@ -1,21 +1,9 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
-  FileImage,
-  FileSearch,
-  LoaderCircle,
-  MessageSquare,
-  Send,
-  ShieldCheck,
-  UserCheck,
-  UsersRound,
-  X
-} from "lucide-react";
+import { LoadingSkeleton } from './Spinner.jsx';
+import { AlertCircle, Info, MessageSquare, Plus, SendHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModalBackdrop } from './ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 import { useAuth } from "../context/AuthContext.jsx";
 import {
@@ -24,52 +12,51 @@ import {
   getDisputeHistory,
   getDisputeMessages,
   sendDisputeMessage,
-  transitionDispute,
-  updateGuardDisputeResponse
+  transitionDispute
 } from "../services/api.js";
 import {
   disputeIssueLabel,
-  disputeStatusLabel,
-  formatMalaysiaDate
+  disputeStatusLabel
 } from "../utils/disputes.js";
-import { issueHandlers, isIssueHandler, issueStatusOptions } from '../utils/disputes.js';
+import { isIssueHandler, issueStatusOptions } from '../utils/disputes.js';
 import { IssueStaffCollaboration } from './IssueStaffCollaboration.jsx';
 import { useIssueMessageReads } from '../hooks/useIssueMessageReads.js';
 import { getAccessToken } from '../services/tokenStorage.js';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
-import { Spinner } from "./Spinner.jsx";
 import { AdminIssueDetailDates, AdminIssueDetailSummary, AdminIssueTimeline } from './AdminIssueDetailSummary.jsx';
 import { IssueHandlerControl } from './IssueHandlerControl.jsx';
 import { IssueTeamConfirmDialog } from './IssueTeamConfirmDialog.jsx';
 import { IssueStatusConfirmDialog } from './IssueStatusConfirmDialog.jsx';
 import { adminIssueCardTitle } from '../utils/adminDisputes.js';
-import { IssueResolutionMessage } from './IssueResolutionMessage.jsx';
+import { IssueChatMessages } from './IssueChatMessages.jsx';
+import { IssueChatAttachment } from './IssueChatAttachment.jsx';
 import { IssueChatEmptyState } from './IssueChatEmptyState.jsx';
-import { useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
-import { parcelRoomLabel } from "../utils/parcelRooms.js";
-import { navigate } from "../utils/navigation.js";
+import { isChatSendKey, useChatScroll, useChatTextarea } from '../hooks/useChatTextarea.js';
+import { mergeIssueChatMessages } from '../utils/issueChat.js';
 
 const MAX_MESSAGE = 2000;
-const MAX_STAFF_NOTE = 4000;
 
-function transitionOptions(role, dispute, userId) {
-  return issueStatusOptions(dispute, { role, user_id: userId }).map(option => ({ ...option, icon: option.status === 'RESOLVED' ? CheckCircle2 : ShieldCheck }));
-}
-
-function StaffConversation({ dispute, onActivity, active = true, showHeading = true }) {
+function StaffConversation({ dispute, onActivity, onMessagesRead, active = true, showHeading = true }) {
   const { user, token } = useAuth();
   const root = useRef(null);
   const textarea = useRef(null);
   const loadRequest = useRef(0);
+  const loaded = useRef(false);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
+  const [photo, setPhoto] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const resolved = dispute.status === "RESOLVED";
-  useChatTextarea(textarea, draft, active && !resolved);
+  const replyNotice = user?.role !== 'GUARD' ? ''
+    : dispute.status === 'OPEN' ? 'Start the review before replying to the resident.'
+    : !isIssueHandler(dispute, user.user_id) ? 'Guards must be assigned to this issue to reply to the resident.' : '';
+  const canReply = !resolved && !replyNotice;
+  const canSend = Boolean(draft.trim() || photo) && canReply && !isSending;
+  useChatTextarea(textarea, draft, active && canReply);
   useChatScroll(root, messages, active, user?.user_id);
-  useIssueMessageReads({ root, disputeId: dispute.dispute_id, userId: user?.user_id, token, active, messages, onActivity });
+  useIssueMessageReads({ root, disputeId: dispute.dispute_id, userId: user?.user_id, token, active, messages, onMessagesRead });
   const lastResolutionShown = useRef(null);
   useLayoutEffect(() => {
     const latest = [...messages].reverse().find(item => item.message_type === 'RESOLUTION');
@@ -81,8 +68,6 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
 
   const loadMessages = useCallback(async () => {
     const request = ++loadRequest.current;
-    setIsLoading(true);
-    setError("");
     try {
       const all = [];
       let page = 1, pages = 1;
@@ -91,9 +76,11 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
         if (request !== loadRequest.current || getAccessToken() !== token) return;
         all.push(...(data.messages || [])); pages = Number(data.pagination?.total_pages) || 0; page++;
       } while (page <= pages);
-      setMessages(all);
+      const animate = loaded.current;
+      loaded.current = true;
+      setMessages(current => mergeIssueChatMessages(current, all, animate));
     } catch (requestError) {
-      if (request === loadRequest.current) setError(requestError.message || "Unable to load the conversation.");
+      if (!loaded.current && request === loadRequest.current) setError(requestError.message || "Unable to load the conversation.");
     } finally {
       if (request === loadRequest.current) setIsLoading(false);
     }
@@ -110,16 +97,15 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   async function submitMessage(event) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || message.length > MAX_MESSAGE || resolved || isSending) return;
+    if (!canSend || message.length > MAX_MESSAGE) return;
 
     setIsSending(true);
     setError("");
     try {
-      const data = await sendDisputeMessage(dispute.dispute_id, message);
-      setMessages((current) => current.some((item) => item.message_id === data.dispute_message.message_id)
-        ? current
-        : [...current, data.dispute_message]);
+      const data = await sendDisputeMessage(dispute.dispute_id, message, { photo });
+      setMessages(current => mergeIssueChatMessages(current, [data.dispute_message]));
       setDraft("");
+      setPhoto(null);
       onActivity?.();
     } catch (requestError) {
       setError(requestError.message || "Unable to send this message.");
@@ -129,57 +115,46 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   }
 
   return (
-    <section ref={root} className="staff-dispute-section staff-dispute-conversation" aria-label="Resident chat">
-      {showHeading ? <div className="staff-dispute-section-title">
-        <h3><MessageSquare size={16} /> Resident chat</h3>
-        {resolved && <span>Read-only</span>}
-      </div> : resolved && <p className="staff-dispute-empty-copy">Read-only</p>}
+    <section ref={root} data-unsaved-busy={isSending} className="staff-dispute-section staff-dispute-conversation" aria-label="Resident chat">
+      {showHeading && <div className="staff-dispute-section-title">
+        <h3><MessageSquare size={16} /> Resident Chat</h3>
+      </div>}
 
       <div className="issue-chat-history" aria-busy={isLoading}>
       {isLoading ? (
-        <div className="staff-conversation-loading"><Spinner label="Loading messages..." /></div>
+        <div className="staff-conversation-loading"><LoadingSkeleton label="Loading messages" variant="rows" /></div>
       ) : messages.length === 0 ? (
         !error && <IssueChatEmptyState />
       ) : (
-        <ol className="staff-conversation-list">
-          {messages.map((item) => {
-            if (item.message_type === 'RESOLUTION') return <IssueResolutionMessage key={item.message_id} message={item} />;
-            const own = item.sender.user_id === user?.user_id;
-            return (
-              <li className={own ? "own" : item.sender.role === "RESIDENT" ? "resident" : "staff"} key={item.message_id} data-resident-message-id={item.sender.user_id === dispute.resident?.user_id ? item.message_id : undefined}>
-                <div>
-                  <strong>{own ? "You" : item.sender.name || item.sender.role}</strong>
-                  <time>{formatMalaysiaDate(item.created_at, { hour: "2-digit", minute: "2-digit" })}</time>
-                </div>
-                <p>{item.message}</p>
-              </li>
-            );
-          })}
-        </ol>
+        <IssueChatMessages disputeId={dispute.dispute_id} className="staff-conversation-list" messages={messages} viewerId={user?.user_id} residentId={dispute.resident?.user_id} />
       )}
       </div>
 
       {error && <div className="dispute-message error" role="alert"><AlertCircle size={16} /> {error}</div>}
-      {resolved ? (
-        <p className="staff-conversation-readonly">This conversation is read-only because the issue is closed.</p>
-      ) : (
+      {!resolved && replyNotice && <p className="staff-conversation-reply-notice"><Info size={13} aria-hidden="true" /><span>{replyNotice}</span></p>}
+      {canReply && (
         <form className="staff-conversation-form" onSubmit={submitMessage}>
-          <div className="issue-chat-input">
+          <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={isSending} />
+          <div className="issue-chat-input issue-staff-composer">
+          <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={isSending} />
           <textarea
             ref={textarea}
             aria-label="Write a message to the resident"
-            rows={2}
+            rows={1}
             maxLength={MAX_MESSAGE}
             value={draft}
-            disabled={isSending}
-            placeholder="Write a message to the resident…"
+            readOnly={isSending}
+            placeholder="Write a message…"
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={event => {
+              if (!isChatSendKey(event)) return;
+              event.preventDefault();
+              if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit();
+            }}
           />
-          <div className="issue-chat-actions">
-            <button className="issue-chat-send" type="submit" aria-label={isSending ? 'Sending...' : 'Send'} title="Send" aria-busy={isSending} disabled={!draft.trim() || isSending}>
-              {isSending ? <LoaderCircle size={17} aria-hidden="true" /> : <Send size={17} aria-hidden="true" />}
+            <button data-unsaved-save className="issue-chat-send" type="submit" aria-label="Send" title="Send" aria-busy={isSending} disabled={!canSend}>
+              <SendHorizontal size={21} aria-hidden="true" />
             </button>
-          </div>
           </div>
         </form>
       )}
@@ -187,7 +162,7 @@ function StaffConversation({ dispute, onActivity, active = true, showHeading = t
   );
 }
 
-export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, presentation = "modal", initialResolve = false }) {
+export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessageSent, onMessagesRead, presentation = "modal", initialResolve = false }) {
   const { user } = useAuth();
   const objectUrlsRef = useRef([]);
   const requestRef = useRef(0);
@@ -200,11 +175,9 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
   const [dispute, setDispute] = useState(null);
   const [history, setHistory] = useState([]);
   const [evidence, setEvidence] = useState([]);
-  const [guardResponse, setGuardResponse] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   useLayoutEffect(() => {
     if (!drawer) return;
@@ -217,9 +190,9 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     objectUrlsRef.current = [];
   }, []);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async ({ quiet = false } = {}) => {
     const request = ++requestRef.current;
-    setIsLoading(true);
+    if (!quiet) setIsLoading(true);
     setError("");
     clearObjectUrls();
     try {
@@ -244,7 +217,6 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
       setDispute(nextDispute);
       setHistory(historyData.history || []);
       setEvidence(loadedEvidence);
-      setGuardResponse(nextDispute.guard_response || "");
     } catch (requestError) {
       if (request === requestRef.current) setError(requestError.message || "Unable to load this issue.");
     } finally {
@@ -261,7 +233,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     let current = true;
     const socket = acquireRealtimeSocket();
     const changed = async event => {
-      if (event.dispute_id !== disputeId) return;
+      if (event.dispute_id !== disputeId || event.action === 'MESSAGES_READ') return;
       try {
         const result = await getDispute(disputeId);
         if (current) setDispute(result.dispute);
@@ -274,6 +246,13 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     socket.on('dispute:changed', changed);
     return () => { current = false; socket.off('dispute:changed', changed); releaseRealtimeSocket(); };
   }, [disputeId]);
+
+  const mentionsRead = useCallback(() => {
+    onMessagesRead?.();
+    void getDispute(disputeId).then(({ dispute: updated }) => {
+      setDispute(current => current?.dispute_id === disputeId ? { ...current, unread_staff_mention_count: updated.unread_staff_mention_count } : current);
+    }).catch(() => {});
+  }, [disputeId, onMessagesRead]);
 
   useEffect(() => {
     if (!drawer) return;
@@ -299,10 +278,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     if (isSaving) return;
     setIsSaving(true);
     setError("");
-    setSuccess("");
     try {
-      const data = await transitionDispute(disputeId, targetStatus, extra);
-      setSuccess(data.message || "Issue updated.");
+      await transitionDispute(disputeId, targetStatus, extra);
       if (targetStatus === 'RESOLVED') setIsResolving(false);
       setConfirmStatus(null);
       await loadDetail();
@@ -314,35 +291,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
     }
   }
 
-  async function saveStaffNotes() {
-    if (isSaving) return;
-    const value = guardResponse.trim();
-    if (!value) {
-      setError("Guard response is required.");
-      return;
-    }
-
-    setIsSaving(true);
-    setError("");
-    setSuccess("");
-    try {
-      const data = await updateGuardDisputeResponse(disputeId, value);
-      setSuccess(data.message || "Notes saved.");
-      await loadDetail();
-      onChanged?.();
-    } catch (requestError) {
-      setError(requestError.message || "Unable to save the response.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  const options = dispute ? transitionOptions(user.role, dispute, user.user_id) : [];
-  const statusOptions = options;
-  const assignedToMe = isIssueHandler(dispute, user.user_id);
-  const canEditGuardResponse = user.role === "GUARD"
-    && dispute?.status === "IN_REVIEW_GUARD"
-    && assignedToMe;
+  const options = dispute ? issueStatusOptions(dispute, user) : [];
 
   function selectDetailTab(value) {
     if (value === tab) return;
@@ -351,29 +300,24 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
   }
 
   function startResolution() {
-    setError(''); setSuccess(''); setIsResolving(true);
+    setError(''); setIsResolving(true);
   }
 
   function updateHandling(result) {
-    setDispute(result.dispute); setSuccess(result.message || 'Handling team updated.'); setError(''); onChanged?.();
+    setDispute(result.dispute); setError(''); onChanged?.();
     const generation = requestRef.current;
     void getDisputeHistory(disputeId).then(data => { if (requestRef.current === generation) setHistory(data.history || []); }).catch(() => {});
   }
 
   function requestTransition(option) {
-    setError(''); setSuccess('');
+    setError('');
     if (option.status === 'RESOLVED') startResolution();
     else setConfirmStatus(option);
   }
 
   return createPortal(
-    <ModalBackdrop className={`modal-backdrop staff-dispute-modal-backdrop workspace-theme-surface${drawer ? ' admin-dispute-drawer-backdrop' : ''}`} onClose={onClose}
-      onKeyDown={event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest('[role="alertdialog"]')) return;
-        const menu = dialogRef.current?.querySelector('.admin-issue-status-menu[open]');
-        if (menu) { event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector('summary')?.focus(); }
-      }}>
-      <section ref={dialogRef} className={`staff-dispute-modal ${drawer ? 'admin-dispute-drawer' : 'animate-modal'}`} role="dialog" aria-modal="true" aria-labelledby="staff-dispute-title">
+    <ModalBackdrop className={`modal-backdrop staff-dispute-modal-backdrop workspace-theme-surface${drawer ? ' admin-dispute-drawer-backdrop' : ''}`} onClose={onClose}>
+      <section ref={dialogRef} data-unsaved-busy={isSaving} className={`staff-dispute-modal ${drawer ? 'admin-dispute-drawer' : 'animate-modal'}`} role="dialog" aria-modal="true" aria-labelledby="staff-dispute-title">
         <header className="staff-dispute-modal-header">
           <div>
             <span>{dispute?.dispute_reference || 'ISSUE'}</span>
@@ -382,26 +326,21 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
               {drawer && dispute && <span className={`dispute-status status-${dispute.status.toLowerCase()}`}>{disputeStatusLabel(dispute.status)}</span>}
             </div>
             {drawer && dispute && <AdminIssueDetailDates dispute={dispute} />}
-            {dispute && !drawer && <p>Date Reported {formatMalaysiaDate(dispute.created_at, { hour: "2-digit", minute: "2-digit" })} · Unit {dispute.resident?.unit_full_code}</p>}
           </div>
-          <button type="button" aria-label="Close issue details" onClick={onClose}><X size={19} /></button>
+          <button className="issue-detail-close" type="button" aria-label="Close issue details" onClick={() => { if (!blockUnsavedDismissal(dialogRef.current)) onClose(); }}><X size={19} aria-hidden="true" /></button>
         </header>
 
         {isLoading ? (
-          <div className="staff-dispute-modal-state"><Spinner label="Loading issue..." /></div>
+          <div className="staff-dispute-modal-state"><LoadingSkeleton label="Loading issue" /></div>
         ) : error && !dispute ? (
           <div className="staff-dispute-modal-state error"><AlertCircle size={24} /><strong>Unable to open issue</strong><span>{error}</span></div>
         ) : dispute ? (
           <>
-            {!drawer && <div className="staff-dispute-status-strip">
-              <span className={`dispute-status status-${dispute.status.toLowerCase()}`}>{disputeStatusLabel(dispute.status)}</span>
-              <span><UserCheck size={15} /> Handled by: <strong>{issueHandlers(dispute).map(person => person.name || person.role).join(', ') || 'Unassigned'}</strong></span>
-              <span><Clock3 size={15} /> Last Activity {formatMalaysiaDate(dispute.latest_activity_at, { hour: "2-digit", minute: "2-digit" })}</span>
-            </div>}
 
             <div className="staff-dispute-modal-body">
-              {(error || success) && <div className={`dispute-message ${error ? "error" : "success"}`} role={error ? "alert" : "status"}>{error || success}</div>}
-              {drawer && <AdminIssueDetailSummary dispute={dispute} evidence={evidence} />}
+              {error && <div className="dispute-message error" role="alert">{error}</div>}
+              {drawer && <AdminIssueDetailSummary dispute={dispute} evidence={evidence}
+                onParcelUpdated={() => { void loadDetail({ quiet: true }); onChanged?.(); }} />}
               <div className={drawer ? 'admin-issue-detail-discussion' : undefined}>
             {drawer && <div className="admin-dispute-detail-tabs" role="tablist" aria-label="Case details">
               {['conversation', 'collaboration', 'activity'].map((value, index, values) => <button type="button" role="tab" key={value}
@@ -411,88 +350,15 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
                   event.preventDefault();
                   const next = event.key === 'Home' ? 0 : event.key === 'End' ? values.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + values.length) % values.length;
                   selectDetailTab(values[next]); document.getElementById(`case-tab-${values[next]}`)?.focus({ preventScroll: true });
-                }}>{value === 'conversation' ? 'Resident chat' : value === 'collaboration' ? 'Internal Notes' : 'Activity History'}</button>)}
+                }}>{value === 'conversation' ? 'Resident Chat' : value === 'collaboration' ? <span>Staff Notes{Number(dispute.unread_staff_mention_count) > 0 && <> · {dispute.unread_staff_mention_count}</>}</span> : 'Activity History'}</button>)}
             </div>}
 
             <div className={drawer ? `admin-issue-detail-tab-content${tab !== 'activity' ? ' is-chat-tab' : ''}` : undefined} id={drawer ? 'case-detail-panel' : undefined} role={drawer ? 'tabpanel' : undefined} tabIndex={drawer ? 0 : undefined} aria-labelledby={drawer ? `case-tab-${tab}` : undefined}>
 
-              {!drawer && <div className="staff-dispute-detail-columns">
-                <main>
-                  {!drawer && <section className="staff-dispute-section">
-                    {dispute.summary && <><h3>Short Summary</h3><p className="staff-dispute-description">{dispute.summary}</p></>}
-                    <h3>Issue Description</h3>
-                    <p className="staff-dispute-description">{dispute.description}</p>
-                  </section>}
-
-                  {!drawer && <section className="staff-dispute-section">
-                    <div className="staff-dispute-section-title"><h3>Attachments</h3><span>{evidence.length} {evidence.length === 1 ? "photo" : "photos"}</span></div>
-                    {evidence.length === 0 ? <p className="staff-dispute-empty-copy">No attachments yet.</p> : (
-                      <div className="staff-dispute-evidence-grid">
-                        {evidence.map((item) => (
-                          <figure key={item.evidence_id}>
-                            {item.url ? <a href={item.url} target="_blank" rel="noreferrer"><img src={item.url} alt={item.original_filename} /></a> : <span><FileImage size={22} /> Image unavailable</span>}
-                            <figcaption title={item.original_filename}>{item.original_filename}</figcaption>
-                          </figure>
-                        ))}
-                      </div>
-                    )}
-                  </section>}
-
-                  <section className="staff-dispute-section">
-                    <h3>Parcel Details</h3>
-                    {dispute.parcel?.parcel_id && <button className="secondary-button" type="button" onClick={() => navigate(`/parcel-trace?parcel_id=${dispute.parcel.parcel_id}&dispute_id=${dispute.dispute_id}`)}><FileSearch size={15} /> Investigate Parcel</button>}
-                    <dl className="staff-dispute-parcel-details">
-                      <div><dt>Tracking Number</dt><dd>{dispute.parcel?.tracking_number || 'Not provided'}</dd></div>
-                      <div><dt>Courier</dt><dd>{dispute.parcel?.courier_name || 'Not provided'}</dd></div>
-                      {!drawer && dispute.parcel?.parcel_id && <div className="dispute-parcel-room-row"><dt>Parcel Room</dt><dd>{parcelRoomLabel(dispute.parcel)}</dd></div>}
-                      {!drawer && <div><dt>Resident Unit</dt><dd>{dispute.resident?.unit_full_code}</dd></div>}
-                      <div><dt>Parcel Status</dt><dd>{!dispute.parcel?.parcel_id ? 'Not linked to a registered parcel' : dispute.parcel.status === "COLLECTED" ? "Collected" : "Pending Collection"}</dd></div>
-                      {dispute.reported_delivery_date && <div><dt>Reported delivery</dt><dd>{String(dispute.reported_delivery_date).slice(0,10)}</dd></div>}
-                      {dispute.parcel?.parcel_id && <div><dt>Registered</dt><dd>{formatMalaysiaDate(dispute.parcel.created_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
-                      {dispute.parcel?.collected_at && <div><dt>Collected</dt><dd>{formatMalaysiaDate(dispute.parcel.collected_at, { hour: "2-digit", minute: "2-digit" })}</dd></div>}
-                    </dl>
-                  </section>
-                </main>
-
-                <aside>
-                  <section className="staff-dispute-section">
-                    <h3>Guard Response</h3>
-                    <textarea
-                      aria-label="Guard response"
-                      rows={6}
-                      maxLength={MAX_STAFF_NOTE}
-                      value={guardResponse}
-                      readOnly={!canEditGuardResponse}
-                      placeholder="The assigned Guard can record their response here."
-                      onChange={(event) => setGuardResponse(event.target.value)}
-                    />
-                    {user.role === "GUARD" && canEditGuardResponse && <button className="staff-note-save-button" type="button" disabled={isSaving || !guardResponse.trim()} onClick={saveStaffNotes}>Save Guard Response</button>}
-                  </section>
-
-                  {!drawer && <section className="staff-dispute-section">
-                    <h3>Activity History</h3>
-                    <ol className="staff-dispute-timeline">
-                      {history.map((item) => (
-                        <li key={item.history_id}>
-                          <span />
-                          <div><strong>{disputeStatusLabel(item.new_status)}</strong><p>{item.note}</p><time>{formatMalaysiaDate(item.created_at, { hour: "2-digit", minute: "2-digit" })}</time></div>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>}
-                </aside>
-              </div>}
-
-              {drawer ? <div className="issue-chat-tab" hidden={tab !== 'conversation'}><StaffConversation dispute={dispute} onActivity={onChanged} active={tab === 'conversation'} showHeading={false} /></div>
-                : <StaffConversation dispute={dispute} onActivity={onChanged} />}
-              {drawer ? <div className="issue-chat-tab" hidden={tab !== 'collaboration'}>
-                {(dispute.guard_response || dispute.admin_resolution_notes) && <details className="admin-issue-previous-notes"><summary>Previous staff notes</summary>
-                  {dispute.guard_response && <p><strong>Guard response</strong>{dispute.guard_response}</p>}
-                  {dispute.admin_resolution_notes && <p><strong>Admin notes</strong>{dispute.admin_resolution_notes}</p>}
-                </details>}
-                <IssueStaffCollaboration key={dispute.dispute_id} dispute={dispute} onActivity={onChanged} active={tab === 'collaboration'} showHeading={false} /></div>
-                : <IssueStaffCollaboration key={dispute.dispute_id} dispute={dispute} onActivity={onChanged} />}
-              {drawer && tab === 'activity' && <AdminIssueTimeline history={history} showHeading={false} />}
+              <div className="issue-chat-tab" hidden={tab !== 'conversation'}><StaffConversation dispute={dispute} onActivity={onMessageSent} onMessagesRead={onMessagesRead} active={tab === 'conversation'} showHeading={false} /></div>
+              <div className="issue-chat-tab" hidden={tab !== 'collaboration'}>
+                <IssueStaffCollaboration key={dispute.dispute_id} dispute={dispute} onActivity={onMessageSent} onMentionsRead={mentionsRead} active={tab === 'collaboration'} showHeading={false} /></div>
+              {drawer && tab === 'activity' && <AdminIssueTimeline disputeId={dispute.dispute_id} resident={dispute.resident} history={history} showHeading={false} />}
             </div>
             </div>
             </div>
@@ -501,21 +367,11 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
               <span>Status updates and responses are recorded in Activity History.</span>
               {drawer && <IssueHandlerControl dispute={dispute} disabled={isSaving || isResolving || Boolean(confirmStatus)} onUpdated={updateHandling} />}
               <div className={drawer ? 'admin-issue-footer-actions' : undefined}>
-                {!drawer && options.map((option) => {
-                  const Icon = option.icon || ShieldCheck;
-                  return <button className={`staff-transition-button ${option.tone || ""}`} type="button" disabled={isSaving} onClick={() => requestTransition(option)} key={option.status}><Icon size={15} /> {option.label}</button>;
-                })}
-                {drawer && dispute.status === 'OPEN' && statusOptions[0] && <button type="button" className="dispute-primary-button" disabled={isSaving || Boolean(confirmStatus)} onClick={() => requestTransition(statusOptions[0])}><ShieldCheck size={15} aria-hidden="true" />Start review</button>}
-                {drawer && dispute.status !== 'OPEN' && statusOptions.length > 0 && <details className="admin-issue-status-menu">
-                  <summary aria-disabled={isSaving || isResolving}>Change Status<ChevronDown size={14} aria-hidden="true" /></summary>
-                  <div>{statusOptions.map(option => {
-                    const Icon = option.icon || ShieldCheck;
-                    return <button type="button" key={option.status} disabled={isSaving || isResolving} onClick={event => {
-                      event.currentTarget.closest('details').open = false;
-                      requestTransition(option);
-                    }}><Icon size={15} aria-hidden="true" />{option.label}</button>;
-                  })}</div>
-                </details>}
+                {drawer && options.map(option => <button key={option.status} type="button"
+                  className={options.length > 1 && option.status === 'ESCALATED' ? 'dispute-secondary-button' : 'dispute-primary-button'}
+                  disabled={isSaving || isResolving || Boolean(confirmStatus)} onClick={() => requestTransition(option)}>
+                  {option.status === 'IN_REVIEW_GUARD' && user.role === 'ADMIN' ? 'Assign & Start Review' : option.label}
+                </button>)}
               </div>
             </footer>
           </>
@@ -523,7 +379,9 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, present
       </section>
       {confirmStatus && <IssueStatusConfirmDialog option={confirmStatus} container={dialogRef.current} busy={isSaving} error={error}
         onCancel={() => { if (!isSaving) { setConfirmStatus(null); setError(''); } }} onConfirm={extra => performTransition(confirmStatus.status, extra)} />}
-      {isResolving && options.some(option => option.status === 'RESOLVED') && <IssueTeamConfirmDialog action="CLOSE" container={dialogRef.current} busy={isSaving} error={error} onCancel={() => { if (!isSaving) { setIsResolving(false); setError(''); } }} onConfirm={note => { if (note) void performTransition('RESOLVED', { resolution_response: note }); }} />}
+      {isResolving && options.some(option => option.status === 'RESOLVED') && <IssueTeamConfirmDialog action="CLOSE" container={dialogRef.current} busy={isSaving} error={error} onCancel={() => { if (!isSaving) { setIsResolving(false); setError(''); } }} onConfirm={note => {
+        if (note) void performTransition('RESOLVED', { resolution_response: note });
+      }} />}
     </ModalBackdrop>,
     document.body
   );

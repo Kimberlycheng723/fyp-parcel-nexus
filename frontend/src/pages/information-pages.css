@@ -1,0 +1,138 @@
+.information-page {
+  min-height: 100dvh;
+  background: var(--workspace-surface);
+  color: var(--workspace-ink);
+  font-family: var(--font-body);
+}
+.information-page ~ .resident-chatbot-widget { display: none; }
+.information-page-inner {
+  width: min(100%, 1120px);
+  margin-inline: auto;
+  padding: 32px clamp(20px, 5%, 56px) 56px;
+}
+.information-page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.information-page-back, .information-page-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  color: var(--workspace-nav-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.information-page-contact { overflow-wrap: anywhere; }
+.information-page-contact svg, .information-page-back svg { flex: none; }
+.privacy-notice-languages {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--workspace-border);
+  border-radius: 8px;
+}
+.privacy-notice-languages button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--workspace-ink);
+  font: inherit;
+  font-size: var(--font-size-control);
+  cursor: pointer;
+}
+.privacy-notice-languages button[aria-pressed="true"] {
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-nav-accent);
+}
+.information-page :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--workspace-sidebar-focus);
+  outline-offset: 2px;
+}
+.information-page-header {
+  margin-top: 32px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--workspace-border);
+}
+.information-page-header h1 {
+  margin: 0 0 8px;
+  font: var(--type-page);
+}
+.information-page-header p, .information-page article p {
+  max-width: 68ch;
+  margin: 0;
+  font-size: var(--font-size-body);
+  line-height: 1.65;
+}
+.information-page-header p { color: var(--workspace-muted); }
+.information-page-header .privacy-notice-revision { margin-bottom: 8px; font-size: var(--font-size-control); }
+.privacy-notice-layout {
+  display: grid;
+  grid-template-columns: minmax(155px, 1fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 36px;
+  padding-top: 26px;
+}
+.privacy-notice-contents h2 {
+  margin: 0 0 8px;
+  font-size: var(--font-size-control);
+  font-weight: var(--weight-semibold);
+}
+.privacy-notice-contents ul { padding: 0; margin: 0; list-style: none; }
+.privacy-notice-contents a {
+  display: block;
+  width: fit-content;
+  padding: 7px 0;
+  color: var(--workspace-nav-accent);
+  font-size: var(--font-size-control);
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.privacy-notice article section { scroll-margin-top: 24px; }
+.privacy-notice article section + section {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--workspace-border);
+}
+.privacy-notice article h2 {
+  margin: 0 0 10px;
+  font: var(--type-section);
+}
+.privacy-notice article h3 {
+  margin: 18px 0 6px;
+  font-size: var(--font-size-body);
+  font-weight: var(--weight-semibold);
+}
+.privacy-notice article p + p { margin-top: 10px; }
+.information-page-list {
+  max-width: 68ch;
+  margin-block: 10px;
+  padding-inline-start: 24px;
+  list-style: disc;
+  font-size: var(--font-size-body);
+  line-height: 1.65;
+}
+.information-page-list li + li { margin-top: 4px; }
+.information-page-inline-link {
+  color: var(--workspace-nav-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.information-page-contact { margin-top: 8px; }
+
+@media (max-width: 700px) {
+  .information-page-inner { padding-block: 20px 40px; }
+  .information-page-header { margin-top: 20px; padding-bottom: 18px; }
+  .privacy-notice-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 18px; }
+  .privacy-notice-contents { padding-bottom: 16px; border-bottom: 1px solid var(--workspace-border); }
+  .privacy-notice-contents ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+}

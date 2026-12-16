@@ -4,6 +4,11 @@ import { validateGuardOperationsFilters } from '../utils/guardOperations.js';
 import { issueCollaboratorsSelect, issueMessagesSelect, issueHandledBy, issueLatestActivityTime } from '../utils/issueCardSql.js';
 
 const LIMIT = 5;
+const parcelRoomMatches = parameter => `(${parameter}::text IS NULL
+  OR (${parameter} = 'unassigned' AND p.parcel_room_id IS NULL) OR p.parcel_room_id::text = ${parameter})`;
+const issueRoomMatches = parameter => `(${parameter}::text IS NULL OR EXISTS (
+  SELECT 1 FROM parcels p WHERE p.parcel_id = d.parcel_id AND p.deleted_at IS NULL AND ${parcelRoomMatches(parameter)}
+))`;
 
 export async function getGuardOperations({ requester, filters = {} }) {
   if (requester?.role !== 'GUARD') return { error: 'GUARD_FORBIDDEN' };
@@ -24,13 +29,12 @@ export async function getGuardOperations({ requester, filters = {} }) {
       COUNT(*) FILTER (WHERE p.status = 'COLLECTED' AND p.collected_at >= $1 AND p.collected_at < $2)::int AS collected_today,
       COUNT(*) FILTER (WHERE p.status IN ('PENDING', 'PENDING_COLLECTION'))::int AS awaiting_collection,
       COUNT(*) FILTER (WHERE p.status IN ('PENDING', 'PENDING_COLLECTION') AND p.collection_deadline < NOW())::int AS overdue
-      FROM parcels p WHERE p.deleted_at IS NULL AND ($3::text IS NULL
-        OR ($3 = 'unassigned' AND p.parcel_room_id IS NULL) OR p.parcel_room_id::text = $3)`,
+      FROM parcels p WHERE p.deleted_at IS NULL AND ${parcelRoomMatches('$3')}`,
     [today.start, today.end, config.summary_room_id])).rows[0];
     const counts = (await client.query(`SELECT
       COUNT(*) FILTER (WHERE status = 'OPEN')::int AS open,
       COUNT(*) FILTER (WHERE status <> 'RESOLVED' AND ${issueHandledBy('$1')})::int AS my_review
-      FROM disputes d WHERE deleted_at IS NULL`, [requester.user_id])).rows[0];
+      FROM disputes d WHERE d.deleted_at IS NULL AND ${issueRoomMatches('$2')}`, [requester.user_id, config.summary_room_id])).rows[0];
     const queue = (await client.query(`WITH actionable AS (
       SELECT d.dispute_id, d.dispute_reference, d.issue_type, d.summary, d.status, d.created_at,
         ${issueCollaboratorsSelect},
@@ -46,7 +50,7 @@ export async function getGuardOperations({ requester, filters = {} }) {
       FROM disputes d LEFT JOIN parcels p ON p.parcel_id = d.parcel_id LEFT JOIN units u ON u.unit_id = p.unit_id
       LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
       LEFT JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN users assigned ON assigned.user_id = d.assigned_staff_user_id
-      WHERE d.deleted_at IS NULL AND (($2::text = 'OPEN' AND d.status = 'OPEN')
+      WHERE d.deleted_at IS NULL AND ${issueRoomMatches('$5')} AND (($2::text = 'OPEN' AND d.status = 'OPEN')
         OR ($2 = 'MY_REVIEW' AND d.status <> 'RESOLVED' AND ${issueHandledBy('$1')}))
     ), totals AS (
       SELECT COUNT(*)::int AS total, LEAST($4::int, GREATEST(1, CEIL(COUNT(*)::numeric / $3)::int)) AS current_page FROM actionable
@@ -55,7 +59,7 @@ export async function getGuardOperations({ requester, filters = {} }) {
       LIMIT $3 OFFSET ((SELECT current_page FROM totals) - 1) * $3
     ) SELECT total, current_page,
       COALESCE((SELECT jsonb_agg(to_jsonb(page) ORDER BY latest_activity_at, created_at, dispute_id) FROM page), '[]'::jsonb) AS items
-      FROM totals`, [requester.user_id, config.priority_filter, LIMIT, config.priority_page])).rows[0];
+      FROM totals`, [requester.user_id, config.priority_filter, LIMIT, config.priority_page, config.summary_room_id])).rows[0];
     await client.query('COMMIT');
     return { as_of: asOf, today: day, rooms, parcel_summary: summary,
       disputes: { ...counts, action_total: counts.open + counts.my_review, action_filter: config.priority_filter, action_items: queue.items.map(item => ({ ...item, handlers: item.collaborators.filter(person => person.joined_at) })),

@@ -6,11 +6,19 @@ import {
   updateProfile
 } from "../services/profile.service.js";
 import { createPasswordResetToken } from '../services/passwordReset.service.js';
+import { describeDevice } from '../services/authSession.service.js';
 
 export async function requestOwnPasswordReset(req, res) {
   const result = await createPasswordResetToken({ email: req.user.email, requireDelivery: true });
   if (result.error === 'ACCOUNT_UNAVAILABLE') return res.status(403).json({ message: 'Your account is not available. Please sign in again.' });
-  if (result.error) return res.status(502).json({ message: 'Reset link could not be sent. Please try again.' });
+  if (result.error) {
+    const messages = {
+      EMAIL_UNAVAILABLE: 'Password reset email is unavailable. Contact management for help.',
+      EMAIL_CONNECTION_FAILED: 'Parcel Nexus could not reach the mail server. Try again later.',
+      EMAIL_REJECTED: 'The mail server did not accept the reset email. Contact management for help.'
+    };
+    return res.status(502).json({ code: result.error, message: messages[result.error] || 'Reset link could not be sent. Please try again.' });
+  }
   return res.json({ message: `Reset link sent to ${req.user.email}`, email: req.user.email });
 }
 
@@ -212,7 +220,8 @@ export async function changePassword(req, res) {
   const result = await changeOwnPassword({
     userId: req.user.user_id,
     currentPassword,
-    newPassword
+    newPassword,
+    device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name
   });
 
   if (result.error) {

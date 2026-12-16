@@ -1,3 +1,4 @@
+import { Spinner } from '../components/Spinner.jsx';
 import { BrowserQRCodeReader } from "@zxing/browser";
 import {
   AlertTriangle,
@@ -89,6 +90,8 @@ export function GuardVerifyCollectionPage() {
   const videoTrackRef = useRef(null);
   const verifyingRef = useRef(false);
   const retryVerificationRef = useRef(null);
+  const verifyTokenRef = useRef(null);
+  const [manualCode, setManualCode] = useState("");
   const [scanSession, setScanSession] = useState(0);
   const [status, setStatus] = useState("starting");
   const [error, setError] = useState("");
@@ -138,7 +141,7 @@ export function GuardVerifyCollectionPage() {
       } catch (requestError) {
         if (!isCancelled) {
           // Explicit retry retrieves the same initiated session when its acknowledgement was lost.
-          // The QR stays only in this short-lived closure, never browser storage or UI text.
+          // Keep the retry token in memory only.
           if (requestError instanceof TypeError || requestError.status >= 500) {
             retryVerificationRef.current = () => {
               verifyingRef.current = false;
@@ -281,6 +284,7 @@ export function GuardVerifyCollectionPage() {
       void verifyToken(token);
     }
 
+    verifyTokenRef.current = verifyToken;
     void startScanner();
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
@@ -291,6 +295,7 @@ export function GuardVerifyCollectionPage() {
 
     return () => {
       isCancelled = true;
+      verifyTokenRef.current = null;
       retryVerificationRef.current = null;
       keyboardScanner.reset();
       releaseCamera();
@@ -343,6 +348,15 @@ export function GuardVerifyCollectionPage() {
 
   const scannerUnavailable = ["error", "camera-error"].includes(status);
 
+  function submitManualCode(event) {
+    event.preventDefault();
+    const token = manualCode.trim();
+    if (!token || status === "verifying" || !verifyTokenRef.current) return;
+    if (status === "error") verifyingRef.current = false;
+    setManualCode("");
+    void verifyTokenRef.current(token);
+  }
+
   function closeScanner() {
     controlsRef.current?.stop?.();
     stopMediaStream(streamRef.current);
@@ -360,6 +374,12 @@ export function GuardVerifyCollectionPage() {
         <h1>Collection Verification</h1>
       </header>
       <main className="guard-verify-page">
+        {import.meta.env.DEV && <form className="collection-test-code" onSubmit={submitManualCode}>
+          <label htmlFor="guard-test-qr-code">QR code (local testing)</label>
+          <input id="guard-test-qr-code" placeholder="Paste the resident QR code" value={manualCode}
+            onChange={event => setManualCode(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} />
+          <button type="submit" className="parcel-resident-report" disabled={!manualCode.trim() || status === "verifying"}>Verify Code</button>
+        </form>}
 
         {scannerUnavailable && <section className="verify-result-card error" role="alert">
             <span className="verify-result-icon"><AlertTriangle size={34} /></span>
@@ -384,9 +404,7 @@ export function GuardVerifyCollectionPage() {
                 <span className="verify-scan-corner bottom-right" />
               </div>
               {(status === "starting" || status === "verifying") && (
-                <div className="verify-camera-loading" role="status" aria-label={status === "verifying" ? "Starting verification" : "Starting camera"}>
-                  <span className="verify-camera-spinner" aria-hidden="true" />
-                </div>
+                <Spinner label={status === "verifying" ? "Starting verification" : "Starting camera"} />
               )}
               {hasTorch && <div className="verify-camera-actions">
                 <button type="button" onClick={toggleTorch} aria-pressed={torchOn} aria-label={torchOn ? "Torch On" : "Torch Off"} title={torchOn ? "Turn torch off" : "Turn torch on"}>

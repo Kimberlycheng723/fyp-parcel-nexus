@@ -1,6 +1,5 @@
 import { ACTIVE_VERIFICATION, remainingSeconds, verificationProgress } from "./collectionVerification.js";
 
-const REFERENCE_KEY = "parcel_nexus_guard_verification";
 const uuid = (value) => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 const statuses = new Set([ACTIVE_VERIFICATION, "COMPLETED", "EXPIRED", "CANCELLED"]);
 
@@ -13,35 +12,18 @@ export function readGuardVerification(data, guardId) {
   return session;
 }
 
-export function saveGuardVerificationReference(session, guardId) {
-  window.sessionStorage.setItem(REFERENCE_KEY, JSON.stringify({ guard_id: guardId, session_id: session.session_id }));
-}
-
-export function getGuardVerificationReference(guardId) {
-  try {
-    const saved = JSON.parse(window.sessionStorage.getItem(REFERENCE_KEY));
-    if (saved?.guard_id === guardId && uuid(saved.session_id)) return saved.session_id;
-  } catch { /* Ignore corrupt local state; the next authorized scan can restore the session. */ }
-  return null;
-}
-
-export function clearGuardVerificationReference() {
-  window.sessionStorage.removeItem(REFERENCE_KEY);
-}
-
 export function guardVerificationPresentation(session, now = Date.now()) {
   const progress = verificationProgress(session, now);
-  if (session.status === "COMPLETED") return { title: "Collection Completed", label: "Confirmed by Resident", tone: "completed",
+  if (session.status === "COMPLETED") return { title: "Collection Completed", label: "Completed", tone: "completed",
     description: "The Resident has successfully verified and confirmed collection of their parcels.", ...progress };
   if (session.status === "EXPIRED") return { title: "Verification Expired", label: "Expired", tone: "closed",
-    description: "Verification has expired. Please ask the Resident to restart collection.", ...progress };
+    description: "Please ask the Resident to restart collection.", ...progress };
   if (session.status === "CANCELLED") return { title: "Verification Cancelled", label: "Cancelled", tone: "closed",
     description: "This verification session has been cancelled.", ...progress };
   const started = session.parcels.some((parcel) => parcel.barcode_status !== "PENDING" || parcel.photo_present || parcel.verified_at);
   return { title: started ? "Verification In Progress" : "Verification Started", tone: "active",
-    label: remainingSeconds(session.expires_at, now) === 0 ? "Checking session expiry..."
-      : progress.canConfirm ? "Awaiting Resident Confirmation" : "Awaiting Resident Verification",
-    description: "The Resident can now verify their parcels. Collection will be completed after the Resident confirms.", ...progress };
+    label: remainingSeconds(session.expires_at, now) === 0 ? "Checking session expiry..." : "In Progress",
+    description: "Collection will be completed after the Resident confirms their collections.", ...progress };
 }
 
 export function guardCollectionError(error, { scanning = false } = {}) {

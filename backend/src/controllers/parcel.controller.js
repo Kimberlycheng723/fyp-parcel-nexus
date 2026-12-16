@@ -9,19 +9,32 @@ import {
   updateParcelStatus
 } from "../services/parcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
-import { getParcelHistory, getStaffParcelCollectionPhoto } from '../services/parcelHistory.service.js';
+import { getParcelHistory, getStaffParcelCollectionPhoto, getParcelHistoryResidentPhoto } from '../services/parcelHistory.service.js';
 
 function parcelErrorResponse(error) {
   const responses = {
     ...PARCEL_ROOM_ERROR_RESPONSES,
     INVALID_PARCEL_UPDATES: [400, "Parcel updates must be an object."],
-    COLLECTED_PARCEL_UNIT_LOCKED: [403, 'The unit of a collected parcel cannot be changed.'],
+    PARCEL_READ_ONLY_FIELDS: [400, 'Registered by and parcel date/time fields are read-only.'],
+    REGISTRATION_PHOTO_REMOVAL_NOT_ALLOWED: [400, 'Registration photos cannot be removed. Please replace the photo instead.'],
+    UNIT_CHANGE_REASON_REQUIRED: [400, 'Please give a reason for changing the unit.'],
+    UNIT_CHANGE_REASON_TOO_LONG: [400, 'The unit-change reason must be 500 characters or fewer.'],
+    ROOM_CHANGE_REASON_REQUIRED: [400, 'Please give a reason for changing the parcel room.'],
+    ROOM_CHANGE_REASON_TOO_LONG: [400, 'The parcel-room change reason must be 500 characters or fewer.'],
+    UNIT_RESIDENT_REQUIRED: [400, 'The selected unit needs an active or pending resident account.'],
+    PARCEL_COLLECTION_IN_PROGRESS: [409, 'This parcel is being verified for collection. End that verification session before changing its unit.'],
+    COLLECTED_PARCEL_TRACKING_LOCKED: [403, 'The tracking number of a collected parcel cannot be changed.'],
     FORBIDDEN: [403, "You do not have permission to access parcel management."],
     FORBIDDEN_DELETE: [403, "Only Admin can delete parcel records."],
     FORBIDDEN_EXPORT: [403, "Only Admin can export parcel records."],
     PARCEL_NOT_FOUND: [404, "Parcel record was not found."],
     COLLECTION_PHOTO_NOT_FOUND: [404, 'No collection photo is available for this parcel.'],
+    HISTORY_PROFILE_PHOTO_NOT_FOUND: [404, 'No profile photo is available for this activity.'],
+    PARCEL_NOT_COLLECTED: [409, 'Only a collected parcel can be changed to Pending Collection. Refresh the parcel and try again.'],
+    COLLECTION_CORRECTION_REASON_REQUIRED: [400, 'Please give a reason for changing the collection status.'],
+    COLLECTION_CORRECTION_REASON_TOO_LONG: [400, 'The reason must be 500 characters or fewer.'],
     INVALID_STATUS: [400, "Choose a valid parcel status."],
+    INVALID_OVERDUE_BUCKET: [400, "Choose a valid overdue age group."],
     INVALID_SORT: [400, "Choose a valid parcel sort order."],
     INVALID_REGISTRATION_DATE_FILTER: [400, "Registration dates must be valid YYYY-MM-DD dates, with the start on or before the end."],
     INVALID_STORED_STATUS: [400, "Parcel status must be PENDING_COLLECTION or COLLECTED."],
@@ -119,9 +132,21 @@ export async function getParcelHistoryRecord(req, res) {
   return res.json(result);
 }
 
+export async function getParcelHistoryResidentPhotoRecord(req, res) {
+  if (!ensureValidParcelId(req, res)) return;
+  const result = await getParcelHistoryResidentPhoto(req.user, req.params.parcelId, req.params.eventId);
+  res.set('Cache-Control', 'private, no-store');
+  if (result.error) {
+    const response = parcelErrorResponse(result.error);
+    return res.status(response.status).json(response.body);
+  }
+  res.set({ 'Content-Type': result.mime, 'X-Content-Type-Options': 'nosniff' });
+  return res.send(result.content);
+}
+
 export async function getParcelCollectionPhotoRecord(req, res) {
   if (!ensureValidParcelId(req, res)) return;
-  const result = await getStaffParcelCollectionPhoto(req.user, req.params.parcelId);
+  const result = await getStaffParcelCollectionPhoto(req.user, req.params.parcelId, req.query.history_event);
   if (result.error) {
     const response = parcelErrorResponse(result.error);
     return res.status(response.status).json(response.body);
@@ -159,7 +184,8 @@ export async function updateParcelRecordStatus(req, res) {
   const result = await updateParcelStatus({
     requester: req.user,
     parcelId: req.params.parcelId,
-    status: req.body.status
+    status: req.body.status,
+    reason: req.body.reason
   });
 
   if (result.error) {

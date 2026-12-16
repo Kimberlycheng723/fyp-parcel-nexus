@@ -2,12 +2,14 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AccountSettings } from './AccountSettings.jsx';
 import { ModalBackdrop } from './ModalBackdrop.jsx';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 
 export function AccountSettingsModal({ onClose, returnFocus, initialSection, focusActiveSessions }) {
   const root = useRef(null), close = useRef(onClose);
   close.current = onClose;
   function dismiss() {
-    if (root.current?.querySelector('.account-settings-page')?.getAttribute('aria-busy') !== 'true') close.current();
+    if (root.current?.querySelector('.account-settings-page')?.getAttribute('aria-busy') !== 'true'
+      && !blockUnsavedDismissal(root.current)) close.current();
   }
   useEffect(() => {
     const previous = returnFocus || document.activeElement;

@@ -49,6 +49,11 @@ button:disabled {
   cursor: not-allowed;
 }
 
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+
 img,
 svg,
 video,

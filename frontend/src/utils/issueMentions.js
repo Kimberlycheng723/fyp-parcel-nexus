@@ -34,7 +34,3 @@ export function getIssueMentionSearch(text, cursor, mentions = []) {
   return { query: match[1], start, end: cursor };
 }
 
-export function issueStaffInitials(person) {
-  return (person.name || person.role || '?').trim().split(/\s+/).slice(0, 2)
-    .map(part => [...part][0]).join('').toUpperCase();
-}

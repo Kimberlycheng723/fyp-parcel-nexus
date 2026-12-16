@@ -7,9 +7,24 @@ redirects. The backend remains authoritative for authorization and parcel data.
 No browser request goes directly to Google, and no provider credentials are
 included in the frontend.
 
+## Admin availability control
+
+Admin > System Configuration > AI Assistant contains the Resident AI Assistant
+switch, with Save changes and Cancel. It is enabled by default. Changes are stored
+server-side and audited; API keys and models are not exposed on this form.
+
+The floating assistant checks availability before mounting on resident pages,
+including verification. It listens for live setting changes, refreshes on reconnect
+and window focus, and rechecks every 30 seconds while visible. Disabling unmounts
+the conversation and cancels pending client requests. Every submitted message or
+quick question rechecks availability, including shortcuts that use resident APIs.
+If availability cannot be checked, the launcher stays hidden.
+
 ## Conversation behavior
 
-- Suggestions and typed questions use the same request flow.
+- The four [quick questions](./chatbot-reply-examples.md) also work when typed.
+  They use the resident parcel and issue APIs or the guided report form handoff;
+  other questions go to the chatbot API.
 - Enter sends; Shift+Enter inserts a newline; IME composition does not send.
 - Requests contain only `message` and `history`. The input is limited to 2000
   characters. Context includes only completed user/assistant pairs, newest first
@@ -36,8 +51,6 @@ parcel collection, disputes, account edits, and other changes.
 ## Automated checks
 
 ```sh
-npm run test:chatbot --workspace frontend
-node --test frontend/tests/audit.test.js frontend/tests/chatbot.test.js
 npm run build --workspace frontend
 git diff --check
 ```

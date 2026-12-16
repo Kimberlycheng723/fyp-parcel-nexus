@@ -71,7 +71,7 @@ export async function findOrCreateUnitByCode(fullUnitCode, client = pool) {
   return createdUnitResult.rows[0];
 }
 
-export async function searchUnits({ search }) {
+export async function searchUnits({ search, requireResident = false }) {
   const searchText = normalizeRequiredString(search);
 
   if (!searchText) {
@@ -95,14 +95,15 @@ export async function searchUnits({ search }) {
         ON resident.unit_id = units.unit_id
         AND resident.role = 'RESIDENT'
         AND resident.status IN ('PENDING_ACTIVATION', 'ACTIVE')
-      WHERE LOWER(units.full_unit_code) LIKE LOWER($1)
+      WHERE (LOWER(units.full_unit_code) LIKE LOWER($1)
         OR LOWER(units.block) LIKE LOWER($1)
         OR LOWER(units.floor) LIKE LOWER($1)
-        OR LOWER(units.unit_number) LIKE LOWER($1)
+        OR LOWER(units.unit_number) LIKE LOWER($1))
+        AND (NOT $2::boolean OR resident.user_id IS NOT NULL)
       ORDER BY units.full_unit_code ASC
       LIMIT 20
     `,
-    [`%${searchText}%`]
+    [`%${searchText}%`, requireResident]
   );
 
   return {

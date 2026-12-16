@@ -1,0 +1,28 @@
+/* Reserve a right-edge rail so overlay scrollbars never cover controls or text. */
+:is(.parcel-workspace-shell, .workspace-theme-surface) :where(
+  .staff-dispute-modal-body, .dispute-edit-modal-body,
+  .guard-collection-panel-body, .analytics-report-body, .chatbot-transcript,
+  .admin-issue-detail-summary,
+  .issue-mention-picker [role=listbox], .issue-handler-popover,
+  .parcel-filter-menu, .issue-parcel-results, .ops-unresolved-table-scroll
+) {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--workspace-border-hover) transparent;
+}
+
+:is(.parcel-workspace-shell, .workspace-theme-surface) :is(
+  .sidebar-nav, .account-settings-sidebar, .account-settings-pane, .profile-country-menu ul,
+  .parcel-management-page .parcel-filter-menu, .parcel-modal-dropdown,
+  .parcel-details-dialog, .parcel-details-body, .parcel-edit-body, .parcel-edit-modal-backdrop,
+  .staff-conversation-list, .dispute-conversation-list, .admin-issue-detail-tab-content,
+  .is-fit-viewport .resident-issue-column:last-child,
+  .admin-disputes-filters [data-filter="assignment"] .parcel-filter-menu,
+  .audit-action-options, .audit-details-dialog, .audit-details-body,
+  .mobile-filter-body:has(.parcel-filter-controls, .admin-disputes-selects [data-filter="assignment"], .audit-action-list)
+) {
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar { display: none; }
+}

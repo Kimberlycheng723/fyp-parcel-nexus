@@ -6,6 +6,28 @@
 }
 .parcel-page-actions { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .workspace-page-heading-actions:has(> .parcel-page-actions) {
+    flex: 0 0 100%;
+    margin-inline-start: 0;
+  }
+  .workspace-page-heading-actions > .parcel-page-actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    margin-inline-start: 0;
+  }
+  .workspace-page-heading-actions .parcel-page-actions > button {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+  .parcel-page-actions > button > svg { flex-shrink: 0; }
+}
+
 .parcel-management-header {
   display: flex;
   align-items: flex-start;
@@ -149,7 +171,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 18px;
   flex-wrap: wrap;
 }
 
@@ -190,6 +211,7 @@
 
 .parcel-filter-dropdown {
   position: relative;
+  min-width: 0;
 }
 
 .parcel-filter-trigger {
@@ -223,10 +245,11 @@
 .parcel-filter-trigger svg { flex: 0 0 auto; color: var(--workspace-dark-muted, #68727e); }
 
 .parcel-filter-trigger.open,
-.parcel-filter-trigger:hover {
-  border-color: #9aa9b8;
-  background: var(--workspace-dark-soft, #f7f7f8);
+.parcel-filter-trigger:not(:disabled):hover {
+  border-color: var(--workspace-filter-border);
+  background: var(--workspace-search);
 }
+.parcel-filter-trigger:disabled { opacity: .55; cursor: default; }
 
 .parcel-filter-menu {
   position: absolute;
@@ -238,11 +261,12 @@
   max-width: calc(100vw - 32px);
   max-height: min(320px, 60dvh);
   overflow-y: auto;
-  border: 1px solid var(--workspace-dark-border, #d8dde3);
+  border: 1px solid var(--workspace-border);
   border-radius: 6px;
-  background: var(--workspace-dark-surface, #fff);
+  background: var(--workspace-surface);
   box-shadow: 0 16px 34px rgba(8, 16, 28, 0.14);
   padding: 5px;
+  translate: var(--filter-menu-shift, 0px) 0;
 }
 
 .parcel-filter-menu button {
@@ -264,14 +288,14 @@
 }
 
 .parcel-filter-menu button:hover {
-  background: var(--workspace-dark-soft, #f4f7fa);
+  background: var(--workspace-search);
 }
 .parcel-filter-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parcel-filter-menu button > svg { flex: 0 0 auto; }
 
 .parcel-filter-menu button.active {
-  background: var(--workspace-accent-soft, #f0edff);
-  color: var(--workspace-dark-ink, #27313d);
+  background: var(--workspace-accent-soft);
+  color: var(--workspace-ink);
 }
 
 .parcel-toolbar-actions {
@@ -315,7 +339,7 @@
   border-radius: 10px;
   background: var(--workspace-dark-surface, #fff);
 }
-.parcel-management-page > .parcel-table-card { margin-top: 20px; }
+.parcel-management-page > .parcel-table-card { margin-top: var(--toolbar-results-gap); }
 
 .parcel-table-topline {
   display: flex;
@@ -490,6 +514,7 @@
   overflow: hidden;
 }
 
+.parcel-courier-badge.is-generic { background: var(--workspace-accent-soft); color: var(--workspace-sidebar-focus); }
 .parcel-courier-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .parcel-mobile-details .parcel-courier-identity { display: flex; grid-template-columns: none; gap: 8px; }
 
@@ -524,6 +549,11 @@
 .parcel-status-badge.collected {
   background: #dcf7e8;
   color: #126a36;
+}
+
+.parcel-status-badge.in-review {
+  background: var(--workspace-accent-surface);
+  color: var(--workspace-nav-accent);
 }
 
 .parcel-row-actions {
@@ -601,6 +631,10 @@
 .parcel-empty-cell span {
   margin-top: 6px;
 }
+.parcel-list-empty { display: grid; justify-items: center; gap: 8px; padding: 16px; }
+.parcel-empty-cell > .parcel-list-empty { position: sticky; left: 16px; width: min(100%, calc(100cqi - 32px)); }
+.parcel-empty-art { position: relative; overflow: hidden; mix-blend-mode: multiply; }
+.parcel-empty-art img { position: absolute; inset: 50% auto auto 50%; width: 250%; max-width: none; transform: translate(-50%, -48%); }
 
 .parcel-table-footer {
   display: flex;
@@ -659,50 +693,7 @@
   top: 14px;
   right: 0;
   z-index: 30;
-  display: inline-flex;
-  max-width: min(380px, calc(100vw - 48px));
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--workspace-dark-border, #d8dde3);
-  border-radius: 10px;
-  background: var(--workspace-dark-surface, #fff);
-  box-shadow: 0 16px 40px rgba(8, 16, 28, 0.14);
-  color: var(--workspace-dark-ink, #1f2730);
-  padding: 10px 12px 10px 14px;
-  font-size: var(--font-size-secondary);
-  font-weight: var(--weight-bold);
   animation: toast-in 180ms ease both;
-}
-
-.parcel-management-toast.success {
-  border-color: #cdebd8;
-  background: var(--workspace-dark-soft, #f7fdf9);
-  color: #176b35;
-}
-
-.parcel-management-toast.error {
-  border-color: #f0cbc7;
-  background: var(--workspace-dark-soft, #fff8f7);
-  color: #9f1f18;
-}
-
-.parcel-management-toast.info {
-  border-color: var(--workspace-dark-border, #cfe2ff);
-  background: var(--workspace-dark-soft, #f7fbff);
-  color: #0b4f86;
-}
-
-.parcel-management-toast button {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: currentColor;
 }
 
 .parcel-management-modal-backdrop {
@@ -913,7 +904,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   from { transform: translateX(30px); opacity: .5; }
   to { transform: translateX(0); opacity: 1; }
 }
-@media (max-width: 640px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .parcel-management-modal.parcel-side-panel { width: 100vw; border: 0; }
   .parcel-side-panel > header { padding: 20px 16px; }
   .parcel-side-panel :is(.parcel-management-details-grid, .parcel-edit-body) { padding: 20px 16px; }
@@ -1123,23 +1114,6 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   font-weight: var(--weight-bold);
 }
 
-.parcel-edit-photo-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-
-.parcel-edit-photo-actions .secondary-button {
-  min-height: 38px;
-  gap: 7px;
-  padding: 0 13px;
-  font-size: var(--font-size-label);
-}
-
-.parcel-edit-photo-actions .danger-lite {
-  color: #ba2d25;
-}
-
 .parcel-edit-modal footer {
   display: flex;
   flex: 0 0 auto;
@@ -1164,16 +1138,16 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   text-align: center;
 }
 
-.parcel-confirm-icon {
-  display: inline-flex;
-  width: 62px;
-  height: 62px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--workspace-dark-soft, #fff0ef);
-  color: #d93025;
+.parcel-delete-confirm-art {
+  display: block;
+  width: 104px;
+  max-width: 100%;
+  margin-inline: auto;
+  aspect-ratio: 141 / 140;
+  object-fit: contain;
+  mix-blend-mode: multiply;
 }
+:root[data-workspace-theme=dark] .parcel-delete-confirm-art { filter: invert(1); mix-blend-mode: screen; }
 
 .parcel-confirm-modal h2 {
   margin: 14px 0 10px;
@@ -1200,7 +1174,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   padding: 0 18px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1023px) {
   .parcel-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1210,7 +1184,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   }
 }
 
-@media (min-width: 641px) and (max-width: 1180px) {
+@media (min-width: 600px) and (max-width: 1023px) {
   .parcel-management-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -1240,13 +1214,13 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   }
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .parcel-page-bell {
     display: none;
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .parcel-management-header {
     margin: -18px -10px 0;
     padding: 18px 10px;
@@ -1343,7 +1317,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .parcel-table-card {
     overflow: visible;
   }
@@ -1501,23 +1475,22 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-management-page { container: parcel-page / inline-size; }
 .parcel-management-toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 420px) minmax(0, 464px);
+  grid-template-columns: minmax(220px, 420px) minmax(0, 1fr) auto;
+  grid-template-areas: 'search filters actions';
   align-items: center;
   justify-content: start;
   gap: 12px;
 }
-.parcel-management-toolbar .parcel-management-search { width: 100%; margin: 0; }
-.parcel-management-toolbar.has-export { grid-template-columns: minmax(220px, 420px) minmax(0, 1fr) auto; }
-.parcel-management-toolbar .parcel-export-button {
-  min-height: 36px;
-  margin-left: auto;
+.parcel-management-toolbar .parcel-management-search { grid-area: search; width: 100%; min-width: 0; margin: 0; }
+.parcel-search-actions { grid-area: actions; display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.parcel-search-actions :is(.parcel-lens-button, .parcel-export-button) {
   gap: 8px;
   padding: 0 12px;
   border-radius: 6px;
-  font-size: var(--font-size-label);
   white-space: nowrap;
 }
 .parcel-filter-controls {
+  grid-area: filters;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) 40px;
   gap: 10px;
@@ -1525,7 +1498,7 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   width: 100%;
   max-width: 464px;
 }
-.parcel-filter-controls .parcel-reset-button {
+:is(.parcel-filter-controls, .room-filter-panel, .trace-finder-filter-row, .admin-disputes-selects, .audit-filter-panel) .parcel-reset-button {
   display: inline-grid;
   place-items: center;
   width: 40px;
@@ -1536,8 +1509,8 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   color: var(--workspace-muted);
   cursor: pointer;
 }
-.parcel-filter-controls .parcel-reset-button:hover { background: var(--workspace-search); color: var(--workspace-ink); }
-.parcel-filter-controls .parcel-reset-button:focus-visible { outline: 2px solid var(--field-focus, #808080); outline-offset: 2px; }
+:is(.parcel-filter-controls, .room-filter-panel, .trace-finder-filter-row, .admin-disputes-selects, .audit-filter-panel) .parcel-reset-button:hover { background: var(--workspace-search); color: var(--workspace-ink); }
+:is(.parcel-filter-controls, .room-filter-panel, .trace-finder-filter-row, .admin-disputes-selects, .audit-filter-panel) .parcel-reset-button:focus-visible { outline: 2px solid var(--field-focus, #808080); outline-offset: 2px; }
 .parcel-filter-controls .parcel-filter-dropdown { min-width: 0; width: 100%; }
 .parcel-filter-controls [data-filter="room"] .parcel-filter-menu { left: auto; right: 0; }
 .parcel-filter-feedback {
@@ -1552,13 +1525,16 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-filter-feedback:empty { display: none; }
 .parcel-filter-feedback [role="alert"] { color: var(--danger); overflow-wrap: anywhere; }
 @container parcel-page (max-width: 980px) {
-  .parcel-management-toolbar { grid-template-columns: minmax(0, 1fr); }
-  .parcel-management-toolbar.has-export { grid-template-columns: minmax(0, 1fr) auto; }
-  .parcel-management-toolbar.has-export .parcel-management-search { grid-column: 1 / -1; }
+  .parcel-management-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'search actions' 'filters filters';
+  }
 }
 @container parcel-page (max-width: 600px) {
-  .parcel-management-toolbar.has-export .parcel-filter-controls { grid-column: 1 / -1; }
-  .parcel-management-toolbar .parcel-export-button { grid-column: -2 / -1; min-height: 40px; }
+  .parcel-management-toolbar.has-export {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'actions';
+  }
   .parcel-filter-controls { grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; gap: 10px; max-width: none; }
   .parcel-filter-controls .parcel-reset-button { width: 44px; height: 44px; min-height: 44px; }
   .parcel-management-toolbar :is(.parcel-management-search, .parcel-filter-trigger) { height: 44px; }
@@ -1592,11 +1568,120 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 .parcel-sort-header svg { flex-shrink: 0; }
 .parcel-sort-header:hover, .parcel-sort-header.is-active { color: var(--workspace-ink); }
 .parcel-sort-header:focus-visible { outline: 2px solid var(--field-focus, #808080); outline-offset: 3px; }
-.parcel-mobile-date-sort { display: flex; gap: 24px; color: var(--workspace-muted); font-size: var(--font-size-label); }
 
-@media (min-width: 761px) and (max-width: 1100px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .parcel-management-toolbar:has(> .parcel-search-actions) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'filters' 'actions';
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1023px) and (not ((max-height: 500px) and (hover: none) and (pointer: coarse))) {
   .parcel-table-footer { padding: 14px 16px; }
   .parcel-table-footer > span { flex-shrink: 0; }
   .parcel-pagination { margin: 0 auto; }
   .parcel-rows-select { width: auto; flex-shrink: 0; }
 }
+
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  :root body .parcel-workspace-shell .parcel-phone-page .parcel-management-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'search actions';
+    gap: 8px;
+  }
+
+  :root body .parcel-workspace-shell .parcel-phone-page .parcel-search-actions .mobile-filter-toggle {
+    margin: 0;
+    width: var(--toolbar-control-height);
+    height: var(--toolbar-control-height);
+    border: 1px solid var(--workspace-border);
+    border-radius: 8px;
+    background: var(--workspace-surface);
+  }
+  :root body .parcel-workspace-shell .parcel-phone-page .parcel-search-actions .mobile-filter-toggle[aria-expanded=true] { background: var(--workspace-accent-soft); }
+  .parcel-phone-page .parcel-management-search input { text-overflow: ellipsis; }
+
+}
+
+/* Phones and tablets: parcels show as one list of cards separated by lines. */
+@media (max-width: 1023px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  .parcel-workspace-shell .parcel-table-card.parcel-phone-cards {
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+  }
+  .parcel-phone-cards .parcel-table-scroll { display: none; }
+  .parcel-phone-cards .parcel-mobile-card-list {
+    display: grid;
+    gap: 0;
+    padding: 0;
+    border: 1px solid var(--workspace-border);
+    border-radius: 8px;
+    background: var(--workspace-surface);
+  }
+  .parcel-workspace-shell .parcel-phone-cards .parcel-mobile-card {
+    display: grid;
+    grid-template: auto auto / minmax(0, 1fr) 36px;
+    align-items: start;
+    column-gap: 6px;
+    row-gap: 6px;
+    padding: 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .parcel-workspace-shell .parcel-phone-cards .parcel-mobile-card + .parcel-mobile-card { border-top: 1px solid var(--workspace-border); }
+  .parcel-phone-cards .parcel-mobile-card:focus-visible { outline-offset: -2px; }
+  .parcel-phone-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 24px;
+    gap: 6px;
+  }
+  .parcel-phone-card-heading strong {
+    min-width: 0;
+    color: var(--workspace-ink);
+    font-size: var(--font-size-control);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .parcel-phone-card-heading .parcel-status-badge {
+    flex-shrink: 0;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 999px;
+    font-size: var(--font-size-badge);
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .parcel-phone-card-heading .parcel-status-badge::before {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 5px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+  }
+  .parcel-phone-card-body {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .parcel-phone-card-body > .parcel-courier-identity { margin-block-start: 3px; }
+  .parcel-phone-card-body .parcel-courier-badge { flex-basis: 36px; width: 36px; height: 34px; }
+  .parcel-phone-card-body dl { display: grid; gap: 3px; margin: 0; color: var(--workspace-ink); font-size: var(--font-size-secondary); }
+  .parcel-phone-card-body dl > div { display: flex; flex-wrap: wrap; column-gap: 4px; }
+  .parcel-phone-card-body dt { color: var(--workspace-muted); }
+  .parcel-phone-card-body dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+  .parcel-phone-cards .parcel-mobile-card > .parcel-row-actions { grid-area: 1 / 2 / 3; align-self: start; align-items: flex-start; height: 0; z-index: 1; }
+  .parcel-phone-cards .parcel-mobile-card > .parcel-row-actions > button { width: 44px; height: 44px; border: 0; margin-inline: -4px; }
+  .parcel-phone-cards .parcel-mobile-card > .parcel-row-actions > button svg { align-self: flex-start; margin-top: 4px; }
+  .parcel-phone-cards .compact-table-footer { border: 0; margin-top: 8px; background: transparent; }
+}
+

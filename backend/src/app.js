@@ -1,4 +1,6 @@
 import cors from "cors";
+import collectionPolicyRoutes from './routes/collectionPolicy.routes.js';
+import condominiumInformationRoutes from './routes/condominiumInformation.routes.js';
 import express from "express";
 import helmet from "helmet";
 
@@ -44,6 +46,8 @@ app.use("/api", parcelCollectionRoutes);
 app.use("/api/parcels", parcelRoutes);
 app.use("/api/parcel-trace", parcelTraceRoutes);
 app.use("/api/parcel-rooms", parcelRoomRoutes);
+app.use('/api/collection-policy', collectionPolicyRoutes);
+app.use('/api/condominium-information', condominiumInformationRoutes);
 app.use("/api/parcel-registration", parcelRegistrationRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/resident", residentParcelRoutes);
