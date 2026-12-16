@@ -29,24 +29,15 @@ self.addEventListener("push", (event) => {
     },
     tag: payload.data?.notification_id
       ? `parcel-nexus-${payload.data.notification_id}`
-      : undefined
+      : undefined,
+    // Shown on the right on macOS and as the large icon on Windows and Android.
+    icon: "/parcel-nexus-logo-192.png?v=orange",
+    // Buttons show on Windows and Android, and under "Options" on macOS. Clicking opens data.url either way.
+    actions: payload.data?.action_label ? [{ action: "open", title: payload.data.action_label }] : []
   };
 
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: "window", includeUncontrolled: true })
-      .then((windowClients) => {
-        const hasFocusedParcelNexusWindow = windowClients.some(
-          (client) => client.visibilityState === "visible" && client.focused === true
-        );
-
-        if (hasFocusedParcelNexusWindow) {
-          return undefined;
-        }
-
-        return self.registration.showNotification(title, options);
-      })
-  );
+  // Show the banner even in the foreground for the demo screenshot.
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {

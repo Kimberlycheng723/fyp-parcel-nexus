@@ -1,35 +1,59 @@
-import { AlertCircle, Box, Building2, Check, ChevronDown, ChevronRight, Download, FileText, Filter, LogIn, Search, Users, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertCircle, ChevronDown, ChevronRight, Download, FileText, Filter, KeyRound, Lock, MessageSquare, Package, QrCode, Search, Settings, Users, X } from "lucide-react";
+import { RequestError } from '../components/RequestError.jsx';
+import auditEmptyArt from '../assets/audit-trail-empty.png';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { Spinner } from "../components/Spinner.jsx";
+import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { ParcelFilterDropdown } from "../components/ParcelFilterDropdown.jsx";
+import { DateRangeFilter } from '../components/DateRangeFilter.jsx';
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
+import { useFilterMenuAlignment } from "../hooks/useFilterMenuAlignment.js";
+import { useListSessionState } from '../hooks/useListSessionState.js';
 import { exportAuditLogs, getAuditLogs } from "../services/api.js";
-import { auditDayHeading, auditDayKey, auditDescription, auditEntityReference, auditExportFilename, auditLabel, auditMetadataRows, auditRelativeTime, malaysiaAuditDate } from "../utils/audit.js";
+import { auditActionCategory, auditActionGroups, auditActorName, auditDateRange, auditDayHeading, auditDayKey, auditExportFilename, auditLabel, auditSummary, malaysiaAuditTime } from "../utils/audit.js";
+import { auditActionDetailRows, auditDetailHeader } from '../utils/auditDetails.js';
+import { navigate } from '../utils/navigation.js';
 import "../styles/audit-trail.css";
 
-const DEFAULT_FILTERS = { search: "", date: "", actions: [], role: "" };
+const DEFAULT_FILTERS = { search: "", preset: "month", from: "", to: "", actions: [], role: "" };
+const DATE_OPTIONS = [{ value: "today", label: "Today" }, { value: "week", label: "Last 7 days" },
+  { value: "month", label: "Last 30 days" }, { value: "custom", label: "Custom Range" }];
 
-function ActionIcon({ log }) {
-  const action = log.action?.toLowerCase() || "";
-  const type = log.entity_type?.toUpperCase();
-  const positive = /collected|resolved|activated/.test(action) && !action.includes("deactivated");
-  const Icon = positive ? Check : type === "PARCEL_ROOM" ? Building2 : type === "PARCEL" ? Box : type === "DISPUTE" ? AlertCircle : ['ACCOUNT', 'USER_ACCOUNT'].includes(type) ? Users : LogIn;
-  return <span className={`audit-action-icon ${positive ? "positive" : type === "DISPUTE" ? "dispute" : "standard"}`}><Icon size={16} aria-hidden="true" /></span>;
+const CATEGORY_ICONS = {
+  Authentication: KeyRound,
+  "User Management": Users,
+  Parcels: Package,
+  Collections: QrCode,
+  Issues: MessageSquare,
+  Configuration: Settings,
+  Exports: Download,
+  Other: FileText
+};
+
+function ActionIcon({ category }) {
+  const Icon = CATEGORY_ICONS[category];
+  return <span className="audit-action-icon" role="img" aria-label={category} title={category}><Icon size={16} aria-hidden="true" /></span>;
 }
 
-function ActionFilter({ options, selected, onChange }) {
+function ActionFilter({ options, selected, onChange, inline = false }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const container = useRef(null);
   const trigger = useRef(null);
+  const menu = useRef(null);
+  const groups = auditActionGroups(options, search);
+  useFilterMenuAlignment(menu, open, selected.length);
+  const close = useCallback(() => { setOpen(false); setSearch(""); }, []);
   useEffect(() => {
     if (!open) return undefined;
     function closeOutside(event) {
-      if (!container.current?.contains(event.target)) setOpen(false);
+      if (!container.current?.contains(event.target)) close();
     }
     function escape(event) {
-      if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); }
+      if (event.key === "Escape") { close(); trigger.current?.focus(); }
     }
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("keydown", escape);
@@ -37,20 +61,26 @@ function ActionFilter({ options, selected, onChange }) {
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("keydown", escape);
     };
-  }, [open]);
+  }, [close, open]);
 
   return (
     <div className="audit-action-filter" ref={container} onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      if (!inline && !event.currentTarget.contains(event.relatedTarget)) close();
     }}>
-      <button className="audit-control" ref={trigger} type="button" aria-expanded={open} aria-controls="audit-action-options" onClick={() => setOpen(!open)}>
-        <Filter size={15} aria-hidden="true" /> Actions {selected.length > 0 && <span className="audit-filter-count">{selected.length}</span>} <ChevronDown size={14} aria-hidden="true" />
-      </button>
-      {open && <fieldset className="audit-action-options" id="audit-action-options">
-        <legend className="sr-only">Filter audit actions</legend>
-        <div className="audit-action-options-heading"><strong>Actions</strong><button type="button" disabled={!selected.length} onClick={() => onChange([])}>Clear</button></div>
-        {options.length === 0 ? <p>Actions will appear after logs load.</p> : options.map((action) => (
+      {!inline && <button className={`parcel-filter-trigger${open ? " open" : ""}`} ref={trigger} type="button" aria-expanded={open} aria-controls={open ? "audit-action-options" : undefined} onClick={open ? close : () => setOpen(true)}>
+        <Filter size={15} aria-hidden="true" /><span className="parcel-filter-context">Actions:</span><strong>{selected.length ? `${selected.length} selected` : "All"}</strong><ChevronDown size={14} aria-hidden="true" />
+      </button>}
+      {(open || inline) && <fieldset ref={menu} className={`audit-action-options${inline ? ' audit-action-list' : ''}`} id="audit-action-options">
+        <legend className={inline ? undefined : 'sr-only'}>{inline ? 'Actions' : 'Filter audit actions'}</legend>
+        <div className="audit-action-options-top">
+          <div className="filter-menu-search audit-action-search"><Search size={14} aria-hidden="true" />
+            <input type="search" aria-label="Search actions" placeholder="Search actions" autoFocus={!inline} value={search} onChange={event => setSearch(event.target.value)} />
+          </div>
+        </div>
+        {groups.length === 0 ? <p role="status">No matching actions</p> : groups.map(([name, actions]) => (
+          <section key={name} aria-label={name}><h3><ActionIcon category={name} />{name}</h3>{actions.map(action => (
           <label key={action}><input type="checkbox" checked={selected.includes(action)} onChange={() => onChange(selected.includes(action) ? selected.filter((item) => item !== action) : [...selected, action])} />{auditLabel(action)}</label>
+          ))}</section>
         ))}
       </fieldset>}
     </div>
@@ -59,38 +89,52 @@ function ActionFilter({ options, selected, onChange }) {
 
 function AuditDetails({ log, onClose }) {
   const dialog = useRef(null);
-  const metadata = auditMetadataRows(log.metadata, { entityType: log.entity_type });
+  const metadata = auditActionDetailRows(log);
+  const { actor, record, href, time } = auditDetailHeader(log);
   useEffect(() => {
     const element = dialog.current;
+    const trigger = document.activeElement;
     element.showModal();
-    return () => element.close();
+    element.focus(); // focus the panel itself, so the close button doesn't open with a focus box
+    return () => { element.close(); if (trigger?.isConnected) trigger.focus(); };
   }, []);
-  const details = [
-    ["Date & time", malaysiaAuditDate(log.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit" })],
-    ["Performed by", log.actor?.name || log.actor?.email || "Not available"],
-    ["Role", auditLabel(log.actor?.role)],
-    ["Entity type", auditLabel(log.entity_type)],
-    ["Entity reference", log.entity_type === "PARCEL_ROOM" ? auditEntityReference(log) : log.entity_reference || "Not available"],
-    ...(log.entity_type === "PARCEL_ROOM" ? [] : [["Record ID", log.entity_id || "Not available"]])
-  ];
-  return <dialog ref={dialog} className="audit-details-dialog" aria-labelledby="audit-details-title" onCancel={onClose}>
-    <header><div><span>ACTIVITY DETAILS</span><h2 id="audit-details-title">{auditLabel(log.action)}</h2></div><button type="button" className="audit-icon-button" autoFocus onClick={onClose} title="Close details" aria-label="Close details"><X size={18} /></button></header>
+  return <dialog ref={dialog} tabIndex={-1} className="audit-details-dialog" aria-labelledby="audit-details-title" onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => {
+      if (event.target !== event.currentTarget) return;
+      const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+    }}>
+    <header><h2 id="audit-details-title"><ActionIcon category={auditActionCategory(log.action)} />{auditLabel(log.action)}</h2><button type="button" className="audit-details-close" onClick={onClose} title="Close details" aria-label="Close details"><X size={18} /></button></header>
     <div className="audit-details-body">
-      <dl>{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <h3>Details</h3><p>{auditDescription(log)}</p>
-      <h3>Additional information</h3>
-      {metadata.length > 0 ? <dl>{metadata.map((row, index) => <div key={`${row.label}-${index}`}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl> : <p className="audit-muted">No additional information recorded.</p>}
+      <dl className="audit-details-record">
+        <div><dt>Date and time</dt><dd>{time}</dd></div>
+        <div><dt>Performed by</dt><dd>{actor}</dd></div>
+        <div><dt>Affected record</dt><dd>{href ? <a href={href} onClick={event => {
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault(); onClose(); navigate(href);
+        }}>{record}</a> : record}</dd></div>
+      </dl>
+      <section className="audit-details-fields" aria-labelledby="audit-action-details-heading">
+        <h3 id="audit-action-details-heading">Details</h3>
+        {metadata.length ? <dl>{metadata.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.items
+            ? <ul>{row.items.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul> : row.value}</dd></div>)}</dl>
+          : <p>No additional details recorded.</p>}
+      </section>
     </div>
-    <footer><button type="button" className="secondary-button" onClick={onClose}>Close</button></footer>
+    <footer className="audit-details-footer">
+      <Lock size={14} aria-hidden="true" />
+      <span>Audit entries are read-only and cannot be edited or deleted.</span>
+    </footer>
   </dialog>;
 }
 
 export function AuditTrailPage() {
   const { user } = useAuth();
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const owner = `${user.user_id}:${user.role}`;
+  const [search, setSearch] = useListSessionState(owner, 'audit:search', '');
+  const [filters, setFilters] = useListSessionState(owner, 'audit:filters', DEFAULT_FILTERS);
+  const [page, setPage] = useListSessionState(owner, 'audit:page', 1);
+  const [limit, setLimit] = useListSessionState(owner, 'audit:pageSize', 10);
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [options, setOptions] = useState({ actions: [], roles: [] });
@@ -104,23 +148,43 @@ export function AuditTrailPage() {
   const [exportSuccess, setExportSuccess] = useState("");
   const exportController = useRef(null);
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
-  const hasFilters = Boolean(filters.search || filters.date || filters.actions.length || filters.role);
+  const hasFilters = Boolean(filters.search || filters.preset !== 'month' || filters.actions.length || filters.role);
+  const mobileLayout = useMobileFilterLayout();
+  const mobileFilters = useMobileFilters(filters.preset !== 'month' || filters.actions.length || filters.role);
+  const { from, to } = auditDateRange(filters.preset, filters);
+  const today = auditDayKey(new Date());
+  const dateReady = Boolean(from && to && from <= to && to <= today);
+
+  function changeSearch(value) {
+    setSearch(value);
+    setPage(1);
+  }
 
   useEffect(() => {
+    if (filters.search === search.trim()) return;
     const timer = window.setTimeout(() => {
       setFilters((current) => current.search === search.trim() ? current : { ...current, search: search.trim() });
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, filters.search, setFilters, setPage]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
     setForbidden(false);
-    getAuditLogs({ ...filters, page, limit }, { signal: controller.signal }).then((data) => {
+    if (!dateReady) {
+      setLogs([]); setPagination(null); setLoading(false);
+      return () => controller.abort();
+    }
+    getAuditLogs({ ...filters, from, to, page, limit }, { signal: controller.signal }).then((data) => {
       if (controller.signal.aborted) return;
+      const lastPage = Math.max(1, data.pagination?.total_pages || 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setLogs(data.audit_logs || []);
       setPagination(data.pagination);
       setOptions(data.filter_options || { actions: [], roles: [] });
@@ -132,7 +196,7 @@ export function AuditTrailPage() {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [filters, page, limit, retry, user?.user_id]);
+  }, [filters, from, to, dateReady, page, limit, retry, user?.user_id]);
 
   useEffect(() => () => exportController.current?.abort(), []);
 
@@ -142,23 +206,15 @@ export function AuditTrailPage() {
     setExportSuccess("");
   }
 
-  function resetFilters() {
-    setSearch("");
-    setFilters(DEFAULT_FILTERS);
-    setPage(1);
-    setExportError("");
-    setExportSuccess("");
-  }
-
   async function downloadCsv() {
-    if (!isAdmin || exporting) return;
+    if (!isAdmin || exporting || !dateReady) return;
     const controller = new AbortController();
     exportController.current = controller;
     setExporting(true);
     setExportError("");
     setExportSuccess("");
     try {
-      const result = await exportAuditLogs(filters, { signal: controller.signal });
+      const result = await exportAuditLogs({ ...filters, from, to }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
@@ -168,7 +224,6 @@ export function AuditTrailPage() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportSuccess("CSV download started.");
     } catch (requestError) {
       if (!controller.signal.aborted) setExportError(requestError.message || "Unable to export the Audit Trail.");
     } finally {
@@ -183,35 +238,63 @@ export function AuditTrailPage() {
     groups.at(-1).logs.push(log);
   });
 
+  const exportDisabled = exporting || loading || !dateReady || !pagination?.total || Boolean(error) || search.trim() !== filters.search;
+  const exportButton = (mobile = false) => (
+    <button className={`secondary-button audit-export-button${mobile ? " audit-export-mobile" : ""}`} type="button"
+      disabled={exportDisabled} onClick={downloadCsv} aria-busy={exporting} aria-label={mobile ? "Export" : undefined} title={mobile ? "Export" : undefined}>
+      <Download size={16} aria-hidden="true" />
+      {!mobile && <span className="export-label">Export</span>}
+    </button>
+  );
+
   return <ProtectedLayout profile={user}>
     <section className="audit-page compact-data-page">
       <div className="audit-filters" aria-label="Audit Trail filters">
-        <label className="audit-search audit-control"><span className="sr-only">Search audit logs</span><Search size={17} aria-hidden="true" /><input type="search" maxLength={120} placeholder={user?.role === 'SUPER_ADMIN' ? 'Search account, email, actor or details...' : 'Search tracking, unit, actor, details...'} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button type="button" title="Clear search" aria-label="Clear search" onClick={() => setSearch("")}><X size={16} /></button>}</label>
-        <label className="audit-date audit-control"><span>Date</span><input aria-label="Date" type="date" value={filters.date} onChange={(event) => updateFilter("date", event.target.value)} /></label>
-        <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />
-        <label className="audit-role audit-control"><span className="sr-only">Role</span><select aria-label="Role" value={filters.role} onChange={(event) => updateFilter("role", event.target.value)}><option value="">All Roles</option>{(options.roles || []).map((role) => <option value={role} key={role}>{auditLabel(role)}</option>)}</select></label>
-        <button className="audit-icon-button" type="button" onClick={resetFilters} disabled={!hasFilters && !search} title="Reset filters" aria-label="Reset filters"><X size={18} /></button>
-        {isAdmin && <button className="secondary-button audit-export-button" type="button" disabled={exporting || loading || Boolean(error) || search.trim() !== filters.search} onClick={downloadCsv}>
-          {exporting ? <Spinner label="Exporting..." /> : <Download size={16} aria-hidden="true" />}{exporting ? 'Exporting...' : 'Export'}
-        </button>}
+        <div className="audit-search audit-control"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search audit logs" maxLength={120} placeholder={user?.role === 'SUPER_ADMIN' ? 'Search by Admin name or email' : 'Search by name, unit, tracking number or issue ID'} value={search} onChange={event => changeSearch(event.target.value)} /><MobileFilterToggle {...mobileFilters.toggle} /></div>
+        <MobileFilterPanel {...mobileFilters.panel} onReset={() => {
+          setFilters(current => ({ ...DEFAULT_FILTERS, search: current.search }));
+          setPage(1); setExportError(''); setExportSuccess('');
+        }}><div className="audit-filter-panel">
+        <DateRangeFilter className="audit-date" options={DATE_OPTIONS} value={filters.preset} customValue="custom"
+          from={filters.from} to={filters.to} max={today} onPreset={value => updateFilter('preset', value)}
+          onRange={(from, to) => {
+            setFilters(current => ({ ...current, preset: 'custom', from, to }));
+            setPage(1); setExportSuccess('');
+          }} />
+        {!mobileLayout && <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />}
+        <ParcelFilterDropdown id="role" className="audit-role" label="Role:" icon={Users}
+          options={[{ value: "", label: "All" }, ...(options.roles || []).map(role => ({ value: role, label: auditLabel(role) }))]}
+          value={filters.role} onChange={value => updateFilter("role", value)} />
+        {mobileLayout && mobileFilters.panel.open && <ActionFilter inline options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />}
+        {(filters.preset !== 'month' || filters.actions.length > 0 || filters.role) && <button className="parcel-reset-button desktop-filter-reset" type="button" onClick={() => { setFilters(current => ({ ...DEFAULT_FILTERS, search: current.search })); setPage(1); }} title="Clear filters" aria-label="Clear filters"><X size={16} aria-hidden="true" /></button>}
+        </div></MobileFilterPanel>
+        {isAdmin && exportButton()}
       </div>
 
-      {exportError && <div className="audit-error" role="alert">{exportError}</div>}
-      {exportSuccess && <p className="audit-export-success" role="status">{exportSuccess}</p>}
+      {exportError && <RequestError message={exportError} />}
 
       <div className="audit-log-region compact-table-frame" aria-busy={loading}>
-        <div className="audit-list-summary"><span>{loading ? "Loading activities..." : error ? "Audit Trail unavailable" : `${pagination?.total ?? 0} ${(pagination?.total ?? 0) === 1 ? "entry" : "entries"}`}</span></div>
-        {loading ? <div className="audit-state" role="status"><Spinner label="Loading audit logs..." /></div> : error ? <div className="audit-state audit-error" role="alert"><AlertCircle size={25} /><h2>{forbidden ? "Access restricted" : "Unable to load activities"}</h2><p>{error}</p>{!forbidden && <button type="button" className="secondary-button" onClick={() => setRetry((value) => value + 1)}>Retry</button>}</div> : logs.length === 0 ? <div className="audit-state"><FileText size={30} /><h2>{hasFilters ? "No matching activities" : "No activities recorded yet"}</h2><p>{hasFilters ? "Try another search, date, action, or role." : "Recorded operational activities will appear here."}</p>{hasFilters && <button className="secondary-button" type="button" onClick={resetFilters}>Reset filters</button>}</div> : <table className="audit-table system-compact-table">
+        {loading ? <div className="audit-state" role="status"><LoadingSkeleton label="Loading audit logs" variant="rows" /></div> : !dateReady ? <div className="audit-state"><h2>Choose a valid date range</h2><p>Select a start and end date in chronological order.</p></div> : error ? (
+          forbidden ? <div className="audit-state audit-error" role="alert"><AlertCircle size={25} aria-hidden="true" /><h2>Access restricted</h2><p>{error}</p></div>
+            : <RequestError message={error} onRetry={() => setRetry(value => value + 1)} />
+        ) : logs.length === 0 ? <div className="audit-state illustrated-empty-state">
+          <img className="audit-empty-art" src={auditEmptyArt} alt="" />
+          <h2 className="illustrated-empty-title">{hasFilters ? 'No matching activities' : 'No activities yet'}</h2>
+          <p className="illustrated-empty-description">{hasFilters ? 'Try adjusting your filters to see more results.' : 'Recorded activities will appear here.'}</p>
+        </div> : <table className="audit-table system-compact-table">
           <caption className="sr-only">Recorded operational activities</caption>
-          <thead><tr><th scope="col">Date & Time</th><th scope="col">Performed By / Role</th><th scope="col">Action / Entity</th><th scope="col">Details</th></tr></thead>
+          <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Performed by</th><th scope="col">Summary</th></tr></thead>
           {groups.map((group) => <tbody key={group.key}>
             <tr className="audit-date-group"><th colSpan={4} scope="rowgroup">{auditDayHeading(group.date)}</th></tr>
-            {group.logs.map((log) => <tr key={log.audit_log_id}>
-              <td data-label="Date & time"><time dateTime={log.created_at} title={malaysiaAuditDate(log.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}>{malaysiaAuditDate(log.created_at, { hour: "2-digit", minute: "2-digit", second: "2-digit", day: undefined, month: undefined, year: undefined })}</time><small>{auditRelativeTime(log.created_at)}</small></td>
-              <td data-label="Performed by"><strong>{log.actor?.name || log.actor?.email || "Not available"}</strong><small>{auditLabel(log.actor?.role)}</small></td>
-              <td data-label="Action"><div className="audit-action"><ActionIcon log={log} /><div><strong>{auditLabel(log.action)}</strong><small>{auditLabel(log.entity_type)}{(log.entity_reference || log.entity_id || log.entity_type === "PARCEL_ROOM") && <> - <span className="audit-reference">{auditEntityReference(log)}</span></>}</small></div></div></td>
-              <td data-label="Details"><div className="audit-row-details"><p>{auditDescription(log)}</p><button type="button" className="audit-icon-button" title="View activity details" aria-label={`View details: ${auditLabel(log.action)} ${auditEntityReference(log)}`} onClick={() => setSelected(log)}><ChevronRight size={17} /></button></div></td>
-            </tr>)}
+            {group.logs.map((log) => {
+              const summary = auditSummary(log);
+              return <tr className="audit-entry" key={log.audit_log_id} onClick={() => setSelected(log)}>
+              <td data-label="Time"><time dateTime={log.created_at}>{malaysiaAuditTime(log.created_at)}</time></td>
+              <td data-label="Action"><div className="audit-action"><ActionIcon category={auditActionCategory(log.action)} /><strong>{auditLabel(log.action)}</strong></div></td>
+              <td data-label="Performed by"><span className="audit-actor-label">Performed by: </span>{auditActorName(log.actor)}{log.actor?.role && log.actor.role !== "UNAUTHENTICATED" && <> <span className="audit-actor-role">&middot;&nbsp;{auditLabel(log.actor.role)}</span></>}</td>
+              <td data-label="Summary"><div className="audit-row-details"><span className="audit-reference table-ellipsis" title={summary}>{summary}</span><button type="button" className="audit-icon-button" title="View activity details" aria-label={`View details: ${auditLabel(log.action)} ${summary}`} onClick={event => { event.stopPropagation(); setSelected(log); }}><ChevronRight size={17} /></button></div></td>
+              </tr>;
+            })}
           </tbody>)}
         </table>}
         <CompactTablePagination pagination={pagination} shown={loading || error ? 0 : logs.length} page={page} pageSize={limit}

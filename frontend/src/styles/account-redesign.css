@@ -34,7 +34,7 @@
 .profile-crop-dialog footer { justify-content: flex-end; gap: 12px; margin-top: 16px; }
 .profile-crop-dialog footer button { min-height: 44px; }
 .profile-crop-error { margin: 12px 0 0; color: var(--workspace-status-overdue); font-size: 13px; }
-@media (max-width: 700px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .profile-crop-dialog { padding: 12px 16px 16px; }
   .profile-crop-dialog h2 { font-size: 16px; }
   .profile-crop-stage { width: min(100%, calc(100dvh - 188px)); }
@@ -111,14 +111,16 @@
 .account-settings-redesign .account-device-list { margin: 0; border-top: 1px solid var(--workspace-border); }
 .account-settings-redesign .account-device-list li { min-height: 90px; gap: 14px; padding: 18px 0; }
 .account-device-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.account-device-name { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.account-device-name strong { min-width: 0; }
 .account-settings-redesign .account-device-list strong { font-size: 14px; font-weight: 600; }
 .account-settings-redesign .account-device-list small { font-size: 13px; }
 .account-settings-redesign .account-device-signout { min-width: 80px; min-height: 38px; }
 .account-device-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
 .account-settings-redesign .account-device-footer p { margin: 0; max-width: 36ch; font-size: 12px; }
-.account-signout-others { flex-shrink: 0; min-height: 40px; padding: 8px 14px; border: 1px solid var(--workspace-status-overdue); border-radius: 6px; color: var(--workspace-status-overdue); background: transparent; cursor: pointer; }
-.account-signout-others:hover:not(:disabled) { background: var(--workspace-search); }
-.account-signout-others:disabled { color: var(--workspace-muted); border-color: var(--workspace-border); opacity: .6; cursor: not-allowed; }
+.account-signout-others { flex-shrink: 0; min-height: 42px; padding: 8px 18px; border-radius: 10px; cursor: pointer; }
+.account-signout-others:hover:not(:disabled) { filter: brightness(.94); }
+.account-signout-others:disabled { opacity: .6; cursor: not-allowed; }
 .account-signout-everywhere { display: flex; align-items: center; gap: 7px; margin-top: 20px; min-height: 36px; border: 0; border-radius: 4px; padding: 6px 0; background: transparent; color: var(--workspace-muted); cursor: pointer; }
 .account-signout-everywhere:hover { color: var(--workspace-status-overdue); }
 .parcel-workspace-shell .account-settings-redesign .settings-card { display: block; padding: 24px; border-bottom: 0; }
@@ -134,11 +136,11 @@
   .profile-detail-row dd { padding-left: 32px; }
   .is-profile-panel .account-avatar-large { width: 96px; height: 96px; }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
   .account-settings-redesign { grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
   .account-device-footer { flex-wrap: wrap; }
 }
-@media (max-width: 760px) {
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .account-profile-editor { grid-template-columns: minmax(0, 1fr); }
   .account-profile-editor .is-profile-panel { border: 0; border-bottom: 1px solid var(--workspace-border); padding: 24px; }
   .account-profile-editor .is-profile-panel::after { display: none; }

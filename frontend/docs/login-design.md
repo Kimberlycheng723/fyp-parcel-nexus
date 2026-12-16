@@ -38,8 +38,6 @@ resources. Unavailable WebGL shows the source fallback without blocking sign-in.
 ## Checks
 
 ```sh
-npm run test:login --workspace frontend
-node --test frontend/tests/audit.test.js frontend/tests/chatbot.test.js frontend/tests/login.test.js
 npm run build --workspace frontend
 git diff --check
 ```

@@ -1,5 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 
+export function isChatSendKey(event) {
+  return event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229;
+}
+
 export function useChatTextarea(ref, value, active = true) {
   useLayoutEffect(() => {
     const input = ref.current;
@@ -25,10 +29,10 @@ export function useChatTextarea(ref, value, active = true) {
   }, [ref, value, active]);
 }
 
-export function useChatScroll(root, messages, active, userId) {
+export function useChatScroll(root, messages, active, userId, listSelector = '.staff-conversation-list') {
   const position = useRef({ atEnd: true, lastId: null });
   useLayoutEffect(() => {
-    const list = root.current?.querySelector('.staff-conversation-list');
+    const list = root.current?.querySelector(listSelector);
     if (!active || !list || !list.clientHeight) return;
     const latest = messages.at(-1);
     if (latest?.message_id !== position.current.lastId) {
@@ -36,11 +40,12 @@ export function useChatScroll(root, messages, active, userId) {
       position.current.lastId = latest?.message_id;
     }
     const track = () => { position.current.atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 48; };
-    const observer = new ResizeObserver(() => {
-      if (position.current.atEnd) list.scrollTop = list.scrollHeight;
-    });
+    const stickToEnd = () => { if (position.current.atEnd) list.scrollTop = list.scrollHeight; };
+    const observer = new ResizeObserver(stickToEnd);
     observer.observe(list);
     list.addEventListener('scroll', track, { passive: true });
-    return () => { observer.disconnect(); list.removeEventListener('scroll', track); };
-  }, [root, messages, active, userId]);
+    // Photos load after the first scroll and make the chat taller; keep the newest message in view.
+    list.addEventListener('load', stickToEnd, true);
+    return () => { observer.disconnect(); list.removeEventListener('scroll', track); list.removeEventListener('load', stickToEnd, true); };
+  }, [root, messages, active, userId, listSelector]);
 }

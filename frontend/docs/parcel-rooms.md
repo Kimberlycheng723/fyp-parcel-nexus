@@ -126,7 +126,7 @@ both were corrected and the full suite reran successfully.
 1. Sign in as Admin and open Parcel Rooms in the System sidebar group.
 2. Create a real room with a name/optional description. Try a casing/spacing
    duplicate and confirm the error. Rename the room and clear its description.
-3. Cancel a deactivation once, then confirm it. Verify the inactive badge and
+3. Verify the confirmation shows the waiting parcel count. Cancel once, then confirm it. Verify the inactive status and
    status filter. Activate the room again and test search/no-match/reset states.
 4. Sign in as Guard. Confirm Parcel Rooms is absent and direct `/parcel-rooms`
    redirects to the normal landing page. Open Log New Parcel.
@@ -139,7 +139,7 @@ both were corrected and the full suite reran successfully.
    choices, and allows selecting another active room before retry.
 7. Repeat denied-page checks as Resident and Super Admin, and inspect the page
    and dialogs on tablet/mobile. Existing assignments must not be removed when
-   rooms are deactivated.
+   rooms are unavailable (only possible with legacy data or a fresh setup). Verify that the last in-use room cannot be deactivated.
 
 Create rooms only as genuine configuration for manual testing; the automated
 suite does not seed sample rooms. An Admin must create at least one active room

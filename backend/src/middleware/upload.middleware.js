@@ -8,7 +8,6 @@ import multer from "multer";
 const PARCEL_UPLOAD_DIR = path.resolve("uploads/parcels");
 export const DISPUTE_UPLOAD_DIR = path.resolve("uploads/disputes");
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const ALLOWED_DISPUTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
 fs.mkdirSync(PARCEL_UPLOAD_DIR, { recursive: true });
@@ -63,15 +62,15 @@ const disputeEvidenceStorage = {
   }
 };
 
-function disputeEvidenceFileFilter(req, file, callback) {
+function filterDisputeImage(_req, file, callback) {
   const extension = path.extname(file.originalname || "").toLowerCase();
   const validTypeAndExtension = (
     file.mimetype === "image/jpeg" && [".jpg", ".jpeg"].includes(extension)
   ) || (
     file.mimetype === "image/png" && extension === ".png"
-  );
+  ) || (file.mimetype === 'image/webp' && extension === '.webp');
 
-  if (!ALLOWED_DISPUTE_IMAGE_TYPES.has(file.mimetype) || !validTypeAndExtension) {
+  if (!validTypeAndExtension) {
     return callback(new Error("INVALID_DISPUTE_IMAGE_TYPE"));
   }
 
@@ -80,14 +79,25 @@ function disputeEvidenceFileFilter(req, file, callback) {
 
 export const disputeEvidenceUpload = multer({
   storage: disputeEvidenceStorage,
-  fileFilter: disputeEvidenceFileFilter,
+  fileFilter: filterDisputeImage,
   limits: {
     fileSize: MAX_IMAGE_SIZE_BYTES,
     files: 3
   }
 }).array("evidence", 3);
 
+export const disputeMessagePhotoUpload = multer({
+  storage: disputeEvidenceStorage,
+  fileFilter: filterDisputeImage,
+  limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1, fields: 3, fieldSize: 16 * 1024, parts: 5 }
+}).array('photo', 1);
+
 function hasValidImageSignature(buffer, mimeType) {
+  if (mimeType === 'image/webp') {
+    return buffer.length >= 16 && buffer.toString('ascii', 0, 4) === 'RIFF'
+      && buffer.toString('ascii', 8, 12) === 'WEBP'
+      && ['VP8 ', 'VP8L', 'VP8X'].includes(buffer.toString('ascii', 12, 16));
+  }
   if (mimeType === "image/jpeg") {
     return buffer.length >= 3
       && buffer[0] === 0xff
@@ -110,18 +120,19 @@ export async function validateDisputeEvidenceContent(req, res, next) {
   try {
     for (const file of files) {
       const handle = await fs.promises.open(file.path, "r");
-      const buffer = Buffer.alloc(8);
+      const buffer = Buffer.alloc(16);
+      let bytesRead;
 
       try {
-        await handle.read(buffer, 0, buffer.length, 0);
+        ({ bytesRead } = await handle.read(buffer, 0, buffer.length, 0));
       } finally {
         await handle.close();
       }
 
-      if (!hasValidImageSignature(buffer, file.mimetype)) {
+      if (!hasValidImageSignature(buffer.subarray(0, bytesRead), file.mimetype)) {
         await removeUploadedFiles(files);
         return res.status(400).json({
-          message: "Evidence files must contain valid JPG, JPEG, or PNG image data."
+          message: "Photos must contain valid JPG, JPEG, PNG or WebP image data."
         });
       }
     }
@@ -155,7 +166,7 @@ export async function handleUploadError(error, req, res, next) {
 
   if (error.message === "INVALID_DISPUTE_IMAGE_TYPE") {
     return res.status(400).json({
-      message: "Invalid evidence type. Please upload JPG, JPEG, or PNG images."
+      message: "Please upload a JPG, JPEG, PNG or WebP image."
     });
   }
 
@@ -167,7 +178,9 @@ export async function handleUploadError(error, req, res, next) {
 
   if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
     return res.status(400).json({
-      message: "A issue can include a maximum of 3 evidence images."
+      message: req.route?.path === '/:disputeId/messages'
+        ? 'You can attach one photo per message.'
+        : 'An issue can include a maximum of 3 evidence images.'
     });
   }
 

@@ -6,6 +6,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { generateSecureToken, hashToken } from "../utils/token.js";
 import { revokeAllSessions } from './authSession.service.js';
 import { disconnectAuthSessions } from '../realtime/socket.js';
+import { deliverPersistedNotification, persistAccountSecurityNotice } from './notification.service.js';
 
 const RESET_TOKEN_EXPIRY_MINUTES = 15;
 const FORGOT_PASSWORD_MESSAGE =
@@ -63,54 +64,47 @@ export async function createPasswordResetToken({ email, requireDelivery = false 
     );
 
     await client.query("COMMIT");
-
-    const response = {
-      message: FORGOT_PASSWORD_MESSAGE
-    };
-
-    if (process.env.NODE_ENV === "development") {
-      response.developmentResetToken = rawToken;
-      response.expiresInMinutes = RESET_TOKEN_EXPIRY_MINUTES;
-    }
-
-    const resetLink = buildPasswordResetLink(rawToken);
-
-    try {
-      const emailResult = await sendPasswordResetEmail({
-        to: normalizedEmail,
-        resetLink
-      });
-
-      if (requireDelivery && (!emailResult.sent || emailResult.rejected?.length)) return { error: 'EMAIL_SEND_FAILED' };
-
-      if (process.env.NODE_ENV === "development") {
-        response.email = {
-          sent: emailResult.sent,
-          skipped: emailResult.skipped || false
-        };
-      }
-    } catch (error) {
-      console.error("Password reset email failed to send.");
-      if (requireDelivery) return { error: 'EMAIL_SEND_FAILED' };
-
-      if (process.env.NODE_ENV === "development") {
-        response.email = {
-          sent: false,
-          error: "EMAIL_SEND_FAILED"
-        };
-      }
-    }
-
-    return response;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+
+  const response = { message: FORGOT_PASSWORD_MESSAGE };
+
+  if (process.env.NODE_ENV === "development") {
+    response.developmentResetToken = rawToken;
+    response.expiresInMinutes = RESET_TOKEN_EXPIRY_MINUTES;
+  }
+
+  try {
+    const emailResult = await sendPasswordResetEmail({ to: normalizedEmail, resetLink: buildPasswordResetLink(rawToken) });
+
+    if (requireDelivery && emailResult.reason === 'SMTP_NOT_CONFIGURED') return { error: 'EMAIL_UNAVAILABLE' };
+    if (requireDelivery && emailResult.rejected?.length) return { error: 'EMAIL_REJECTED' };
+    if (requireDelivery && (!emailResult.sent || !emailResult.accepted?.length)) return { error: 'EMAIL_SEND_FAILED' };
+
+    if (process.env.NODE_ENV === "development") {
+      response.email = { sent: emailResult.sent, skipped: emailResult.skipped || false };
+    }
+  } catch (error) {
+    const code = error?.code;
+    const safeCode = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : '';
+    console.error(`Password reset email failed to send${safeCode}.`);
+    if (requireDelivery) {
+      if (['EDNS', 'ECONNECTION', 'ECONNREFUSED', 'ESOCKET', 'ETIMEDOUT'].includes(code)) return { error: 'EMAIL_CONNECTION_FAILED' };
+      if (code === 'EAUTH') return { error: 'EMAIL_UNAVAILABLE' };
+      if (code === 'EENVELOPE' || Number(error?.responseCode) >= 500) return { error: 'EMAIL_REJECTED' };
+      return { error: 'EMAIL_SEND_FAILED' };
+    }
+
+    if (process.env.NODE_ENV === "development") response.email = { sent: false, error: 'EMAIL_SEND_FAILED' };
+  }
+  return response;
 }
 
-export async function resetPassword({ token, newPassword }) {
+export async function resetPassword({ token, newPassword, device }) {
   const passwordValidation = validatePasswordStrength(newPassword);
 
   if (!passwordValidation.isValid) {
@@ -122,6 +116,7 @@ export async function resetPassword({ token, newPassword }) {
 
   const tokenHash = hashToken(token.trim());
   const client = await pool.connect();
+  let notice, resetUserId;
 
   try {
     await client.query("BEGIN");
@@ -219,7 +214,7 @@ export async function resetPassword({ token, newPassword }) {
       [resetToken.token_id]
     );
 
-    await recordAuditLog({
+    const { auditLog } = await recordAuditLog({
       client,
       actor: { user_id: user.user_id, role: user.role },
       action: AUDIT_ACTIONS.PASSWORD_RESET_COMPLETED,
@@ -227,19 +222,19 @@ export async function resetPassword({ token, newPassword }) {
       entityId: user.user_id,
       entityReference: user.email,
       description: `${user.role} account ${user.email} completed a password reset.`,
-      metadata: { account_role: user.role }
+      metadata: { account_role: user.role, device }
     });
 
+    notice = await persistAccountSecurityNotice({ client, recipientUserId: user.user_id, type: 'PASSWORD_RESET_COMPLETED', auditLog });
     await client.query("COMMIT");
-
-    disconnectAuthSessions(user.user_id);
-    return {
-      success: true
-    };
+    resetUserId = user.user_id;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+  disconnectAuthSessions(resetUserId);
+  await deliverPersistedNotification(notice);
+  return { success: true };
 }

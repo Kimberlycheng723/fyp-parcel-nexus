@@ -54,7 +54,7 @@ export const RegistrationRoomPicker = forwardRef(function RegistrationRoomPicker
     <div className={`registration-room-combobox${open ? ' is-open' : ''}`}>
       {open ? <Search size={18} aria-hidden="true" /> : <MapPin size={18} aria-hidden="true" />}
       <input ref={controlRef} id={`${id}-input`} role="combobox" aria-autocomplete="list" autoComplete="off" maxLength={120}
-        value={open ? query : selected?.name || ''} placeholder={open ? 'Search parcel rooms...' : 'Parcel Room'}
+        value={open ? query : selected?.name || ''} placeholder={open ? 'Search parcel rooms' : 'Parcel Room'}
         disabled={unavailable} aria-expanded={open} aria-controls={`${id}-options`} aria-required="true" aria-invalid={Boolean(error)}
         aria-describedby={describedBy} aria-activedescendant={open && filtered[active] ? `${id}-${filtered[active].id}` : undefined}
         onFocus={() => { if (!open) expand(); }} onClick={() => { if (!open) expand(); }}

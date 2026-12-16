@@ -1,3 +1,5 @@
+import { formatParcelTableDateTime } from './parcelTableDateTime.js';
+
 export function accountDeviceTitle(session) {
   const match = /^(Chrome|Safari|Firefox|Edge|Browser) on (.+)$/.exec(session.device_name || '');
   if (!match) return session.device_name || 'Unknown browser';
@@ -20,6 +22,5 @@ export function accountDeviceSignIn(session, now = Date.now()) {
   const sameYear = year.format(new Date(session.created_at)) === year.format(new Date(now));
   return `Signed in ${new Intl.DateTimeFormat('en-MY', {
     timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', ...(sameYear ? {} : { year: 'numeric' }),
-    hour: 'numeric', minute: '2-digit', hour12: true
-  }).format(new Date(session.created_at))}`;
+  }).format(new Date(session.created_at))} \u00b7 ${formatParcelTableDateTime(session.created_at, { date: false })}`;
 }

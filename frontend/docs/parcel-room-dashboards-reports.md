@@ -57,17 +57,11 @@ Existing endpoints are extended additively:
   to `Not Assigned`, while retaining its existing server-side room/search/status/
   date filters and export scope.
 
-The Admin Generate Report dialog exposes the existing Parcel Records report
-alongside Dashboard Summary, not a new report backend. Both support the existing
-CSV/PDF formats and period/start-date controls. The room selector appears only
-for Parcel Records and loads the existing room API, including inactive rooms,
-with All Rooms and Not Assigned options plus loading/error/retry feedback.
-Summary requests omit the room filter even after switching from Parcel Records.
-The existing user-account-summary API/content is unchanged and is not newly
-exposed in the dialog.
+The current Admin Dashboard exports a Management Summary PDF. The legacy Parcel
+Records report is available through the API as PDF only; CSV requests return
+HTTP 410. For a parcel CSV, use **Export** on the Parcels page.
 
-Parcel Records CSV retains its existing columns and adds `Parcel Room`; PDF
-rows also include the room. Filtering happens in SQL across the full report,
+Parcel Records PDF rows include the room. Filtering happens in SQL across the full report,
 not only a loaded page. Rows remain ordered by registration time descending.
 The report window is based on parcel registration (`created_at`) using the
 existing Malaysia-local period boundaries. Soft-deleted records are excluded;
@@ -79,14 +73,14 @@ sections and calculations remain intact. Account-summary data/content and Audit
 Trail exports are not changed by the room integration.
 
 Parcel Management retains its existing room filter, pagination and export flow.
-Its generated CSV labels the new room field `Parcel Room`; exports use the
-existing server-filtered full result rather than only the visible page.
+Its CSV uses the server-filtered full result rather than only the visible page.
+It contains Tracking number, Unit, Courier, Parcel room, Registered,
+Registered by, Collection deadline, Collected, Collected by, Verified by, and Status.
 
 Formula-leading room values are emitted as literal CSV cells by prefixing an
-apostrophe for leading `=`, `+`, `-`, `@`, tab, carriage return or newline. This
-room-only handling applies to backend summary/records CSV and frontend Parcel
-Management CSV, followed by normal CSV quoting. Stored names, API values and
-PDF names are unchanged; unrelated CSV fields are not reformatted.
+apostrophe for leading `=`, `+`, `-`, `@`, tab, carriage return or newline.
+This applies to room names in the backend summary and all cells in the Parcels
+CSV, followed by normal CSV quoting. Stored names, API values and PDF names are unchanged.
 
 PDF sample inspection exposed an existing shared-footer issue that could create
 phantom blank pages. The footer now uses `lineBreak: false`. This formatting

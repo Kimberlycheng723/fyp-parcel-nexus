@@ -9,6 +9,14 @@
 .guided-parcel-camera button:disabled { opacity: .55; cursor: not-allowed; }
 .guided-parcel-camera .guided-camera-primary { background: #303fcf; border-color: #303fcf; color: #fff; }
 .guided-parcel-camera .guided-camera-primary:hover:not(:disabled) { background: #2734b5; }
+.guided-parcel-camera.issue-chat-camera { background: var(--workspace-surface); color: var(--workspace-ink); }
+.guided-parcel-camera.issue-chat-camera button { background: var(--workspace-surface); border-color: var(--workspace-border); color: var(--workspace-ink); }
+.guided-parcel-camera.issue-chat-camera button:hover:not(:disabled) { background: var(--workspace-search); }
+.guided-parcel-camera.issue-chat-camera button:focus-visible { outline-color: var(--workspace-accent); }
+.guided-parcel-camera.issue-chat-camera .guided-camera-primary { background: var(--workspace-accent); border-color: var(--workspace-accent); color: #fff; }
+.guided-parcel-camera.issue-chat-camera .guided-camera-primary:hover:not(:disabled) { background: var(--workspace-accent-hover); }
+.guided-parcel-camera.issue-chat-camera .guided-camera-error { color: var(--alert-ink); font-weight: 550; }
+.issue-chat-camera .guided-camera-stage { margin-top: 16px; }
 .guided-camera-instruction { color: var(--workspace-dark-muted, #53638a); font-size: var(--font-size-control); line-height: 1.6; margin: 12px 0 20px; }
 .guided-camera-stage { position: relative; margin: 0 auto; max-width: 100%; background: #151a23; border-radius: 6px; overflow: hidden; }
 .guided-camera-stage video, .guided-camera-stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -22,3 +30,35 @@
 .guided-camera-error { color: #b42318; font-size: var(--font-size-secondary); line-height: 1.6; margin: 16px 0 0; }
 .guided-parcel-camera footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 @media (max-width: 500px) { .guided-parcel-camera { padding: 18px; } .guided-parcel-camera h2 { font: var(--type-section); } .guided-parcel-camera footer button { flex: 1; } }
+
+/* Chat capture uses the camera itself as the surface, not a framed form. */
+.guided-parcel-camera.issue-chat-camera {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+  outline: none;
+}
+.issue-chat-camera .guided-camera-stage { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border-radius: 0; background: #000; }
+.issue-chat-camera .guided-camera-stage video { object-fit: cover; }
+.issue-chat-camera .guided-camera-instruction { position: absolute; inset: max(20px, env(safe-area-inset-top)) 84px auto 20px; z-index: 3; margin: 0; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.issue-chat-camera .guided-camera-frame { inset: max(12%, 112px) 8% max(12%, 152px); }
+.issue-chat-camera .guided-camera-frame, .issue-chat-camera .guided-camera-frame i { border-color: #fff; }
+.issue-chat-camera header { position: absolute; inset: 0 0 auto; z-index: 2; padding: max(20px, env(safe-area-inset-top)) 20px 36px; background: linear-gradient(#0009, transparent); }
+.issue-chat-camera header h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.issue-chat-camera header { justify-content: flex-end; }
+.guided-parcel-camera.issue-chat-camera button { border: 0; border-radius: 50%; background: #0006; color: #fff; width: 48px; height: 48px; padding: 0; flex: none; }
+.guided-parcel-camera.issue-chat-camera button:hover:not(:disabled) { background: #ffffff30; }
+.issue-chat-camera footer.issue-camera-controls { position: absolute; inset: auto 0 0; z-index: 2; display: grid; grid-template-columns: 48px 76px 48px; justify-content: center; gap: 36px; margin: 0; padding: 36px 20px max(24px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #000b); }
+.guided-parcel-camera.issue-chat-camera .issue-camera-shutter { width: 76px; height: 76px; border: 3px solid #fff; background: transparent; }
+.issue-camera-shutter > span { width: 62px; height: 62px; border-radius: 50%; background: #fff; }
+.issue-chat-camera .guided-camera-error { position: absolute; inset: auto 20px 144px; z-index: 2; width: fit-content; max-width: 440px; margin: auto; padding: 12px 16px; border-radius: 8px; background: var(--workspace-surface); }

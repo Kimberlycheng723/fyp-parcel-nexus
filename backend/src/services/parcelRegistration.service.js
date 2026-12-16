@@ -7,6 +7,7 @@ import {
 } from "./notification.service.js";
 import { normalizeRequiredString } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
+import { readCollectionPolicy } from './collectionPolicy.service.js';
 import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { clearRegistrationDraft, lockRegistrationDraft } from './parcelRegistrationDraft.service.js';
@@ -190,6 +191,7 @@ export async function registerParcelSession({ requester, input }) {
     }
 
     const createdParcelIds = [];
+    const collectionPolicy = await readCollectionPolicy(client);
     const pendingNotificationDeliveries = [];
     const rooms = new Map();
     // Consistent lock order avoids conflicts between concurrent multi-room batches.
@@ -235,10 +237,11 @@ export async function registerParcelSession({ requester, input }) {
             parcel_photo_url,
             parcel_room_id,
             status,
-            collection_deadline
+            collection_deadline,
+            overdue_reminder_days
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + INTERVAL '7 days')
-          RETURNING parcel_id
+          VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + $8::int * INTERVAL '1 day', $9::jsonb)
+          RETURNING parcel_id, collection_deadline
         `,
         [
           parcel.tracking_number,
@@ -247,7 +250,9 @@ export async function registerParcelSession({ requester, input }) {
           requester.user_id,
           data.deliveryPersonContact,
           parcel.parcel_photo_url,
-          parcel.parcel_room_id
+          parcel.parcel_room_id,
+          collectionPolicy.collection_days,
+          JSON.stringify(collectionPolicy.reminder_days)
         ]
       );
 
@@ -260,7 +265,8 @@ export async function registerParcelSession({ requester, input }) {
         unitId: parcel.unit_id,
         trackingNumber: parcel.tracking_number,
         courierName: courier.courier_name,
-        parcelRoomName: rooms.get(parcel.parcel_room_id).name
+        parcelRoomName: rooms.get(parcel.parcel_room_id).name,
+        collectionDeadline: insertResult.rows[0].collection_deadline
       });
 
       if (notificationEnvelope) {
@@ -276,6 +282,7 @@ export async function registerParcelSession({ requester, input }) {
         entityReference: parcel.tracking_number,
         description: `Parcel ${parcel.tracking_number} was registered for unit ${unit.full_unit_code}.`,
         metadata: {
+          registration_photo: { photo: parcel.parcel_photo_url },
           tracking_number: parcel.tracking_number,
           courier: courier.courier_name,
           unit: unit.full_unit_code,
@@ -290,11 +297,12 @@ export async function registerParcelSession({ requester, input }) {
 
     await client.query("COMMIT");
 
-    await Promise.all(
+    // In-app notices are committed; delivery must not hold the registration response or the connection.
+    void Promise.all(
       pendingNotificationDeliveries.map((notification) =>
         deliverPersistedNotification(notification)
       )
-    );
+    ).catch(error => console.error('Unable to deliver parcel arrival notifications.', error));
 
     return {
       message: "Parcels registered successfully.",

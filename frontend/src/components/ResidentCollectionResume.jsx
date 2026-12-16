@@ -1,14 +1,13 @@
-import { ArrowRight, QrCode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getActiveCollectionVerifications } from '../services/api.js';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { clearResidentCollectionSession, getResidentCollectionSession, saveVerificationReference } from '../utils/collectionSession.js';
-import { ACTIVE_VERIFICATION, remainingSeconds, verificationProgress } from '../utils/collectionVerification.js';
+import { ACTIVE_VERIFICATION, remainingSeconds } from '../utils/collectionVerification.js';
 import { navigate } from '../utils/navigation.js';
 
 const canResume = session => session?.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at) > 0;
 
-export function ResidentCollectionResume({ residentId }) {
+export function useResidentCollectionResume(residentId) {
   const [sessions, setSessions] = useState([]);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -50,6 +49,7 @@ export function ResidentCollectionResume({ residentId }) {
     refreshRef.current = refresh;
     const socket = acquireRealtimeSocket();
     socket.on('collection:verification-started', refresh);
+    socket.on('collection:updated', refresh);
     socket.on('collection:completed', refresh);
     socket.on('connect', refresh);
     document.addEventListener('visibilitychange', onVisible);
@@ -59,6 +59,7 @@ export function ResidentCollectionResume({ residentId }) {
       disposed = true;
       controller?.abort(); window.clearTimeout(timer); refreshRef.current = null;
       socket.off('collection:verification-started', refresh);
+      socket.off('collection:updated', refresh);
       socket.off('collection:completed', refresh);
       socket.off('connect', refresh);
       releaseRealtimeSocket();
@@ -79,16 +80,5 @@ export function ResidentCollectionResume({ residentId }) {
     navigate('/parcel-collection');
   }
 
-  if (!sessions.length && !error) return null;
-  return <section className="resident-active-collections" aria-label="Active parcel verification">
-    {sessions.map(session => {
-      const progress = verificationProgress(session);
-      return <div className="resident-collection-resume" key={session.session_id}>
-        <QrCode size={24} aria-hidden="true" />
-        <div><h2>Parcel verification in progress</h2><p>{progress.verified} of {progress.total} parcels verified</p></div>
-        <button className="primary-button" type="button" onClick={() => resume(session)}>Resume verification<ArrowRight size={17} aria-hidden="true" /></button>
-      </div>;
-    })}
-    {error && <div className="resident-collection-resume-error"><p role="alert">{error}</p><button className="secondary-button" type="button" disabled={checking} onClick={() => refreshRef.current?.()}>Retry</button></div>}
-  </section>;
+  return { sessions: sessions.filter(canResume), error, checking, resume, refresh: () => refreshRef.current?.() };
 }

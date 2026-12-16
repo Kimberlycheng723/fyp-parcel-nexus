@@ -2,8 +2,9 @@ import { Headset, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { LoginStory } from "./LoginStory.jsx";
 
-export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
+export function AuthLayout({ children, titleId, skipTarget, transitionKey, showPolicyLinks = true }) {
   const formRef = useRef(null);
+  const firstAppearance = useRef(true);
   const helpRef = useRef(null);
   const helpTriggerRef = useRef(null);
 
@@ -11,10 +12,14 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const form = formRef.current;
     const animations = [];
+    const entering = firstAppearance.current;
+    firstAppearance.current = false;
     if (!reduce.matches) {
-      animations.push(form.animate([{ opacity: .35, transform: "translateX(-17px)" }, { opacity: 1, transform: "translateX(0)" }],
-        { duration: 680, easing: "cubic-bezier(.23,1,.32,1)" }));
-      [...form.querySelectorAll("h2, .pr-intro, .pr-field, .pr-remember, .pr-primary, .login-help-trigger")].forEach((node, index) => {
+      animations.push(form.animate(entering
+        ? [{ opacity: .35, transform: "translateX(-17px)" }, { opacity: 1, transform: "translateX(0)" }]
+        : [{ opacity: .65 }, { opacity: 1 }],
+        { duration: entering ? 680 : 180, easing: "cubic-bezier(.23,1,.32,1)" }));
+      if (entering) [...form.querySelectorAll("h2, .pr-intro, .pr-field, .pr-remember, .pr-primary")].forEach((node, index) => {
         animations.push(node.animate([{ opacity: .2, transform: "translateY(7px)" }, { opacity: 1, transform: "translateY(0)" }],
           { duration: 380, delay: 120 + index * 50, easing: "cubic-bezier(.23,1,.32,1)", fill: "backwards" }));
       });
@@ -32,16 +37,21 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
   }, [transitionKey]);
 
   return (
-    <main className="login-redesign">
+    <main className="login-redesign auth-stacked-layout">
       <a className="pr-skip" href={skipTarget || `#${titleId}`}>Skip to account form</a>
       <div className="pr-page">
         <div className="pr-main-layout">
           <section className="pr-auth" aria-labelledby={titleId}>
-            <div className="pr-auth-inner" ref={formRef}>
-              {children}
+            <div className="pr-auth-inner">
+              <div ref={formRef} className="auth-form-content">{children}</div>
               <button ref={helpTriggerRef} className="pr-help-link login-help-trigger" type="button" onClick={() => helpRef.current?.showModal()}>
                 <Headset aria-hidden="true" /> Need help?
               </button>
+              {showPolicyLinks && <p className="login-legal-links">
+                <a href="/privacy">Privacy Notice</a>
+                <span aria-hidden="true">·</span>
+                <a href="/terms">Terms of Use</a>
+              </p>}
             </div>
           </section>
           <LoginStory />
@@ -51,11 +61,7 @@ export function AuthLayout({ children, titleId, skipTarget, transitionKey }) {
         onClose={() => helpTriggerRef.current?.focus()}>
         <button className="pr-dialog-close" type="button" aria-label="Close help" onClick={() => helpRef.current?.close()}><X aria-hidden="true" /></button>
         <h2 id="login-help-title">Having trouble signing in?</h2>
-        <p>
-          Please contact the condominium management office or email us at{" "}
-          <a href="mailto:admin@gemsresidences.com" className="text-blue-600 hover:underline">admin@gemsresidences.com</a>{" "}
-          for assistance.
-        </p>
+        <p>Please contact your property management office for assistance.</p>
       </dialog>
     </main>
   );

@@ -1,10 +1,23 @@
 import { getAccessToken } from "./tokenStorage.js";
+import { assertCurrentAuthAccount } from './authTabSync.js';
 import { auditQuery } from "../utils/audit.js";
 import { readChatbotReply } from "../utils/chatbot.js";
 import { traceQuery } from "../utils/parcelTrace.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 const SESSION_EXPIRED_EVENT = "parcel-nexus-session-expired";
+
+// Android phone model (e.g. CPH2211) from Chrome-based browsers, so sessions can show "OPPO CPH2211".
+// Other browsers (Safari, Firefox) don't offer it, and the value simply stays empty.
+let deviceModel = '';
+const deviceModelReady = Promise.resolve()
+  .then(() => navigator.userAgentData?.getHighEntropyValues?.(['model']))
+  .then(data => { deviceModel = String(data?.model || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 40); })
+  .catch(() => {});
+
+export function waitForDeviceModel() {
+  return Promise.race([deviceModelReady, new Promise(resolve => window.setTimeout(resolve, 500))]);
+}
 
 function notifySessionExpired() {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
@@ -21,6 +34,8 @@ function buildHeaders(options = {}, isFormData = false) {
 
   const token = options.accessToken ?? getAccessToken();
 
+  if (deviceModel) headers["X-Device-Model"] = deviceModel;
+
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -29,19 +44,32 @@ function buildHeaders(options = {}, isFormData = false) {
 }
 
 export async function apiRequest(path, options = {}) {
-  const { accessToken, ...requestOptions } = options;
+  assertCurrentAuthAccount();
+  const { accessToken, readResponse, ...requestOptions } = options;
+  const requestToken = accessToken ?? getAccessToken();
   const isFormData = options.body instanceof FormData;
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...requestOptions,
-    headers: buildHeaders(options, isFormData),
-    body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...requestOptions,
+      headers: buildHeaders(options, isFormData),
+      body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined
+    });
+  } catch (requestError) {
+    if (requestError?.name === "AbortError") throw requestError;
+    const error = new Error("Unable to connect. Check your internet connection and try again.", { cause: requestError });
+    error.status = 0;
+    throw error;
+  }
 
+  if (response.ok && readResponse && response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+    return readResponse(response);
+  }
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken() && (!accessToken || accessToken === getAccessToken())) {
+    if (response.status === 401 && requestToken && requestToken === getAccessToken()) {
       notifySessionExpired();
     }
 
@@ -49,6 +77,7 @@ export async function apiRequest(path, options = {}) {
     error.status = response.status;
     error.errors = data.errors;
     error.fieldErrors = data.fieldErrors;
+    error.issues = data.issues;
     error.code = data.code;
     error.retryAfter = response.headers.get("Retry-After");
     throw error;
@@ -66,18 +95,24 @@ export async function sendChatbotMessage({ message, history = [] }, options = {}
   return { reply: readChatbotReply(data) };
 }
 
+export function getChatbotAvailability(options = {}) {
+  return apiRequest('/chatbot/availability', options);
+}
+
 export async function apiDownload(path, options = {}) {
   return authenticatedDownload(`${API_BASE_URL}${path}`, options);
 }
 
 async function authenticatedDownload(url, options = {}) {
+  assertCurrentAuthAccount();
+  const requestToken = options.accessToken ?? getAccessToken();
   const response = await fetch(url, {
     ...options,
     headers: buildHeaders(options, true)
   });
 
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken() && (!options.accessToken || options.accessToken === getAccessToken())) {
+    if (response.status === 401 && requestToken && requestToken === getAccessToken()) {
       notifySessionExpired();
     }
 
@@ -106,11 +141,48 @@ export function getAuditLogs(filters, options = {}) {
   return apiRequest(`/audit-logs?${auditQuery(filters)}`, options);
 }
 
-export function getParcelTrace(path, filters = {}, options = {}) {
-  return apiRequest(`/parcel-trace/${path}?${traceQuery(filters)}`, options);
+export function searchSimilarParcelPhotos(body, { onProgress, ...options } = {}) {
+  return apiRequest('/parcel-trace/similar/search', {
+    ...options, method: 'POST', body,
+    ...(onProgress && {
+      headers: { ...options.headers, Accept: 'application/x-ndjson' },
+      readResponse: async response => {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = '';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) throw new Error('The photo search ended before results arrived.');
+            pending += decoder.decode(value, { stream: true });
+            const lines = pending.split('\n');
+            pending = lines.pop();
+            for (const line of lines) {
+              if (!line) continue;
+              const event = JSON.parse(line);
+              if (event.error) throw new Error(event.error);
+              if (event.result) return event.result;
+              if (event.progress) onProgress(event.progress);
+            }
+          }
+        } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+      }
+    })
+  });
 }
-export function mutateParcelInvestigation(path, body, method = 'POST', filters = {}) {
-  return apiRequest(`/parcel-trace/investigations${path}?${traceQuery(filters)}`, { method, body });
+export function uploadParcelTraceReference(file, options = {}) {
+  const body = new FormData();
+  body.set('reference', file);
+  return apiRequest('/parcel-trace/similar/references', { ...options, method: 'POST', body });
+}
+export function getParcelTraceReference(id, options = {}) {
+  return apiDownload(`/parcel-trace/similar/references/${encodeURIComponent(id)}`, options);
+}
+export function manageParcelTraceReference(id, method) {
+  return apiRequest(`/parcel-trace/similar/references/${encodeURIComponent(id)}`, { method });
+}
+export function getParcelTraceVisionPhoto(source, id, options = {}) {
+  return apiDownload(`/parcel-trace/vision/photos/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, options);
 }
 export function getParcelTracePhoto(parcelId, evidenceId, filters, options = {}) {
   const { photoSource, ...downloadOptions } = options;
@@ -119,8 +191,8 @@ export function getParcelTracePhoto(parcelId, evidenceId, filters, options = {})
 }
 
 export function exportAuditLogs(filters, options = {}) {
-  const { search, date, actions, role } = filters;
-  return apiDownload(`/audit-logs/export?${auditQuery({ search, date, actions, role })}`, options);
+  const { search, date, from, to, actions, role } = filters;
+  return apiDownload(`/audit-logs/export?${auditQuery({ search, date, from, to, actions, role })}`, options);
 }
 
 export function getResidentParcelSummary() {
@@ -158,6 +230,10 @@ export function createResidentCollection(parcelIds) {
   });
 }
 
+export function cancelResidentCollection(collectionId) {
+  return apiRequest(`/resident/collections/${collectionId}/cancel`, { method: 'POST', body: {} });
+}
+
 export function verifyGuardCollection(token) {
   return apiRequest("/guard/collections/verify", {
     method: "POST",
@@ -188,10 +264,6 @@ export function getCollectionVerification(sessionId, options = {}) {
   return apiRequest(`/collection-verifications/${sessionId}`, options);
 }
 
-export function verifyCollectionBarcode(sessionId, parcelId, input) {
-  return apiRequest(`/collection-verifications/${sessionId}/parcels/${parcelId}/barcode`, { method: "POST", body: input });
-}
-
 export function uploadCollectionPhoto(sessionId, parcelId, photo) {
   const body = new FormData();
   body.append("photo", photo);
@@ -206,8 +278,8 @@ export function confirmCollectionVerification(sessionId) {
   return apiRequest(`/collection-verifications/${sessionId}/confirm`, { method: "POST", body: {} });
 }
 
-export function cancelCollectionVerification(sessionId) {
-  return apiRequest(`/collection-verifications/${sessionId}/cancel`, { method: "POST", body: {} });
+export function cancelCollectionVerification(sessionId, lastParcelId) {
+  return apiRequest(`/collection-verifications/${sessionId}/cancel`, { method: "POST", body: lastParcelId ? { last_parcel_id: lastParcelId } : {} });
 }
 
 export function sendPasswordResetLink(email) {
@@ -231,7 +303,7 @@ export function confirmProfileEmailChange(token) {
   });
 }
 
-export function getNotifications({ page = 1, limit = 10, unreadOnly = false } = {}) {
+export function getNotifications({ page = 1, limit = 10, unreadOnly = false, category } = {}, options) {
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit)
@@ -241,7 +313,8 @@ export function getNotifications({ page = 1, limit = 10, unreadOnly = false } = 
     params.set("unread_only", "true");
   }
 
-  return apiRequest(`/notifications?${params.toString()}`);
+  if (category) params.set('category', category);
+  return apiRequest(`/notifications?${params.toString()}`, options);
 }
 
 export function getUnreadNotificationCount() {
@@ -367,6 +440,7 @@ export function getDisputes({
   issueType = "",
   search = "",
   assignment = "",
+  openOverWeek = false,
   sort = "LATEST_ACTIVITY",
   page = 1,
   limit = 10,
@@ -382,6 +456,7 @@ export function getDisputes({
   if (issueType) params.set("issue_type", issueType);
   if (search) params.set("search", search);
   if (assignment) params.set("assignment", assignment);
+  if (openOverWeek) params.set('open_over_week', 'true');
   if (sort) params.set("sort", sort);
   if (createdFrom) params.set('created_from', createdFrom);
   if (createdTo) params.set('created_to', createdTo);
@@ -389,12 +464,12 @@ export function getDisputes({
   return apiRequest(`/issues?${params.toString()}`, options);
 }
 
-export function getDispute(disputeId) {
-  return apiRequest(`/issues/${disputeId}`);
+export function getDispute(disputeId, options) {
+  return apiRequest(`/issues/${disputeId}`, options);
 }
 
-export function getDisputeHistory(disputeId) {
-  return apiRequest(`/issues/${disputeId}/history`);
+export function getDisputeHistory(disputeId, options) {
+  return apiRequest(`/issues/${disputeId}/history`, options);
 }
 
 export function getDisputeEvidence(disputeId, evidenceId) {
@@ -436,15 +511,29 @@ export function getDisputeMessages(disputeId, { page = 1, limit = 100, scope } =
   return apiRequest(`/issues/${disputeId}/messages?${params.toString()}`, options);
 }
 
-export function markDisputeMessagesRead(disputeId, messageIds, options = {}) {
-  return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds } });
+export function markDisputeMessagesRead(disputeId, messageIds, { scope, ...options } = {}) {
+  return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds, ...(scope && { scope }) } });
 }
 
-export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [] } = {}, options = {}) {
+export function getDisputeMessagePhoto(disputeId, messageId, options = {}) {
+  return apiDownload(`/issues/${encodeURIComponent(disputeId)}/messages/${encodeURIComponent(messageId)}/photo`, options);
+}
+
+export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [], photo } = {}, options = {}) {
+  let body = { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) };
+  if (photo) {
+    body = new FormData();
+    body.append('photo', photo);
+    body.append('message', message);
+    if (internal) {
+      body.append('internal', 'true');
+      body.append('mention_user_ids', JSON.stringify(mentionUserIds));
+    }
+  }
   return apiRequest(`/issues/${disputeId}/messages`, {
     ...options,
     method: "POST",
-    body: { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) }
+    body
   });
 }
 
@@ -452,56 +541,22 @@ export function getIssueCollaborationStaff(page = 1, options = {}) {
   return apiRequest(`/issues/collaboration-staff?${new URLSearchParams({ page: String(page), limit: '100' })}`, options);
 }
 
-export function joinIssueCollaboration(disputeId) {
-  return apiRequest(`/issues/${disputeId}/collaborators/join`, { method: 'POST', body: {} });
-}
-
 export function inviteIssueCollaborator(disputeId, userId, options = {}) {
   return apiRequest(`/issues/${disputeId}/collaborators`, { ...options, method: 'POST', body: { user_id: userId } });
 }
 
-export function declineIssueCollaboration(disputeId, reason) {
-  return apiRequest(`/issues/${disputeId}/collaborators/decline`, { method: 'POST', body: { ...(reason ? { reason } : {}) } });
+export function assignIssueToSelf(disputeId, options = {}) {
+  return apiRequest(`/issues/${disputeId}/handlers/self`, { ...options, method: 'POST' });
 }
 
-export function assignIssueToSelf(disputeId) {
-  return apiRequest(`/issues/${disputeId}/handlers/self`, { method: 'POST', body: {} });
-}
-
-export function leaveIssue(disputeId, reason) {
-  return apiRequest(`/issues/${disputeId}/handlers/leave`, { method: 'POST', body: { reason } });
-}
-
-export function removeIssueHandler(disputeId, userId, reason) {
-  return apiRequest(`/issues/${disputeId}/handlers/${userId}/remove`, { method: 'POST', body: { reason } });
-}
-
-export function cancelIssueInvitation(disputeId, userId, reason) {
-  return apiRequest(`/issues/${disputeId}/collaborators/${userId}/cancel`, { method: 'POST', body: { reason } });
-}
-
-export function getIssueInvitations(page = 1, options = {}) {
-  return apiRequest(`/issues/invitations?${new URLSearchParams({ page: String(page), limit: '5' })}`, options);
+export function leaveIssue(disputeId, reason, successorId) {
+  return apiRequest(`/issues/${disputeId}/handlers/leave`, { method: 'POST', body: { reason, successor_user_id: successorId || undefined } });
 }
 
 export function transitionDispute(disputeId, status, extra = {}) {
   return apiRequest(`/issues/${disputeId}/transition`, {
     method: "PATCH",
     body: { status, ...extra }
-  });
-}
-
-export function updateGuardDisputeResponse(disputeId, guardResponse) {
-  return apiRequest(`/issues/${disputeId}/guard-response`, {
-    method: "PATCH",
-    body: { guard_response: guardResponse }
-  });
-}
-
-export function updateAdminDisputeNotes(disputeId, adminResolutionNotes) {
-  return apiRequest(`/issues/${disputeId}/admin-resolution-notes`, {
-    method: "PATCH",
-    body: { admin_resolution_notes: adminResolutionNotes }
   });
 }
 
@@ -517,10 +572,10 @@ export function createParcelRoom(input) {
   return apiRequest("/parcel-rooms", { method: "POST", body: input });
 }
 
-export function updateParcelRoom(roomId, input) {
-  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: input });
+export function getParcelRoomDeactivationImpact(roomId) {
+  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}/deactivation-impact`);
 }
 
-export function setParcelRoomStatus(roomId, isActive) {
-  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}/status`, { method: "PATCH", body: { is_active: isActive } });
+export function updateParcelRoom(roomId, input) {
+  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: input });
 }

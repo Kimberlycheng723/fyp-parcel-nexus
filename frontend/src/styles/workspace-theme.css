@@ -12,7 +12,7 @@
   color: var(--workspace-sidebar-foreground);
 }
 .workspace-theme-toggle > svg { flex-shrink: 0; }
-.workspace-topbar .workspace-theme-toggle:hover { background: var(--workspace-sidebar-hover); }
+.workspace-topbar .workspace-theme-toggle:hover { background: var(--workspace-search); }
 
 /* Scoped to signed-in surfaces; public authentication pages keep their design. */
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) {
@@ -25,7 +25,7 @@
   --workspace-sidebar-foreground: #eeeeee;
   --workspace-sidebar-muted: #b3b3b3;
   --workspace-sidebar-hover: #303030;
-  --workspace-sidebar-focus: #b4adff;
+  --workspace-sidebar-focus: #60a5fa;
   --workspace-selected: #363636;
   --workspace-nav-accent: #ffffff;
   --workspace-sidebar-border: #383838;
@@ -33,9 +33,9 @@
   --workspace-header-rule: #383838;
   --workspace-border: #444444;
   --workspace-border-hover: #737373;
-  --workspace-accent: #6256e8;
-  --workspace-accent-hover: #5548d0;
-  --workspace-accent-soft: #303052;
+  --workspace-accent: #2563eb;
+  --workspace-accent-hover: #1d4ed8;
+  --workspace-accent-soft: #28374e;
   --workspace-ink: #f1f1f1;
   --workspace-muted: #b3b3b3;
   --workspace-status-registered: #8fa7ff;
@@ -54,13 +54,12 @@
   --workspace-dark-border: var(--workspace-border);
 }
 
-:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :focus-visible { outline-color: #b4adff; }
-:root[data-workspace-theme=dark] .workspace-search:focus-within { outline-color: #b4adff; }
-:root[data-workspace-theme=dark] .parcel-workspace-shell .nav-item.danger { color: #ff9b9b; }
-:root[data-workspace-theme=dark] .workspace-profile-menu > button.danger { color: #ff9b9b; }
-:root[data-workspace-theme=dark] .workspace-theme-toggle[aria-checked=true] > svg { color: #c2bcff; }
+:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :focus-visible { outline-color: var(--workspace-nav-accent); }
+:root[data-workspace-theme=dark] .parcel-workspace-shell .nav-item.danger { color: var(--alert-ink); }
+:root[data-workspace-theme=dark] .workspace-profile-menu > button.danger { color: var(--alert-ink); }
+:root[data-workspace-theme=dark] .workspace-theme-toggle[aria-checked=true] > svg { color: var(--workspace-icon-accent); }
 :root[data-workspace-theme=dark] dialog.workspace-theme-surface { background: var(--workspace-surface); }
-:root[data-workspace-theme=dark] .ops-attention-strip { --attention-accent: #c2bcff; --attention-icon-background: #b6a6ed; --attention-icon-ink: #211a38; background: color-mix(in srgb, var(--workspace-accent-soft) 55%, var(--workspace-surface)); }
+:root[data-workspace-theme=dark] .ops-attention-strip { --attention-accent: var(--workspace-nav-accent); --attention-icon-background: var(--workspace-nav-accent); --attention-icon-ink: var(--workspace-surface); background: color-mix(in srgb, var(--workspace-accent-soft) 55%, var(--workspace-surface)); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric { --summary-glow: var(--workspace-accent-soft); --workspace-summary-border: var(--workspace-border); }
 :root[data-workspace-theme=dark] .ops-parcel-metrics .blue { --summary-circle-dark: #33353f; }
 :root[data-workspace-theme=dark] .ops-parcel-metrics .green { --summary-circle-dark: #303a37; }
@@ -70,27 +69,24 @@
 :root[data-workspace-theme=dark] .adm-operations .ops-metric-artwork { background-image: url('../assets/dashboard/parcel-summary-reference-dark-v2.png'); background-size: 1115.625% 382.291667%; transform: scale(1.05); clip-path: circle(44% at 50% 50%); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric::before { background: radial-gradient(ellipse 250px 175px at var(--spotlight-x, 18%) var(--spotlight-y, 20%), color-mix(in srgb, var(--workspace-accent-soft) 58%, transparent) 0%, color-mix(in srgb, var(--workspace-accent-soft) 26%, transparent) 42%, transparent 74%); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric:hover { border-color: color-mix(in srgb, var(--workspace-accent) 14%, var(--workspace-border)); }
-:root[data-workspace-theme=dark] .adm-chart-tooltip { background: var(--workspace-surface); border: 1px solid var(--workspace-border); }
-:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: #b4adff; }
-:root[data-workspace-theme=dark] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active, .chatbot-suggestions button svg) { color: #b4adff; }
-:root[data-workspace-theme=dark] .parcel-workspace-shell :is(.trace-step, .trace-method-icon, .trace-camera-button) { background: #353158; color: #c2bcff; }
-:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-period button, .ops-segmented button, .analytics-segmented button)[aria-pressed=true] { color: #c2bcff; background: #40404a; }
-:root[data-workspace-theme=dark] .parcel-workspace-shell .adm-status-tabs > button[aria-pressed=true] { color: #c2bcff; background: #353158; }
+:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
+:root[data-workspace-theme=dark] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active, .chatbot-suggestions button svg) { color: var(--workspace-nav-accent); }
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) input { color-scheme: dark; }
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input, textarea)::placeholder { color: var(--workspace-muted); opacity: 1; }
 :root[data-workspace-theme=dark] .analytics-chart svg circle { fill: var(--workspace-surface); }
-:root[data-workspace-theme=dark] .adm-donut-inner-ring { stroke: var(--workspace-border); }
 :root[data-workspace-theme=dark] :is(.ops-attention-icon.amber, .ops-attention-item.amber .ops-attention-keyword) { color: #f0c36c; }
 :root[data-workspace-theme=dark] .ops-attention-icon.amber { background: #443821; }
-:root[data-workspace-theme=dark] :is(.ops-attention-icon.rose, .ops-attention-item.rose .ops-attention-keyword) { color: #ff8d9b; }
-:root[data-workspace-theme=dark] .ops-attention-icon.rose { background: #462a34; }
+:root[data-workspace-theme=dark] :is(.ops-attention-icon.rose, .ops-attention-item.rose .ops-attention-keyword) { color: var(--alert-ink); }
+:root[data-workspace-theme=dark] .ops-attention-icon.rose { background: var(--alert-surface); }
 :root[data-workspace-theme=dark] :is(.ops-attention-icon.blue, .ops-attention-item.blue .ops-attention-keyword) { color: #a4bcff; }
 :root[data-workspace-theme=dark] .ops-attention-icon.blue { background: #25334d; }
 :root[data-workspace-theme=dark] .ops-attention-icon.teal { color: #80d5bf; background: #203d36; }
-:root[data-workspace-theme=dark] .ops-attention-item.teal .ops-attention-keyword { color: #80d5bf; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.pending { background: #463a21; color: #f0c36c; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.overdue { background: #462a34; color: #ff9baa; }
-:root[data-workspace-theme=dark] .ops-recent-meta em.collected { background: #203d36; color: #80d5bf; }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.pending, .parcel-status-badge.pending) { background: #463a21; color: #f0c36c; }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.overdue, .parcel-status-badge.overdue) { background: var(--alert-surface); color: var(--alert-ink); }
+:root[data-workspace-theme=dark] :is(.ops-recent-meta em.collected, .parcel-status-badge.collected) { background: #203d36; color: #80d5bf; }
 
 /* Keep scannable codes and original evidence images unaltered. */
 :root[data-workspace-theme=dark] .collection-qr-image { background: #fff; }
+
+/* Theme switch: no colour fades, so nothing flashes grey between light and dark. */
+:root[data-theme-switching] *, :root[data-theme-switching] *::before, :root[data-theme-switching] *::after { transition: none !important; }

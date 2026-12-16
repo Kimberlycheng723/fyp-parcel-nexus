@@ -3,8 +3,13 @@
 .personal-settings-dialog { width: min(1120px, 100%); height: min(840px, calc(100dvh - 48px)); min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); font: 400 14px/1.5 var(--font-body); }
 .personal-settings-dialog .account-settings-redesign { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: stretch; gap: 0; width: 100%; height: 100%; min-height: 0; padding: 0; }
 .account-settings-sidebar { min-width: 0; }
-.personal-settings-dialog .account-settings-sidebar { overflow-y: auto; padding: 24px 16px; border: 0; background: var(--workspace-surface); }
-@media (min-width: 701px) {
+.account-settings-policy-links { display: grid; flex: none; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--workspace-border); }
+.account-settings-policy-link { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 8px; color: var(--workspace-ink); font-size: var(--font-size-secondary); text-decoration: none; }
+.account-settings-policy-link:hover { background: var(--workspace-search); }
+.personal-settings-dialog .account-settings-sidebar { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 24px 16px; border: 0; background: var(--workspace-surface); }
+.account-settings-sidebar > :not(.account-settings-policy-links) { flex: none; }
+.account-settings-sidebar > [aria-label="Account settings"] { margin-bottom: 16px; }
+@media (min-width: 600px) and (not ((max-height: 500px) and (hover: none) and (pointer: coarse))) {
   .personal-settings-dialog .account-settings-sidebar { border-right: 1px solid var(--workspace-border); }
 }
 .account-settings-identity { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 12px; border: 0; border-radius: 8px; background: transparent; color: var(--workspace-ink); font: inherit; text-align: left; cursor: pointer; }
@@ -15,10 +20,10 @@
 .account-settings-identity strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
 .account-settings-edit-label { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--workspace-muted); font-size: 12px; }
 .account-settings-identity[aria-selected=true] .account-settings-edit-label { color: var(--workspace-nav-accent); }
-.personal-settings-dialog .account-settings-tabs { position: static; display: flex; flex-direction: column; gap: 8px; margin: 0; }
-.personal-settings-dialog .account-settings-tabs button { min-height: 48px; gap: 10px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--workspace-muted); background: transparent; font-size: 13px; font-weight: 400; }
+.personal-settings-dialog .account-settings-tabs { position: relative; isolation: isolate; top: auto; display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.personal-settings-dialog .account-settings-tabs button { position: relative; z-index: 1; min-height: 48px; gap: 10px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--workspace-muted); background: transparent; font-size: 13px; font-weight: 400; }
 .personal-settings-dialog .account-settings-tabs button:hover { background: var(--workspace-surface); }
-.personal-settings-dialog .account-settings-tabs button[aria-selected=true] { color: var(--workspace-nav-accent); background: var(--workspace-accent-soft); font-weight: 500; }
+.personal-settings-dialog .account-settings-tabs button[aria-selected=true] { color: var(--workspace-nav-accent); background: transparent; font-weight: 500; }
 .account-settings-nav-symbol { display: inline-grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 6px; background: transparent; color: var(--workspace-muted); }
 [aria-selected=true] > .account-settings-nav-symbol { color: var(--workspace-nav-accent); background: transparent; }
 .account-settings-menu-chevron { margin-left: auto; color: var(--workspace-muted); }
@@ -28,7 +33,7 @@
 .account-settings-pane-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .account-settings-page-title { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .personal-settings-dialog .account-settings-pane-header { position: sticky; z-index: 4; top: 0; padding: 28px 32px 16px; border: 0; background: var(--workspace-surface); }
-.account-settings-pane-header h2 { margin: 0; color: var(--workspace-ink); font: 600 22px/1.4 var(--font-body); }
+.account-settings-pane-header h2 { margin: 0; color: var(--workspace-ink); font: var(--type-section); }
 .account-settings-profile-description { margin: 6px 0 0; color: var(--workspace-muted); font-size: 13px; line-height: 1.6; }
 .account-settings-close { display: inline-grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--workspace-muted); cursor: pointer; }
 .account-settings-close:hover:not(:disabled) { background: var(--workspace-search); color: var(--workspace-ink); }
@@ -49,7 +54,7 @@
 .profile-photo-identity { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 4px; overflow-wrap: anywhere; }
 .profile-photo-identity strong { color: var(--workspace-ink); font-size: 18px; font-weight: 600; }
 .profile-photo-identity span, .profile-photo-format { color: var(--workspace-muted); font-size: 12px; }
-.personal-settings-dialog .profile-camera-button { width: 36px; height: 36px; border: 1px solid var(--workspace-border); background: var(--workspace-accent-soft); color: var(--workspace-nav-accent); }
+.personal-settings-dialog .profile-camera-button { width: 36px; height: 36px; border: 1px solid var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-muted); }
 .profile-photo-menu { position: fixed; inset: auto; width: 184px; margin: 0; padding: 6px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); box-shadow: 0 8px 24px #0002; }
 .profile-photo-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; text-align: left; font: 400 13px/1.5 var(--font-body); cursor: pointer; }
 .profile-photo-menu button:hover, .profile-photo-menu button:focus-visible { outline: none; background: var(--workspace-search); }
@@ -74,7 +79,7 @@
 :root body .personal-settings-dialog .profile-email-input-row:has(input[aria-invalid="true"]):focus-within { outline: none; box-shadow: none; }
 .profile-email-status { display: inline-flex; align-items: center; justify-content: flex-end; flex: 0 0 auto; gap: 5px; max-width: 112px; min-height: 42px; box-sizing: border-box; padding: 0 12px 0 6px; font: 500 11px/1.35 var(--font-body); }
 .profile-email-status svg { flex-shrink: 0; }
-@media (min-width: 981px) {
+@media (min-width: 1024px) {
   .profile-email-status { max-width: none; white-space: nowrap; }
 }
 .profile-email-status.is-verified { color: var(--workspace-status-collected); }
@@ -83,16 +88,12 @@
 html[data-workspace-theme="dark"] .profile-email-status.is-pending { color: #f4c16d; }
 html[data-workspace-theme="dark"] .profile-email-status.is-new { color: #94bdff; }
 .profile-field-editor { width: 100%; min-width: 0; }
-.personal-settings-dialog .auth-field-error { margin: 8px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #d9233e; font: 400 13px/1.5 var(--font-body); }
-.personal-settings-dialog .profile-detail-input[aria-invalid="true"], .personal-settings-dialog .profile-phone-shell.is-invalid { border-color: #ef344c; }
-:root body .personal-settings-dialog .profile-detail-input[aria-invalid="true"]:focus, .personal-settings-dialog .profile-phone-shell.is-invalid:focus-within { border-color: #ef344c; outline: none; box-shadow: none; }
 :root body .personal-settings-dialog .profile-phone-shell input:focus { border: 0; outline: none; box-shadow: none; }
 .personal-settings-dialog .profile-detail-row:has(.auth-field-error) { align-items: start; }
 .personal-settings-dialog .profile-detail-row:has(.auth-field-error) dt { padding-top: 12px; }
 .personal-settings-dialog .settings-profile-save { width: 136px; min-width: 136px; justify-content: center; gap: 8px; }
 .personal-settings-dialog .save-preferences-button { display: inline-flex; align-items: center; min-width: 144px; justify-content: center; gap: 8px; }
 .personal-settings-dialog .save-preferences-button[data-saved="true"] { opacity: 1; }
-html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { color: #ff8795; }
 .email-verification-dialog { box-sizing: border-box; position: fixed; width: min(360px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 36px 28px 30px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); text-align: center; }
 .email-verification-dialog::backdrop { background: #0008; backdrop-filter: blur(2px); }
 .email-verification-close { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--workspace-muted); cursor: pointer; }
@@ -100,10 +101,10 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
 .email-verification-close:focus-visible { outline: 2px solid var(--workspace-border-hover); outline-offset: -3px; }
 .email-verification-art { position: relative; width: 176px; height: 176px; margin: 0 auto 20px; }
 .email-verification-art > img { display: block; width: 176px; height: 176px; object-fit: contain; animation: verification-envelope 650ms cubic-bezier(.16,1,.3,1) both; }
-.email-verification-plane { position: absolute; inset: 64px auto auto 92px; color: #6b5ce7; opacity: 0; animation: verification-flight 1.6s .6s cubic-bezier(.16,1,.3,1) both; }
-.email-verification-plane svg { fill: #e5e1ff; }
+.email-verification-plane { position: absolute; inset: 64px auto auto 92px; color: var(--workspace-icon-accent); opacity: 0; animation: verification-flight 1.6s .6s cubic-bezier(.16,1,.3,1) both; }
+.email-verification-plane svg { fill: var(--workspace-accent-soft); }
 .email-verification-confetti { position: absolute; inset: 0; pointer-events: none; }
-.email-verification-confetti i { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 1px; background: #8b79f0; opacity: 0; animation: verification-confetti 1.2s 1.3s cubic-bezier(.16,1,.3,1) both; }
+.email-verification-confetti i { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 1px; background: var(--workspace-icon-accent); opacity: 0; animation: verification-confetti 1.2s 1.3s cubic-bezier(.16,1,.3,1) both; }
 .email-verification-confetti i:nth-child(1) { --x: -80px; --y: -58px; --turn: 40deg; }
 .email-verification-confetti i:nth-child(2) { --x: 78px; --y: -48px; --turn: 140deg; background: #d7a43d; }
 .email-verification-confetti i:nth-child(3) { --x: -64px; --y: 56px; --turn: 180deg; background: #d076aa; }
@@ -125,17 +126,19 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
 .personal-settings-dialog .profile-external-actions { gap: 10px; margin-top: 24px; }
 .personal-settings-dialog .account-security-heading,
 .personal-settings-dialog #account-panel-notifications .card-heading { display: none; }
-.personal-settings-dialog .account-setting-command { gap: 12px; padding: 20px; border: 0; border-radius: 8px; background: var(--workspace-search); }
+.personal-settings-dialog :is(.account-setting-command, .account-device-list) { border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
+.personal-settings-dialog .account-setting-command { gap: 12px; padding: 20px; background: var(--workspace-search); }
 .personal-settings-dialog .account-setting-command > div { flex: 1 1 180px; }
 .personal-settings-dialog .account-setting-command > button { margin-left: 0; }
-.personal-settings-dialog .account-security-symbol { width: 36px; height: 36px; }
+.personal-settings-dialog .account-security-symbol { width: 36px; height: 36px; color: var(--workspace-muted); background: var(--workspace-surface); }
 .personal-settings-dialog .account-setting-body h3 { font-size: 15px; font-weight: 600; }
 .personal-settings-dialog .account-setting-body p { font-size: 13px; }
 .personal-settings-dialog .account-devices-section { padding: 28px 0 0; }
 .personal-settings-dialog .account-devices-heading { margin: 0 0 16px; }
 .personal-settings-dialog .account-devices-heading h3 { font-size: 15px; }
-.personal-settings-dialog .account-device-list { display: grid; gap: 8px; margin: 0; border: 0; }
-.personal-settings-dialog .account-device-list li { min-height: 84px; gap: 12px; padding: 14px; border: 0; border-radius: 8px; background: var(--workspace-search); }
+.personal-settings-dialog .account-device-list { display: grid; gap: 0; margin: 0; }
+.personal-settings-dialog .account-device-list li { min-height: 84px; gap: 12px; padding: 14px; }
+.personal-settings-dialog .account-device-list li:last-child { border-bottom: 0; }
 .personal-settings-dialog .account-device-symbol { width: 40px; height: 40px; background: var(--workspace-surface); }
 .personal-settings-dialog .account-device-list strong { font-size: 14px; font-weight: 500; }
 .personal-settings-dialog .account-device-list small { margin-top: 4px; font-size: 12px; }
@@ -153,7 +156,7 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
 .personal-settings-dialog .account-device-signout { min-width: 76px; min-height: 40px; background: var(--workspace-surface); }
 .personal-settings-dialog .account-device-footer { align-items: flex-start; gap: 12px; margin-top: 20px; }
 .personal-settings-dialog .account-device-footer p { max-width: none; font-size: 12px; }
-@media (min-width: 981px) {
+@media (min-width: 1024px) {
   .personal-settings-dialog .account-device-footer { flex-wrap: nowrap; align-items: center; }
   .personal-settings-dialog .account-device-footer p { white-space: nowrap; }
   .personal-settings-dialog .account-device-meta { white-space: nowrap; }
@@ -162,11 +165,13 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
 .personal-settings-dialog .account-signout-everywhere { margin-top: 16px; color: var(--workspace-status-overdue); font-size: 13px; }
 .personal-settings-dialog #account-panel-notifications .settings-card { padding: 0; }
 .personal-settings-dialog .typed-preference-list { gap: 28px; padding: 0; }
+.push-device-setup { margin-top: 20px; }
+.push-device-status:empty { margin: 0; }
 .personal-settings-dialog .typed-preference-row { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .personal-settings-dialog .typed-preference-heading { padding: 0 0 12px; border: 0; background: transparent; }
 .personal-settings-dialog .typed-preference-heading h3 { margin: 0 0 4px; color: var(--workspace-ink); font-size: 15px; font-weight: 600; }
 .personal-settings-dialog .typed-preference-heading p { margin: 0; color: var(--workspace-muted); font-size: 13px; line-height: 1.6; }
-.personal-settings-dialog .preference-channel-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px; border-radius: 8px; background: var(--workspace-search); }
+.personal-settings-dialog .preference-channel-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
 .personal-settings-dialog .preference-channel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px; min-height: 60px; padding: 10px 0; border: 0; background: transparent; }
 .personal-settings-dialog .preference-channel > span { color: var(--workspace-ink); font-size: 14px; }
 .personal-settings-dialog .preference-channel > small { grid-column: 1; color: var(--workspace-muted); font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -180,8 +185,8 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
 .personal-settings-dialog .local-save-message { font-size: 13px; }
 .personal-settings-dialog .password-modal { border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); box-shadow: none; }
 .personal-settings-dialog .password-modal h2 { font: 600 20px/1.4 var(--font-body); }
-.personal-settings-dialog .password-email-panel > span { border-radius: 6px; background: var(--workspace-search); font-size: 13px; font-weight: 400; }
-@media (max-width: 700px) {
+.personal-settings-dialog .password-email-copy > span { border-radius: 6px; background: var(--workspace-search); font-size: 13px; font-weight: 400; }
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .personal-settings-backdrop { padding: 0; background: var(--workspace-surface); }
   .personal-settings-dialog { --settings-mobile-header-top: max(16px, env(safe-area-inset-top)); width: 100%; height: 100dvh; border: 0; border-radius: 0; }
   .personal-settings-dialog .account-settings-redesign { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -196,7 +201,7 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
   .personal-settings-dialog .is-overview-photo .profile-photo-identity strong { font-size: 18px; }
   .personal-settings-dialog .is-overview-photo .profile-photo-identity span { max-width: 100%; overflow-wrap: anywhere; font-size: 13px; }
   .personal-settings-dialog .account-settings-identity { min-height: 104px; gap: 16px; margin-top: 8px; padding: 16px; background: var(--workspace-search); }
-  .personal-settings-dialog .account-settings-identity:hover { background: var(--workspace-accent-soft); }
+  .personal-settings-dialog .account-settings-identity:hover { background: var(--workspace-search); }
   .personal-settings-dialog .account-settings-avatar { flex-basis: 56px; width: 56px; height: 56px; font-size: 18px; }
   .personal-settings-dialog .account-settings-identity strong { font-size: 15px; }
   .personal-settings-dialog .account-settings-edit-label { margin-top: 4px; font-size: 13px; }
@@ -204,10 +209,11 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
   .personal-settings-dialog .account-settings-tabs button { width: 100%; min-height: 56px; gap: 12px; padding: 12px; border: 0; border-radius: 0; color: var(--workspace-ink); background: transparent; font-size: 14px; text-align: left; }
   .personal-settings-dialog .account-settings-tabs button:last-child { border-bottom: 0; }
   .personal-settings-dialog .account-settings-tabs button:hover { background: var(--workspace-search); }
+  .account-settings-policy-link { min-height: 56px; padding: 12px; }
   .personal-settings-dialog .account-settings-nav-symbol { flex-basis: 24px; width: 24px; height: 24px; color: inherit; background: transparent; }
   .personal-settings-dialog .account-settings-close { flex-basis: 44px; width: 44px; height: 44px; }
   .personal-settings-dialog .account-settings-pane-header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; padding: var(--settings-mobile-header-top) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); }
-  .personal-settings-dialog .account-settings-pane-header h2 { font-size: 18px; text-align: center; }
+  .personal-settings-dialog .account-settings-pane-header h2 { text-align: center; }
   .personal-settings-dialog .account-settings-page-title { display: contents; }
   .personal-settings-dialog .account-settings-profile-description { display: none; }
   .personal-settings-dialog .account-settings-panels { padding: 8px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
@@ -227,6 +233,8 @@ html[data-workspace-theme="dark"] .personal-settings-dialog .auth-field-error { 
   .personal-settings-dialog .account-profile-page { padding-bottom: 144px; animation: none; transform: none; }
   .personal-settings-dialog .account-settings-pane { scroll-padding-block: 100px 144px; }
   .personal-settings-dialog #account-panel-notifications .settings-card { padding-bottom: 88px; }
+  .personal-settings-dialog #account-panel-notifications .settings-card[data-unsaved-changes="true"] { padding-bottom: 144px; }
+  .personal-settings-dialog .preference-card-action > .secondary-button { min-height: 44px; justify-content: center; }
   .personal-settings-dialog .profile-external-actions,
   .personal-settings-dialog .preference-card-action { position: fixed; z-index: 5; inset: auto 0 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 0; padding: 12px max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); border: 0; background: var(--workspace-surface); }
   .personal-settings-dialog .profile-external-actions .save-button,

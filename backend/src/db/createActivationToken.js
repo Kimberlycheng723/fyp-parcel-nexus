@@ -38,11 +38,12 @@ async function createDevelopmentActivationToken() {
     throw new Error(`No user found with email: ${email}`);
   }
 
-  if (user.status === "DEACTIVATED") {
-    throw new Error("Cannot create an activation token for a deactivated user.");
+  if (user.status !== "PENDING_ACTIVATION") {
+    throw new Error("Only pending accounts can receive an activation token.");
   }
 
-  const activationToken = await createActivationTokenForUser(user.user_id);
+  const activationToken = await createActivationTokenForUser(user.user_id, user.email);
+  if (!activationToken) throw new Error("The account changed before the activation link was created.");
   const activationLink = buildActivationLink(activationToken.rawToken);
 
   let emailResult;

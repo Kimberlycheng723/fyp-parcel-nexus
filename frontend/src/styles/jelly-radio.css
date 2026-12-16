@@ -47,7 +47,7 @@
   font-size: var(--font-size-caption);
   font-weight: var(--weight-medium);
   white-space: nowrap;
-  transition: background-color 160ms ease-out, color 160ms ease-out;
+  transition: color 160ms ease-out;
 }
 .jelly-radio__surface > span:first-child:has(svg) { display: inline-flex; }
 .jelly-radio__surface > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -58,9 +58,10 @@
 .jelly-radio__chip:disabled { cursor: not-allowed; }
 .jelly-radio__chip:disabled:not([aria-checked=true]) { opacity: .6; }
 @media (hover: hover) and (pointer: fine) {
-  .jelly-radio__chip:hover:not(:disabled):not([aria-checked=true]) .jelly-radio__surface { background: color-mix(in srgb, var(--jr-active) 55%, var(--jr-chip)); color: var(--workspace-ink); }
+  /* Pill filters: hover only darkens the text. A hover background would cover the sliding blue pill when clicked. */
+  .jelly-radio__chip:hover:not(:disabled):not([aria-checked=true]) .jelly-radio__surface { color: var(--workspace-ink); }
 }
-:root[data-workspace-theme=dark] .jelly-radio { --jr-chip: var(--workspace-sidebar-hover); --jr-active-text: #c2bcff; }
+:root[data-workspace-theme=dark] .jelly-radio { --jr-chip: var(--workspace-sidebar-hover); --jr-active-text: var(--workspace-nav-accent); }
 @media (prefers-reduced-motion: reduce) {
   .jelly-radio__surface { transition: none; }
   .jelly-radio__chip:active:not(:disabled) .jelly-radio__surface { transform: none; }

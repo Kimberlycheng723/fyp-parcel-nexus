@@ -1,12 +1,18 @@
 import { pool } from "../db/pool.js";
 import {
-  buildEmailChangeVerificationLink,
-  sendEmailChangeVerificationEmail
-} from "./email.service.js";
+  PENDING_EMAIL_CHANGE_COLUMNS,
+  PENDING_EMAIL_CHANGE_JOIN,
+  cancelOpenEmailChange,
+  confirmEmailChangeRequest,
+  openEmailChangeRequest,
+  sendEmailChangeMessages,
+  toPendingEmailChange
+} from "./emailChange.service.js";
 import { comparePassword, hashPassword } from "../utils/password.js";
 import { validatePasswordStrength } from "../utils/passwordValidation.js";
-import { signEmailChangeToken, verifyEmailChangeToken } from "../utils/jwt.js";
+import { isValidEmail } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog, recordAuditLogSafely } from "./audit.service.js";
+import { deliverPersistedNotification, persistAccountSecurityNotice } from './notification.service.js';
 
 const PROFILE_COLUMNS = `
   u.user_id,
@@ -43,10 +49,6 @@ function normalizeRequiredString(value) {
   return value.trim();
 }
 
-function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
 function toProfile(row) {
   return {
     user_id: row.user_id,
@@ -57,6 +59,7 @@ function toProfile(row) {
     role: row.role,
     unit_id: row.unit_id,
     status: row.status,
+    pending_email_change: toPendingEmailChange(row),
     created_at: row.created_at,
     updated_at: row.updated_at,
     profile_photo_updated_at: row.profile_photo_updated_at,
@@ -75,9 +78,10 @@ function toProfile(row) {
 export async function getProfileByUserId(userId) {
   const result = await pool.query(
     `
-      SELECT ${PROFILE_COLUMNS}
+      SELECT ${PROFILE_COLUMNS}, ${PENDING_EMAIL_CHANGE_COLUMNS}
       FROM users u
       LEFT JOIN units ON units.unit_id = u.unit_id
+      ${PENDING_EMAIL_CHANGE_JOIN}
       WHERE u.user_id = $1
       LIMIT 1
     `,
@@ -148,24 +152,6 @@ export async function updateProfile({ requester, userId, updates }) {
   );
 
   const updatedProfile = await getProfileByUserId(userId);
-  const changes = {};
-  for (const [field, before, after] of [
-    ["phone_number", currentProfile.phone_number, updatedProfile.phone_number],
-    ["first_name", currentProfile.first_name, updatedProfile.first_name],
-    ["last_name", currentProfile.last_name, updatedProfile.last_name]
-  ]) {
-    if (String(before ?? "") !== String(after ?? "")) changes[field] = { before: before ?? null, after: after ?? null };
-  }
-  await recordAuditLogSafely({
-    actor: requester,
-    action: AUDIT_ACTIONS.ACCOUNT_UPDATED,
-    entityType: "USER_ACCOUNT",
-    entityId: userId,
-    entityReference: updatedProfile.email,
-    description: `${updatedProfile.role} account profile ${updatedProfile.email} was updated.`,
-    metadata: { account_role: updatedProfile.role, changes }
-  });
-
   return {
     profile: updatedProfile
   };
@@ -222,17 +208,39 @@ export async function requestEmailChange({ userId, email }) {
     };
   }
 
-  const token = signEmailChangeToken({
-    userId,
-    email: normalizedEmail
-  });
-  const verificationLink = buildEmailChangeVerificationLink(token);
-  const emailResult = await sendEmailChangeVerificationEmail({
-    to: normalizedEmail,
-    verificationLink
-  });
+  const client = await pool.connect();
+  let opened;
+  try {
+    await client.query("BEGIN");
+    opened = await openEmailChangeRequest({ client, user: currentProfile, newEmail: normalizedEmail,
+      source: "SELF", requestedBy: userId });
+    await recordAuditLog({
+      client,
+      actor: { user_id: userId, role: currentProfile.role },
+      action: AUDIT_ACTIONS.EMAIL_CHANGE_REQUESTED,
+      entityType: "USER_ACCOUNT",
+      entityId: userId,
+      entityReference: currentProfile.email,
+      description: `${currentProfile.role} account requested an email change.`,
+      metadata: {
+        account_name: [currentProfile.first_name, currentProfile.last_name].filter(Boolean).join(" "),
+        account_role: currentProfile.role,
+        unit: currentProfile.unit?.full_unit_code,
+        changes: { email: { before: currentProfile.email, after: normalizedEmail } }
+      }
+    });
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 
-  if (!emailResult.sent || emailResult.rejected?.length > 0) {
+  const { verification } = await sendEmailChangeMessages(opened);
+  if (!verification.sent) {
+    // Nothing reached the new address, so the request is withdrawn rather than left pending.
+    await cancelOpenEmailChange(userId);
     return {
       error: "EMAIL_VERIFICATION_SEND_FAILED"
     };
@@ -243,97 +251,11 @@ export async function requestEmailChange({ userId, email }) {
   };
 }
 
-export async function confirmEmailChange({ token }) {
-  let payload;
-
-  try {
-    payload = verifyEmailChangeToken(token);
-  } catch (error) {
-    return {
-      error: "INVALID_EMAIL_CHANGE_TOKEN"
-    };
-  }
-
-  const userId = payload.sub;
-  const normalizedEmail = normalizeRequiredString(payload.email).toLowerCase();
-
-  if (!userId || !normalizedEmail || !isValidEmail(normalizedEmail)) {
-    return {
-      error: "INVALID_EMAIL_CHANGE_TOKEN"
-    };
-  }
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const userResult = await client.query(
-      `
-        SELECT user_id, status, email, role
-        FROM users
-        WHERE user_id = $1
-        LIMIT 1
-      `,
-      [userId]
-    );
-    const user = userResult.rows[0];
-
-    if (!user) {
-      await client.query("ROLLBACK");
-      return {
-        error: "PROFILE_NOT_FOUND"
-      };
-    }
-
-    if (user.status === "DEACTIVATED") {
-      await client.query("ROLLBACK");
-      return {
-        error: "USER_DEACTIVATED"
-      };
-    }
-
-    if (await isEmailUsedByAnotherUser(normalizedEmail, userId, client)) {
-      await client.query("ROLLBACK");
-      return {
-        error: "EMAIL_ALREADY_EXISTS"
-      };
-    }
-
-    await client.query(
-      `
-        UPDATE users
-        SET email = $1
-        WHERE user_id = $2
-      `,
-      [normalizedEmail, userId]
-    );
-
-    await recordAuditLog({
-      client,
-      actor: { user_id: user.user_id, role: user.role },
-      action: AUDIT_ACTIONS.EMAIL_CHANGED,
-      entityType: "USER_ACCOUNT",
-      entityId: user.user_id,
-      entityReference: normalizedEmail,
-      description: `${user.role} account email address was changed.`,
-      metadata: { account_role: user.role, changes: { email: { before: user.email, after: normalizedEmail } } }
-    });
-
-    await client.query("COMMIT");
-
-    return {
-      message: "Email address verified and updated successfully."
-    };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+export function confirmEmailChange({ token }) {
+  return confirmEmailChangeRequest({ token });
 }
 
-export async function changeOwnPassword({ userId, currentPassword, newPassword }) {
+export async function changeOwnPassword({ userId, currentPassword, newPassword, device }) {
   const passwordValidation = validatePasswordStrength(newPassword);
 
   if (!passwordValidation.isValid) {
@@ -380,15 +302,24 @@ export async function changeOwnPassword({ userId, currentPassword, newPassword }
     [passwordHash, userId]
   );
 
-  await recordAuditLogSafely({
+  const audit = await recordAuditLogSafely({
     actor: { user_id: userId, role: user.role },
     action: AUDIT_ACTIONS.PASSWORD_CHANGED,
     entityType: "USER_ACCOUNT",
     entityId: userId,
     entityReference: user.email,
     description: `${user.role} account ${user.email} changed its password.`,
-    metadata: { account_role: user.role }
+    metadata: { account_role: user.role, device }
   });
+
+  if (audit?.auditLog) {
+    try {
+      const notice = await persistAccountSecurityNotice({ recipientUserId: userId, type: 'PASSWORD_CHANGED', auditLog: audit.auditLog });
+      await deliverPersistedNotification(notice);
+    } catch {
+      console.error('Unable to save password change notification.');
+    }
+  }
 
   return {
     success: true

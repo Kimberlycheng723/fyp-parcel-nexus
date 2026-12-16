@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { topModalLayer } from '../utils/modalBehavior.js';
+import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
+import { useMobileModalViewport } from '../hooks/useMobileModalViewport.js';
 
-export function ModalBackdrop({ onClose, disabled = false, children, className = '', ...props }) {
+export function ModalBackdrop({ onClose, disabled = false, children, className = '', mobileForm = false, ...props }) {
   const root = useRef(null), press = useRef(null), latest = useRef(null);
   latest.current = { onClose, disabled };
+  useMobileModalViewport(root, mobileForm);
   useEffect(() => {
     const previous = document.activeElement, overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -12,7 +15,7 @@ export function ModalBackdrop({ onClose, disabled = false, children, className =
       if (event.defaultPrevented || topModalLayer() !== root.current) return;
       if (event.key === 'Escape') {
         event.preventDefault(); event.stopPropagation();
-        if (!latest.current.disabled) latest.current.onClose();
+        if (!latest.current.disabled && !blockUnsavedDismissal(root.current)) latest.current.onClose();
       }
       if (event.key === 'Tab') {
         const items = [...root.current.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]')]
@@ -36,7 +39,7 @@ export function ModalBackdrop({ onClose, disabled = false, children, className =
       const candidate = press.current; press.current = null;
       if (!candidate?.releasedOutside || topModalLayer() !== root.current || !outside(event)) return;
       event.preventDefault(); event.stopPropagation();
-      if (!latest.current.disabled) latest.current.onClose();
+      if (!latest.current.disabled && !blockUnsavedDismissal(root.current)) latest.current.onClose();
     };
     document.addEventListener('keydown', keyDown);
     document.addEventListener('pointerdown', pointerDown, true);
@@ -55,5 +58,5 @@ export function ModalBackdrop({ onClose, disabled = false, children, className =
       if (previous?.isConnected && !previous.disabled) previous.focus({ preventScroll: true });
     };
   }, []);
-  return <div {...props} ref={root} className={className} data-modal-backdrop="" role="presentation">{children}</div>;
+  return <div {...props} ref={root} className={className} data-modal-backdrop="" data-mobile-form={mobileForm ? '' : undefined} role="presentation">{children}</div>;
 }

@@ -1,4 +1,5 @@
-import { ImageOff, RefreshCw, ZoomIn } from 'lucide-react';
+import { MissingPhoto, ParcelPhotoPlaceholder } from './MissingPhoto.jsx';
+import { RefreshCw, ZoomIn } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiRequest, getParcelRegistrationPhoto, getResidentParcelDetails } from '../services/api.js';
@@ -47,9 +48,10 @@ export function IssueParcelPhoto({ parcel }) {
       {photo.state === 'ready' ? <><img src={photo.url} alt={`Registration photo of parcel ${parcel.tracking_number}`}
         onError={() => { setPhoto({ state: 'error', url: '' }); setEnlarged(false); }} />
         <button className="issue-parcel-photo-zoom" type="button" title="Enlarge registration photo" aria-label="Enlarge registration photo" onClick={() => setEnlarged(true)}><ZoomIn size={19} aria-hidden="true" /></button></>
-        : <span role="status"><ImageOff size={22} aria-hidden="true" />
-          {photo.state === 'loading' ? 'Loading photo...' : photo.state === 'empty' ? 'No registration photo' : 'Photo unavailable'}
-          {photo.state === 'error' && <button type="button" onClick={() => setRetry(value => value + 1)} aria-label="Retry photo"><RefreshCw size={14} aria-hidden="true" />Retry photo</button>}
+        : photo.state === 'loading' ? <span className="sr-only" role="status">Loading photo</span>
+        : photo.state === 'empty' ? <><ParcelPhotoPlaceholder /><span className="sr-only" role="status">No registration photo</span></>
+        : <span role="status"><MissingPhoto />Photo unavailable
+          <button type="button" onClick={() => setRetry(value => value + 1)} aria-label="Retry Photo"><RefreshCw size={14} aria-hidden="true" />Retry Photo</button>
         </span>}
     </div>
     {enlarged && photo.state === 'ready' && <EnlargedPhoto imageOnly photo={{ url: photo.url, label: `Registration photo of parcel ${parcel.tracking_number}` }} onClose={() => setEnlarged(false)} />}

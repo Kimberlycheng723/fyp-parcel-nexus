@@ -18,9 +18,16 @@ frontend/.cert/
 
 # System files
 .DS_Store
+__pycache__/
+/outputs/**/~$*.xlsx
 
 # Logs
 *.log
+
+# Local backups and generated guide outputs
+*.backup
+*.before-docker-update
+/artifacts/
 
 # Uploaded files
 backend/private-uploads/
@@ -36,3 +43,5 @@ backend/uploads/disputes/*
 # Automated tests retained locally
 /backend/tests/
 /frontend/tests/
+
+frontend/responsive-screenshots/

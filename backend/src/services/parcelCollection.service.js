@@ -136,6 +136,11 @@ export async function createResidentCollection({ requester, parcelIds }) {
       return { error: "PARCEL_NOT_AVAILABLE" };
     }
 
+    if (new Set(parcelsResult.rows.map(parcel => parcel.parcel_room_id)).size > 1) {
+      await client.query("ROLLBACK");
+      return { error: "MIXED_PARCEL_ROOMS" };
+    }
+
     const rawToken = generateSecureToken();
     const tokenHash = hashToken(rawToken);
     const collectionResult = await client.query(
@@ -184,4 +189,14 @@ export async function createResidentCollection({ requester, parcelIds }) {
 
 export async function verifyGuardCollection(input) {
   return startCollectionVerification(input);
+}
+
+export async function cancelResidentCollection({ requester, collectionId }) {
+  if (requester.role !== 'RESIDENT') return { error: 'RESIDENT_FORBIDDEN' };
+  if (!isUuid(collectionId)) return { error: 'COLLECTION_NOT_FOUND' };
+  const result = await pool.query(`UPDATE parcel_collections SET collection_status = 'CANCELLED'
+    WHERE collection_id = $1 AND resident_id = $2 AND collection_status = 'ACTIVE'
+    RETURNING collection_id`, [collectionId, requester.user_id]);
+  if (!result.rows.length) return { error: 'COLLECTION_NOT_AVAILABLE' };
+  return { cancelled: true };
 }

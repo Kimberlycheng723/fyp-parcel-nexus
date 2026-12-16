@@ -1,4 +1,46 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+export function useDashboardCount(value) {
+  const ref = useRef(null), displayed = useRef(0);
+  const target = Number(value) || 0;
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const from = displayed.current, started = performance.now();
+    let frame;
+    const write = number => {
+      displayed.current = number;
+      node.textContent = Math.round(number).toLocaleString('en-MY');
+    };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      write(target);
+      delete node.dataset.counting;
+    };
+    if (reduced.matches || document.hidden || from === target) { finish(); return; }
+    node.dataset.counting = 'true';
+    write(from);
+    function tick(now) {
+      const progress = Math.min(1, (now - started) / 750);
+      write(from + (target - from) * (1 - (1 - progress) ** 3));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+      else finish();
+    }
+    frame = requestAnimationFrame(tick);
+    const preferenceChanged = () => { if (reduced.matches) finish(); };
+    const visibilityChanged = () => { if (document.hidden) finish(); };
+    reduced.addEventListener('change', preferenceChanged);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => {
+      cancelAnimationFrame(frame);
+      delete node.dataset.counting;
+      reduced.removeEventListener('change', preferenceChanged);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
+  }, [target]);
+  return ref;
+}
 
 // Timings and easing follow the supplied dashboard, with visible final states.
 export function useAdminDashboardMotion(kind, signature) {
@@ -27,6 +69,12 @@ export function useAdminDashboardMotion(kind, signature) {
           animate(root.querySelector(".adm-donut-centre"), [{ opacity: .25 }, { opacity: 1 }], { duration: 350, delay: 220, fill: "backwards" });
           root.querySelectorAll(".adm-status-key button").forEach((node, index) => animate(node, [{ opacity: .4, transform: "translateY(3px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 350, delay: 430 + index * 80, fill: "backwards" }));
         }
+      } else if (kind === 'table') {
+        root.querySelectorAll('tbody tr').forEach((row, index) => {
+          animate(row, [{ opacity: .35, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }], {
+            duration: 360, delay: index * 45, fill: 'backwards'
+          });
+        });
       } else if (kind === "activity") {
         animate(root.querySelector(".adm-trend-lines"), [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }]);
         animate(root.querySelector(".adm-trend-fill"), [{ opacity: .08 }, { opacity: 1 }], { duration: initial ? 650 : 500, delay: initial ? 350 : 120, fill: "backwards" });
@@ -53,10 +101,11 @@ export function useAdminDashboardMotion(kind, signature) {
   return ref;
 }
 
-export function useMetricSpotlight() {
+export function useMetricSpotlight(enabled = true) {
   const ref = useRef(null);
   useEffect(() => {
     const card = ref.current;
+    if (!enabled || !card) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)"), pointer = matchMedia("(hover: hover) and (pointer: fine)");
     let frame = 0, last = 0, state;
     function tick(now) {
@@ -91,6 +140,6 @@ export function useMetricSpotlight() {
     reduced.addEventListener("change", reset); pointer.addEventListener("change", reset);
     document.addEventListener("keydown", reset, true); document.addEventListener("visibilitychange", visibility);
     return () => { reset(); card.removeEventListener("pointermove", move); card.removeEventListener("pointerleave", reset); card.removeEventListener("pointercancel", reset); card.removeEventListener('focusin', focus); reduced.removeEventListener("change", reset); pointer.removeEventListener("change", reset); document.removeEventListener("keydown", reset, true); document.removeEventListener("visibilitychange", visibility); };
-  }, []);
+  }, [enabled]);
   return ref;
 }

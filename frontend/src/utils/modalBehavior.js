@@ -1,3 +1,5 @@
+import { blockUnsavedDismissal } from './unsavedChanges.js';
+
 const nativeOpeningOrder = new WeakMap();
 let nativeSequence = 0;
 
@@ -30,6 +32,11 @@ export function installNativeModalDismissal() {
     if (press) press.releasedOutside = event.pointerId === press.pointerId && outsideDialog(event, press.dialog);
   };
   const cancel = () => { press = null; };
+  const guardCancel = event => {
+    if (event.target.tagName === 'DIALOG' && blockUnsavedDismissal(event.target)) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  };
   const click = event => {
     const candidate = press; press = null;
     if (!candidate?.releasedOutside || topModalLayer() !== candidate.dialog || !outsideDialog(event, candidate.dialog)) return;
@@ -37,6 +44,7 @@ export function installNativeModalDismissal() {
     if (candidate.dialog.dispatchEvent(new Event('cancel', { cancelable: true })) && candidate.dialog.isConnected) candidate.dialog.close();
   };
   document.addEventListener('pointerdown', down, true);
+  document.addEventListener('cancel', guardCancel, true);
   document.addEventListener('beforetoggle', opening, true);
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', cancel, true);
@@ -44,6 +52,7 @@ export function installNativeModalDismissal() {
   window.addEventListener('blur', cancel);
   return () => {
     document.removeEventListener('pointerdown', down, true);
+    document.removeEventListener('cancel', guardCancel, true);
     document.removeEventListener('beforetoggle', opening, true);
     document.removeEventListener('pointerup', up, true);
     document.removeEventListener('pointercancel', cancel, true);

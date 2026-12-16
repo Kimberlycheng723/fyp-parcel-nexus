@@ -1,22 +1,5 @@
-export const DISPUTE_ISSUE_TYPES = Object.freeze([
-  { value: 'MISSING_PARCEL', label: 'Missing Parcel', description: "My parcel is registered in the system, but I can't find it in the parcel room.", prompt: 'When did you look for the parcel, and which parcel room did you check?' },
-  { value: 'INCORRECT_COLLECTION_STATUS', label: 'Unrecognized Collection', description: 'My parcel is marked as collected, but I haven\u2019t collected it.', prompt: 'When did you notice it was marked as collected? Tell us what happened.' },
-  { value: 'INCORRECT_PARCEL_DETAILS', label: 'Wrong Parcel', description: 'A parcel that doesn\u2019t belong to me was assigned to my unit.', prompt: 'What does the parcel label show, and why do you believe it belongs to another unit?' },
-  { value: 'PARCEL_NOT_IN_SYSTEM', label: 'Parcel Not In System', description: "My courier says my parcel was delivered, but it doesn't appear in the system.", prompt: 'When and where does the courier say it was delivered? Include any delivery confirmation details you have.' },
-  { value: 'OTHER', label: 'Other', description: 'I have another issue that isn\u2019t listed above.', prompt: 'Describe the issue, when it happened, and what you need help with.' }
-]);
-
-export const DISPUTE_STATUS_LABELS = Object.freeze({
-  OPEN: "New",
-  IN_REVIEW_GUARD: "In review",
-  ESCALATED: "Escalated",
-  IN_REVIEW_ADMIN: "Investigation (admin)",
-  RESOLVED: "Closed"
-});
-
-export function disputeIssueLabel(value) {
-  return DISPUTE_ISSUE_TYPES.find((item) => item.value === value)?.label || value || "Unknown";
-}
+import { DISPUTE_STATUS_LABELS, residentIssueStatusLabel } from '../../../backend/shared/issueLabels.mjs';
+export { DISPUTE_ISSUE_TYPES, DISPUTE_STATUS_LABELS, disputeIssueLabel, residentIssueStatusLabel } from '../../../backend/shared/issueLabels.mjs';
 
 export function disputeStatusLabel(value) {
   return DISPUTE_STATUS_LABELS[value] || value || "Unknown";
@@ -29,16 +12,12 @@ export function issueHandlers(dispute) {
     - Number(a.is_primary || a.user_id === dispute?.primary_handler_user_id));
 }
 
-export function issueInvitations(dispute) {
-  return dispute?.status === 'RESOLVED' ? [] : (dispute?.collaborators || []).filter(person => !person.joined_at && !person.ended_at);
-}
-
 export function canChangeIssueStatus(dispute, user) {
   return user?.role === 'ADMIN' || (user?.role === 'GUARD' && (dispute?.status === 'OPEN' || isIssueHandler(dispute, user.user_id)));
 }
 
 export const ISSUE_WORKFLOW = Object.freeze({
-  GUARD: { OPEN: ['IN_REVIEW_GUARD'], IN_REVIEW_GUARD: ['ESCALATED'] },
+  GUARD: { OPEN: ['IN_REVIEW_GUARD'], IN_REVIEW_GUARD: ['ESCALATED', 'RESOLVED'] },
   ADMIN: { OPEN: ['IN_REVIEW_GUARD'], IN_REVIEW_GUARD: ['ESCALATED'],
     ESCALATED: ['IN_REVIEW_ADMIN'], IN_REVIEW_ADMIN: ['RESOLVED'] }
 });
@@ -47,7 +26,7 @@ export function issueStatusOptions(dispute, user) {
   if (!canChangeIssueStatus(dispute, user)) return [];
   return (ISSUE_WORKFLOW[user.role]?.[dispute.status] || []).map(status => ({ status, label:
     status === 'RESOLVED' ? 'Close Issue' : status === 'ESCALATED' ? 'Escalate Issue'
-      : status === 'IN_REVIEW_GUARD' ? 'Start review' : 'Start investigation' }));
+      : status === 'IN_REVIEW_GUARD' ? 'Start Review' : 'Start Investigation' }));
 }
 
 export function isIssueHandler(dispute, userId) {
@@ -62,23 +41,10 @@ export function issueNotificationPath(notification, isResident = false) {
 
 export const RESIDENT_ISSUE_STATUS_TABS = Object.freeze([
   { key: 'ALL', label: 'All', status: '' },
-  { key: 'OPEN', label: 'Submitted', status: 'OPEN' },
+  { key: 'OPEN', label: residentIssueStatusLabel('OPEN'), status: 'OPEN' },
   { key: 'IN_REVIEW', label: 'In Review', status: 'IN_REVIEW' },
-  { key: 'RESOLVED', label: 'Closed', status: 'RESOLVED' }
+  { key: 'RESOLVED', label: residentIssueStatusLabel('RESOLVED'), status: 'RESOLVED' }
 ]);
-
-export const RESIDENT_ISSUE_SORTS = Object.freeze([
-  { value: 'NEWEST', label: 'Newest' },
-  { value: 'OLDEST', label: 'Oldest' },
-  { value: 'RECENTLY_UPDATED', label: 'Recently Updated' },
-  { value: 'OLDEST_UPDATED', label: 'Oldest Updated' }
-]);
-
-export function residentIssueStatusLabel(value) {
-  if (value === 'OPEN') return 'Submitted';
-  if (['IN_REVIEW_GUARD', 'ESCALATED', 'IN_REVIEW_ADMIN'].includes(value)) return 'In Review';
-  return disputeStatusLabel(value);
-}
 
 export function formatMalaysiaDate(value, options = {}) {
   if (!value) return 'Not recorded';
@@ -86,11 +52,16 @@ export function formatMalaysiaDate(value, options = {}) {
 
   if (Number.isNaN(date.getTime())) return "—";
 
-  return new Intl.DateTimeFormat("en-MY", {
+  const { hour12, ...fields } = options;
+  const formatter = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kuala_Lumpur",
     day: "2-digit",
     month: "short",
     year: "numeric",
-    ...options
-  }).format(date);
+    ...fields,
+    ...(fields.hour ? { hour: '2-digit', hourCycle: 'h23' } : {})
+  });
+  if (!fields.hour) return formatter.format(date);
+  return formatter.formatToParts(date).map((part, index, parts) =>
+    part.type === 'literal' && parts[index + 1]?.type === 'hour' ? ' \u00b7 ' : part.value).join('');
 }

@@ -7,3 +7,50 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+
+.account-confirm-dialog,
+.parcel-registration-exit-dialog {
+  text-align: center;
+}
+
+.account-confirm-dialog > div,
+.parcel-registration-exit-actions {
+  justify-content: center;
+}
+
+.parcel-registration-exit-dialog > .registration-confirm-art {
+  margin-inline: auto;
+}
+
+@media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
+  /* Opt in compact confirmations only; forms, previews and camera tools keep their layouts. */
+  [data-modal-backdrop]:has(> :is(.account-confirm-dialog, .account-modal.compact-modal, .issue-handler-confirm, .parcel-confirm-modal, .finish-session-modal, .dispute-delete-modal)) {
+    place-items: end center;
+    padding: 0;
+  }
+
+  dialog[open]:is(.account-changed-dialog, .email-verification-dialog, .issue-success-dialog, .issue-draft-confirm-dialog, .parcel-delete-confirm-dialog, .parcel-registration-exit-dialog, .settings-confirm-dialog) {
+    position: fixed;
+    inset: auto 0 0;
+  }
+
+  dialog[open]:is(.account-changed-dialog, .email-verification-dialog, .issue-success-dialog, .issue-draft-confirm-dialog, .parcel-delete-confirm-dialog, .parcel-registration-exit-dialog, .settings-confirm-dialog),
+  [data-modal-backdrop] > :is(.account-confirm-dialog, .account-modal.compact-modal, .issue-handler-confirm, .parcel-confirm-modal, .finish-session-modal, .dispute-delete-modal) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: calc(100dvh - 12px);
+    margin: 0;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    animation: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: bottom-drawer-in 280ms cubic-bezier(.22,1,.36,1) both;
+    }
+  }
+}

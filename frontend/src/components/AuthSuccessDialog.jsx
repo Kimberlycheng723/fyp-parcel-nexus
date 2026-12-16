@@ -12,7 +12,7 @@ const ribbons = [
   { x: "32px", y: "-22px", turn: "160deg", color: "#3065ff", delay: "140ms" }
 ];
 
-export function AuthSuccessDialog({ open, title, message, onContinue, continueLabel = "Go to Sign in", onDismiss,
+export function AuthSuccessDialog({ open, title, message, onContinue, continueLabel = "Go to sign in", onDismiss,
   secondaryLabel = 'Stay on this page', artwork, reference, className = '', lockScroll = false }) {
   const ref = useRef(null);
   useEffect(() => {

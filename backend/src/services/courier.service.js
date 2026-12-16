@@ -1,4 +1,5 @@
 import { pool } from "../db/pool.js";
+import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
 import { normalizeOptionalString, normalizeRequiredString } from "../utils/userValidation.js";
 
 const COURIER_COLUMNS = `
@@ -82,7 +83,7 @@ export async function createCourier({ requester, input }) {
   const contactNumber = normalizeOptionalString(input.contact_number);
   const badgeColor = normalizeOptionalString(input.badge_color);
 
-  if (!requester?.user_id) {
+  if (requester?.role !== 'GUARD' || !requester.user_id) {
     return { error: "FORBIDDEN" };
   }
 
@@ -113,8 +114,10 @@ export async function createCourier({ requester, input }) {
     return { error: "COURIER_ALREADY_EXISTS" };
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const result = await client.query(
       `
         INSERT INTO courier_companies (
           courier_name,
@@ -130,7 +133,7 @@ export async function createCourier({ requester, input }) {
       [courierName, courierCode, contactNumber || null, badgeColor || null, requester.user_id]
     );
 
-    const courierResult = await pool.query(
+    const courierResult = await client.query(
       `
         SELECT ${COURIER_COLUMNS}
         FROM courier_companies c
@@ -141,16 +144,21 @@ export async function createCourier({ requester, input }) {
       [result.rows[0].courier_id]
     );
 
-    return {
-      courier: toSafeCourier(courierResult.rows[0])
-    };
+    const courier = toSafeCourier(courierResult.rows[0]);
+    await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.COURIER_ADDED,
+      entityType: 'COURIER', entityId: courier.courier_id, entityReference: courierName,
+      description: 'Courier company added.', metadata: { courier: courierName, courier_code: courierCode,
+        contact_number: contactNumber || null, badge_color: badgeColor || null, status: 'ACTIVE' } });
+    await client.query('COMMIT');
+    return { courier };
   } catch (error) {
+    await client.query('ROLLBACK');
     if (error.code === "23505") {
       return { error: "COURIER_ALREADY_EXISTS" };
     }
 
     throw error;
-  }
+  } finally { client.release(); }
 }
 
 export async function getActiveCourierById(courierId, client = pool) {
@@ -169,7 +177,7 @@ export async function getActiveCourierById(courierId, client = pool) {
 }
 
 export async function updateCourier({ requester, courierId, input }) {
-  if (!requester?.user_id) {
+  if (!['ADMIN', 'GUARD'].includes(requester?.role) || !requester.user_id) {
     return { error: "FORBIDDEN" };
   }
 
@@ -194,41 +202,29 @@ export async function updateCourier({ requester, courierId, input }) {
     return { error: "INVALID_BADGE_COLOR" };
   }
 
-  const existingResult = await pool.query(
-    `
-      SELECT courier_id
-      FROM courier_companies
-      WHERE courier_id = $1
-        AND status = 'ACTIVE'
-      LIMIT 1
-    `,
-    [courierId]
-  );
-
-  if (!existingResult.rows[0]) {
-    return { error: "COURIER_NOT_FOUND" };
-  }
-
-  const duplicateResult = await pool.query(
-    `
-      SELECT courier_id
-      FROM courier_companies
-      WHERE courier_id <> $1
-        AND (
-          LOWER(courier_name) = LOWER($2)
-          OR LOWER(courier_code) = LOWER($3)
-        )
-      LIMIT 1
-    `,
-    [courierId, courierName, courierCode]
-  );
-
-  if (duplicateResult.rows[0]) {
-    return { error: "COURIER_ALREADY_EXISTS" };
-  }
-
+  const client = await pool.connect();
   try {
-    await pool.query(
+    await client.query('BEGIN');
+    const existingResult = await client.query(
+      `SELECT courier_id, courier_name, courier_code, contact_number, badge_color
+       FROM courier_companies WHERE courier_id=$1 AND status='ACTIVE' FOR UPDATE`, [courierId]);
+    if (!existingResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return { error: "COURIER_NOT_FOUND" };
+    }
+    const duplicateResult = await client.query(
+      `SELECT courier_id FROM courier_companies
+       WHERE courier_id<>$1 AND (LOWER(courier_name)=LOWER($2) OR LOWER(courier_code)=LOWER($3)) LIMIT 1`,
+      [courierId, courierName, courierCode]);
+    if (duplicateResult.rows[0]) {
+      await client.query('ROLLBACK');
+      return { error: "COURIER_ALREADY_EXISTS" };
+    }
+    const before = existingResult.rows[0];
+    const after = { courier_name: courierName, courier_code: courierCode, contact_number: contactNumber || null, badge_color: badgeColor || null };
+    const changes = Object.fromEntries(Object.entries(after).filter(([key, value]) => before[key] !== value)
+      .map(([key, value]) => [key, { before: before[key], after: value }]));
+    if (Object.keys(changes).length) await client.query(
       `
         UPDATE courier_companies
         SET
@@ -243,7 +239,7 @@ export async function updateCourier({ requester, courierId, input }) {
       [courierName, courierCode, contactNumber || null, badgeColor || null, courierId]
     );
 
-    const courierResult = await pool.query(
+    const courierResult = await client.query(
       `
         SELECT ${COURIER_COLUMNS}
         FROM courier_companies c
@@ -254,14 +250,17 @@ export async function updateCourier({ requester, courierId, input }) {
       [courierId]
     );
 
-    return {
-      courier: toSafeCourier(courierResult.rows[0])
-    };
+    if (Object.keys(changes).length) await recordAuditLog({ client, actor: requester, action: AUDIT_ACTIONS.COURIER_UPDATED,
+      entityType: 'COURIER', entityId: courierId, entityReference: courierName,
+      description: 'Courier company updated.', metadata: { courier: courierName, changes } });
+    await client.query('COMMIT');
+    return { courier: toSafeCourier(courierResult.rows[0]) };
   } catch (error) {
+    await client.query('ROLLBACK');
     if (error.code === "23505") {
       return { error: "COURIER_ALREADY_EXISTS" };
     }
 
     throw error;
-  }
+  } finally { client.release(); }
 }

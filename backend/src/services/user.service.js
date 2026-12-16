@@ -1,9 +1,10 @@
 import { pool } from "../db/pool.js";
-import { createActivationTokenForUser } from "./activation.service.js";
+import { createActivationTokenForUser, invalidateActivationTokens, rotateActivationToken } from "./activation.service.js";
 import { buildActivationLink, sendActivationEmail, sendAccountStatusEmail } from "./email.service.js";
 import { findOrCreateUnitByCode, getUnitCodeFromInput } from "./unit.service.js";
 import {
   isValidEmail,
+  isValidAccountPhone,
   isValidUserRole,
   isValidUserStatus,
   normalizeEmail,
@@ -12,6 +13,21 @@ import {
 } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog, recordAuditLogSafely } from "./audit.service.js";
 import { revokeAllSessions } from "./authSession.service.js";
+import {
+  PENDING_EMAIL_CHANGE_COLUMNS,
+  PENDING_EMAIL_CHANGE_JOIN,
+  cancelOpenEmailChange,
+  getOpenEmailChange,
+  openEmailChangeRequest,
+  renewEmailChangeRequest,
+  sendEmailChangeMessages,
+  toPendingEmailChange
+} from "./emailChange.service.js";
+
+// Profile and session updates also touch updated_at, but do not change these fields.
+const ACCOUNT_EDIT_REVISION = `md5(jsonb_build_array(
+  u.role, u.status, u.email, u.first_name, u.last_name, u.phone_number, u.unit_id, units.full_unit_code
+)::text)`;
 
 const USER_DETAIL_COLUMNS = `
   u.user_id,
@@ -23,8 +39,15 @@ const USER_DETAIL_COLUMNS = `
   u.unit_id,
   u.created_by,
   u.status,
+  (u.password_hash IS NOT NULL) AS has_password,
   u.created_at,
   u.updated_at,
+  ${ACCOUNT_EDIT_REVISION} AS edit_revision,
+  CASE WHEN u.status = 'PENDING_ACTIVATION' THEN (
+    SELECT t.expires_at FROM account_activation_tokens t
+    WHERE t.user_id = u.user_id AND t.used_at IS NULL
+    ORDER BY t.created_at DESC, t.token_id DESC LIMIT 1
+  ) END AS activation_expires_at,
   u.profile_photo_updated_at,
   units.block,
   units.floor,
@@ -70,6 +93,7 @@ function toSafeUser(row) {
     last_name: row.last_name,
     phone_number: row.phone_number,
     role: row.role,
+    has_password: row.has_password,
     unit_id: row.unit_id,
     created_by: row.created_by,
     created_by_user: row.created_by
@@ -91,8 +115,11 @@ function toSafeUser(row) {
         }
       : null,
     status: row.status,
+    pending_email_change: toPendingEmailChange(row),
     created_at: row.created_at,
     updated_at: row.updated_at,
+    edit_revision: row.edit_revision,
+    activation_expires_at: row.activation_expires_at,
     profile_photo_updated_at: row.profile_photo_updated_at
   };
 }
@@ -111,10 +138,11 @@ function getDevelopmentActivationData(rawToken) {
 async function getUserRowById(userId, client = pool) {
   const result = await client.query(
     `
-      SELECT ${USER_DETAIL_COLUMNS}
+      SELECT ${USER_DETAIL_COLUMNS}, ${PENDING_EMAIL_CHANGE_COLUMNS}
       FROM users u
       LEFT JOIN units ON units.unit_id = u.unit_id
       LEFT JOIN users creator ON creator.user_id = u.created_by
+      ${PENDING_EMAIL_CHANGE_JOIN}
       WHERE u.user_id = $1
       LIMIT 1
     `,
@@ -187,8 +215,11 @@ function validateCreateInput({ requesterRole, input }) {
   if (!phoneNumber) {
     return { error: "PHONE_REQUIRED" };
   }
+  if (!isValidAccountPhone(phoneNumber)) {
+    return { error: "INVALID_PHONE" };
+  }
 
-  if ((role === "ADMIN" || role === "GUARD") && (!firstName || !lastName)) {
+  if ((role === "ADMIN" || role === "GUARD") && !firstName) {
     return { error: "NAME_REQUIRED" };
   }
 
@@ -280,12 +311,14 @@ export async function createManagedUser({ requester, input }) {
     await recordAuditLog({
       client,
       actor: requester,
-      action: AUDIT_ACTIONS.ACCOUNT_CREATED,
+      action: data.role === 'ADMIN' ? AUDIT_ACTIONS.ADMIN_ACCOUNT_CREATED : AUDIT_ACTIONS.USER_ACCOUNT_CREATED,
       entityType: "USER_ACCOUNT",
       entityId: insertResult.rows[0].user_id,
       entityReference: data.email,
       description: `${data.role} account ${data.email} was created.`,
       metadata: {
+        first_name: data.firstName,
+        last_name: data.lastName,
         account_role: data.role,
         account_status: "PENDING_ACTIVATION",
         unit: data.role === "RESIDENT" ? data.fullUnitCode : null
@@ -307,15 +340,14 @@ export async function createManagedUser({ requester, input }) {
     client.release();
   }
 
-  const activationToken = await createActivationTokenForUser(createdUserId);
-  const activationLink = buildActivationLink(activationToken.rawToken);
+  const activationToken = await createActivationTokenForUser(createdUserId, data.email);
   let emailResult;
 
   try {
-    emailResult = await sendActivationEmail({
+    emailResult = activationToken ? await sendActivationEmail({
       to: data.email,
-      activationLink
-    });
+      activationLink: buildActivationLink(activationToken.rawToken)
+    }) : { sent: false, skipped: true };
   } catch (error) {
     if (process.env.NODE_ENV === "development") {
       console.warn("Activation email could not be sent. Check SMTP configuration.");
@@ -335,7 +367,7 @@ export async function createManagedUser({ requester, input }) {
       skipped: emailResult.skipped || false,
       failed: emailResult.failed || false
     },
-    ...getDevelopmentActivationData(activationToken.rawToken)
+    ...(activationToken && getDevelopmentActivationData(activationToken.rawToken))
   };
 }
 
@@ -349,8 +381,12 @@ export async function listManagedUsers({ requester, filters = {} }) {
   const requestedRole = normalizeRequiredString(filters.role).toUpperCase();
   const requestedStatus = normalizeRequiredString(filters.status).toUpperCase();
   const search = normalizeRequiredString(filters.search);
-  const page = Math.max(Number(filters.page || 1), 1);
-  const limit = Math.min(Math.max(Number(filters.limit || 20), 1), 100);
+  const positiveInteger = (value, fallback) => {
+    const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  const limit = Math.min(positiveInteger(filters.limit, 20), 100);
+  const page = Math.min(positiveInteger(filters.page, 1), Math.floor(Number.MAX_SAFE_INTEGER / limit));
   const offset = (page - 1) * limit;
 
   if (requestedRole && !allowedRoles.includes(requestedRole)) {
@@ -400,10 +436,11 @@ export async function listManagedUsers({ requester, filters = {} }) {
 
   const result = await pool.query(
     `
-      SELECT ${USER_DETAIL_COLUMNS}, COUNT(*) OVER() AS total_count
+      SELECT ${USER_DETAIL_COLUMNS}, ${PENDING_EMAIL_CHANGE_COLUMNS}, COUNT(*) OVER() AS total_count
       FROM users u
       LEFT JOIN units ON units.unit_id = u.unit_id
       LEFT JOIN users creator ON creator.user_id = u.created_by
+      ${PENDING_EMAIL_CHANGE_JOIN}
       WHERE ${whereClauses.join(" AND ")}
       ORDER BY ${sortableColumns[sortBy]} ${sortDirection} NULLS LAST, u.user_id ASC
       LIMIT $${limitIndex}
@@ -461,11 +498,14 @@ export async function updateManagedUser({ requester, userId, updates }) {
   if (!canManageRole(requester.role, currentUser.role)) {
     return { error: "FORBIDDEN" };
   }
+  if (currentUser.status === "DEACTIVATED") {
+    return { error: "ACCOUNT_EDIT_DEACTIVATED" };
+  }
 
   const email = normalizeEmail(updates.email ?? currentUser.email);
-  const phoneNumber = normalizeRequiredString(updates.phone_number ?? currentUser.phone_number);
+  const phoneNumber = normalizeRequiredString(updates.phone_number === undefined ? currentUser.phone_number : updates.phone_number);
   const firstName = normalizeOptionalString(updates.first_name ?? currentUser.first_name);
-  const lastName = normalizeOptionalString(updates.last_name ?? currentUser.last_name);
+  const lastName = normalizeOptionalString(updates.last_name === undefined ? currentUser.last_name : updates.last_name);
   const fullUnitCode = getUnitCodeFromInput(updates);
 
   if (!email) {
@@ -479,30 +519,61 @@ export async function updateManagedUser({ requester, userId, updates }) {
   if (!phoneNumber) {
     return { error: "PHONE_REQUIRED" };
   }
+  if (updates.phone_number !== undefined && !isValidAccountPhone(phoneNumber)) {
+    return { error: "INVALID_PHONE" };
+  }
 
-  if ((currentUser.role === "ADMIN" || currentUser.role === "GUARD") && (!firstName || !lastName)) {
+  if ((currentUser.role === "ADMIN" || currentUser.role === "GUARD") && !firstName) {
     return { error: "NAME_REQUIRED" };
   }
+
+  // Email changes: an active account keeps its current email until the new one is verified.
+  // An account that is not activated yet has the email replaced and a new activation link sent.
+  const emailChanged = email !== currentUser.email.toLowerCase();
+  const replaceEmailNow = emailChanged && currentUser.status === "PENDING_ACTIVATION";
+  const accountName = [currentUser.first_name, currentUser.last_name].filter(Boolean).join(" ");
+  let emailChangeRequest;
 
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
 
-    if (await emailExists(email, userId, client)) {
+    const { rows: [lockedUser] } = await client.query(`
+      SELECT u.status, u.email, u.unit_id, ${ACCOUNT_EDIT_REVISION} AS edit_revision, units.full_unit_code
+      FROM users u LEFT JOIN units ON units.unit_id = u.unit_id
+      WHERE u.user_id = $1 FOR UPDATE OF u
+    `, [userId]);
+    if (lockedUser?.status === "DEACTIVATED") {
+      await client.query("ROLLBACK");
+      return { error: "ACCOUNT_EDIT_DEACTIVATED" };
+    }
+    if (!lockedUser || lockedUser.status !== currentUser.status || lockedUser.email !== currentUser.email ||
+        lockedUser.edit_revision !== currentUser.edit_revision ||
+        (updates.expected_revision !== undefined && updates.expected_revision !== lockedUser.edit_revision)) {
+      await client.query("ROLLBACK");
+      return { error: lockedUser ? "ACCOUNT_CHANGED" : "USER_NOT_FOUND" };
+    }
+
+    if (emailChanged && await emailExists(email, userId, client)) {
       await client.query("ROLLBACK");
       return { error: "EMAIL_ALREADY_EXISTS" };
     }
 
-    let unitId = currentUser.unit_id;
+    let unitId = lockedUser.unit_id;
 
-    if (currentUser.role === "RESIDENT" && fullUnitCode) {
-      const unit = await findOrCreateUnitByCode(fullUnitCode, client);
-      unitId = unit.unit_id;
-
-      if (currentUser.status !== "DEACTIVATED" && await unitHasResidentAccount(unitId, userId, client)) {
-        await client.query("ROLLBACK");
-        return { error: "UNIT_ALREADY_HAS_RESIDENT" };
+    if (currentUser.role === "RESIDENT") {
+      if (fullUnitCode && fullUnitCode !== lockedUser.full_unit_code?.toUpperCase()) {
+        if (lockedUser.status !== "PENDING_ACTIVATION") {
+          await client.query("ROLLBACK");
+          return { error: "RESIDENT_UNIT_LOCKED" };
+        }
+        const unit = await findOrCreateUnitByCode(fullUnitCode, client);
+        unitId = unit.unit_id;
+        if (await unitHasResidentAccount(unitId, userId, client)) {
+          await client.query("ROLLBACK");
+          return { error: "UNIT_ALREADY_HAS_RESIDENT" };
+        }
       }
     }
 
@@ -518,7 +589,7 @@ export async function updateManagedUser({ requester, userId, updates }) {
         WHERE user_id = $6
       `,
       [
-        email,
+        replaceEmailNow ? email : currentUser.email,
         phoneNumber,
         currentUser.role === "RESIDENT" ? null : firstName,
         currentUser.role === "RESIDENT" ? null : lastName,
@@ -526,6 +597,30 @@ export async function updateManagedUser({ requester, userId, updates }) {
         userId
       ]
     );
+
+    if (replaceEmailNow) {
+      // Earlier activation links went to the old address, so they stop working.
+      await invalidateActivationTokens(client, userId);
+      await cancelOpenEmailChange(userId, client);
+    } else if (emailChanged) {
+      const openRequest = await getOpenEmailChange(userId, client);
+      // Saving the same pending address again keeps the existing link.
+      if (openRequest?.new_email.toLowerCase() !== email) {
+        emailChangeRequest = await openEmailChangeRequest({ client, user: currentUser, newEmail: email,
+          source: "MANAGEMENT", requestedBy: requester.user_id });
+        await recordAuditLog({
+          client,
+          actor: requester,
+          action: AUDIT_ACTIONS.EMAIL_CHANGE_REQUESTED,
+          entityType: "USER_ACCOUNT",
+          entityId: userId,
+          entityReference: currentUser.email,
+          description: `Email change requested for ${currentUser.role} account ${currentUser.email}.`,
+          metadata: { account_name: accountName, account_role: currentUser.role, unit: currentUser.full_unit_code,
+            changes: { email: { before: currentUser.email, after: email } } }
+        });
+      }
+    }
 
     const updatedUser = await getUserRowById(userId, client);
     const changes = {};
@@ -537,22 +632,19 @@ export async function updateManagedUser({ requester, userId, updates }) {
     addChange("first_name", currentUser.first_name, updatedUser.first_name);
     addChange("last_name", currentUser.last_name, updatedUser.last_name);
     addChange("unit", currentUser.full_unit_code, updatedUser.full_unit_code);
-    await recordAuditLog({
+    if (Object.keys(changes).length) await recordAuditLog({
       client,
       actor: requester,
-      action: AUDIT_ACTIONS.ACCOUNT_UPDATED,
+      action: AUDIT_ACTIONS.USER_DETAILS_EDITED,
       entityType: "USER_ACCOUNT",
       entityId: userId,
       entityReference: updatedUser.email,
       description: `${updatedUser.role} account ${updatedUser.email} was updated.`,
-      metadata: { account_role: updatedUser.role, changes }
+      metadata: { account_name: [updatedUser.first_name, updatedUser.last_name].filter(Boolean).join(' '),
+        account_role: updatedUser.role, unit: updatedUser.full_unit_code, changes }
     });
 
     await client.query("COMMIT");
-
-    return {
-      user: toSafeUser(await getUserRowById(userId))
-    };
   } catch (error) {
     await client.query("ROLLBACK");
 
@@ -565,6 +657,140 @@ export async function updateManagedUser({ requester, userId, updates }) {
   } finally {
     client.release();
   }
+
+  const response = {};
+  if (replaceEmailNow) {
+    response.activationEmail = await sendNewActivationEmail({ requester, user: { ...currentUser, email } });
+  } else if (emailChangeRequest) {
+    const delivery = await sendEmailChangeMessages({ ...emailChangeRequest, notifyCurrentEmail: true });
+    response.emailChange = { email, ...delivery };
+  }
+  return { user: toSafeUser(await getUserRowById(userId)), ...response };
+}
+
+// Sends a fresh activation link to an account that has not been activated yet.
+async function sendNewActivationEmail({ requester, user, token, description = 'Activation email sent to the updated email address.' }) {
+  let emailResult;
+  try {
+    const activationToken = token || await createActivationTokenForUser(user.user_id, user.email);
+    emailResult = activationToken
+      ? await sendActivationEmail({ to: user.email, activationLink: buildActivationLink(activationToken.rawToken) })
+      : { sent: false, skipped: true };
+  } catch {
+    emailResult = { sent: false, skipped: false, failed: true };
+  }
+  const sent = Boolean(emailResult.sent) && !(emailResult.rejected?.length > 0)
+    && (!Array.isArray(emailResult.accepted) || emailResult.accepted.length > 0);
+  await recordAuditLogSafely({ actor: requester, action: AUDIT_ACTIONS.ACTIVATION_EMAIL_RESENT,
+    entityType: 'USER_ACCOUNT', entityId: user.user_id, entityReference: user.email,
+    description,
+    metadata: { account_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+      account_role: user.role, unit: user.full_unit_code, email: user.email,
+      delivery_outcome: sent ? 'Sent' : emailResult.skipped ? 'Not sent (skipped)' : 'Failed' } });
+  return { sent, skipped: Boolean(emailResult.skipped), failed: !sent && !emailResult.skipped };
+}
+
+async function managedAccountWithPendingChange({ requester, userId }) {
+  const user = await getUserRowById(userId);
+  if (!user) return { error: "USER_NOT_FOUND" };
+  if (!canManageRole(requester.role, user.role)) return { error: "FORBIDDEN" };
+  if (!user.pending_email_request_id) return { error: "NO_PENDING_EMAIL_CHANGE" };
+  return { user };
+}
+
+export async function resendManagedEmailChange({ requester, userId }) {
+  const found = await managedAccountWithPendingChange({ requester, userId });
+  if (found.error) return found;
+  const { user } = found;
+  if (user.status !== "ACTIVE") return { error: "EMAIL_CHANGE_DEACTIVATED" };
+  if (await emailExists(user.pending_email.toLowerCase(), userId)) return { error: "EMAIL_ALREADY_EXISTS" };
+
+  const client = await pool.connect();
+  let renewed;
+  try {
+    await client.query("BEGIN");
+    const request = await getOpenEmailChange(userId, client);
+    if (!request) {
+      await client.query("ROLLBACK");
+      return { error: "NO_PENDING_EMAIL_CHANGE" };
+    }
+    renewed = await renewEmailChangeRequest({ client, request });
+    await recordAuditLog({
+      client,
+      actor: requester,
+      action: AUDIT_ACTIONS.EMAIL_CHANGE_RESENT,
+      entityType: "USER_ACCOUNT",
+      entityId: userId,
+      entityReference: user.email,
+      description: `Email verification link resent for ${user.role} account ${user.email}.`,
+      metadata: { account_name: [user.first_name, user.last_name].filter(Boolean).join(" "), account_role: user.role,
+        unit: user.full_unit_code, pending_email: request.new_email }
+    });
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const delivery = await sendEmailChangeMessages({ ...renewed });
+  return { user: toSafeUser(await getUserRowById(userId)), emailChange: { email: renewed.request.new_email, ...delivery } };
+}
+
+export async function cancelManagedEmailChange({ requester, userId, reason }) {
+  const found = await managedAccountWithPendingChange({ requester, userId });
+  if (found.error) return found;
+  const { user } = found;
+  const cancelled = await cancelOpenEmailChange(userId);
+  if (!cancelled) return { error: "NO_PENDING_EMAIL_CHANGE" };
+  await recordAuditLogSafely({
+    actor: requester,
+    action: AUDIT_ACTIONS.EMAIL_CHANGE_CANCELLED,
+    entityType: "USER_ACCOUNT",
+    entityId: userId,
+    entityReference: user.email,
+    description: `Pending email change cancelled for ${user.role} account ${user.email}.`,
+    metadata: { account_name: [user.first_name, user.last_name].filter(Boolean).join(" "), account_role: user.role,
+      unit: user.full_unit_code, pending_email: cancelled.new_email, ...(reason ? { reason } : {}) }
+  });
+  return { user: toSafeUser(await getUserRowById(userId)) };
+}
+
+async function deactivationIssues(client, userId) {
+  const { rows } = await client.query(`SELECT d.dispute_id, d.dispute_reference, d.status,
+    CASE WHEN d.status = 'IN_REVIEW_ADMIN' THEN COALESCE(d.investigation_admin_user_id = $1, FALSE) OR (u.role = 'ADMIN' AND NOT EXISTS (
+      SELECT 1 FROM dispute_collaborators other JOIN users staff ON staff.user_id = other.user_id
+      WHERE other.dispute_id = d.dispute_id AND other.user_id <> $1 AND other.joined_at IS NOT NULL
+        AND other.ended_at IS NULL AND staff.status = 'ACTIVE' AND staff.role = 'ADMIN'))
+    ELSE NOT EXISTS (
+      SELECT 1 FROM dispute_collaborators other JOIN users staff ON staff.user_id = other.user_id
+      WHERE other.dispute_id = d.dispute_id AND other.user_id <> $1 AND other.joined_at IS NOT NULL
+        AND other.ended_at IS NULL AND staff.status = 'ACTIVE' AND staff.role IN ('ADMIN', 'GUARD')) END AS requires_handover
+    FROM disputes d JOIN users u ON u.user_id = $1
+    WHERE d.deleted_at IS NULL AND d.status IN ('IN_REVIEW_GUARD', 'ESCALATED', 'IN_REVIEW_ADMIN')
+      AND (EXISTS (SELECT 1 FROM dispute_collaborators dc WHERE dc.dispute_id = d.dispute_id AND dc.user_id = $1
+        AND dc.joined_at IS NOT NULL AND dc.ended_at IS NULL)
+        OR (d.status = 'IN_REVIEW_ADMIN' AND d.investigation_admin_user_id = $1))
+    ORDER BY d.status, d.dispute_reference`, [userId]);
+  return rows;
+}
+
+export async function getManagedUserDeactivationIssues({ requester, userId }) {
+  if (requester.user_id === userId) return { error: 'CANNOT_UPDATE_SELF_STATUS' };
+  const user = await getUserRowById(userId);
+  if (!user) return { error: 'USER_NOT_FOUND' };
+  if (!canManageRole(requester.role, user.role)) return { error: 'FORBIDDEN' };
+  if (user.role === 'RESIDENT') {
+    const { rows: [residentImpact] } = await pool.query(`
+      SELECT (SELECT COUNT(*)::int FROM parcels
+        WHERE resident_user_id = $1 AND deleted_at IS NULL AND status IN ('PENDING', 'PENDING_COLLECTION')) AS uncollected_parcels,
+        (SELECT COUNT(*)::int FROM disputes
+        WHERE resident_user_id = $1 AND deleted_at IS NULL AND status <> 'RESOLVED') AS open_issues
+    `, [userId]);
+    return { issues: [], resident_impact: residentImpact };
+  }
+  return { issues: user.status === 'ACTIVE' && ['ADMIN', 'GUARD'].includes(user.role) ? await deactivationIssues(pool, userId) : [] };
 }
 
 export async function updateManagedUserStatus({ requester, userId, status }) {
@@ -588,36 +814,55 @@ export async function updateManagedUserStatus({ requester, userId, status }) {
     return { error: "FORBIDDEN" };
   }
 
-  if (normalizedStatus === "ACTIVE") {
-    const passwordResult = await pool.query(
-      `
-        SELECT password_hash
-        FROM users
-        WHERE user_id = $1
-        LIMIT 1
-      `,
-      [userId]
-    );
-
-    if (!passwordResult.rows[0]?.password_hash) {
-      return { error: "CANNOT_ACTIVATE_WITHOUT_PASSWORD" };
-    }
-  }
-
   let statusChange;
+  let previousStatus;
+  let nextStatus = normalizedStatus;
+  let activationToken;
+  const checkHandover = normalizedStatus === 'DEACTIVATED' && ['ADMIN', 'GUARD'].includes(currentUser.role);
+  const client = await pool.connect();
   try {
-    statusChange = await pool.query(
+    await client.query('BEGIN');
+    const { rows: [locked] } = await client.query(
+      'SELECT status, password_hash IS NOT NULL AS has_password FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
+    if (!locked) {
+      await client.query('ROLLBACK');
+      return { error: 'USER_NOT_FOUND' };
+    }
+    previousStatus = locked.status;
+    if (normalizedStatus === 'ACTIVE' && !locked.has_password) nextStatus = 'PENDING_ACTIVATION';
+    if (checkHandover && previousStatus === 'ACTIVE') {
+      await client.query(`SELECT d.dispute_id FROM disputes d WHERE d.deleted_at IS NULL
+        AND d.status IN ('IN_REVIEW_GUARD', 'ESCALATED', 'IN_REVIEW_ADMIN')
+        AND (d.investigation_admin_user_id = $1 OR EXISTS (SELECT 1 FROM dispute_collaborators dc
+          WHERE dc.dispute_id = d.dispute_id AND dc.user_id = $1 AND dc.joined_at IS NOT NULL AND dc.ended_at IS NULL))
+        ORDER BY d.dispute_id FOR UPDATE`, [userId]);
+      const issues = await deactivationIssues(client, userId);
+      if (issues.some(issue => issue.requires_handover)) {
+        await client.query('ROLLBACK');
+        return { error: 'ISSUE_HANDOVER_REQUIRED', issues };
+      }
+    }
+    statusChange = await client.query(
       `
         UPDATE users
         SET status = $1
         WHERE user_id = $2 AND status IS DISTINCT FROM $1
         RETURNING user_id, email
       `,
-      [normalizedStatus, userId]
+      [nextStatus, userId]
     );
+    if (statusChange.rowCount && nextStatus === 'PENDING_ACTIVATION') {
+      activationToken = await rotateActivationToken(client, userId);
+    } else if (nextStatus === 'DEACTIVATED') {
+      await invalidateActivationTokens(client, userId);
+    }
+    await client.query('COMMIT');
   } catch (error) {
+    await client.query('ROLLBACK');
     if (error.code === '23505' && error.constraint === 'users_one_resident_per_unit_idx') return { error: 'UNIT_ALREADY_HAS_RESIDENT' };
     throw error;
+  } finally {
+    client.release();
   }
   if (statusChange.rowCount === 0) {
     return {
@@ -625,21 +870,44 @@ export async function updateManagedUserStatus({ requester, userId, status }) {
       statusEmail: { sent: false, skipped: true, reason: "STATUS_UNCHANGED" }
     };
   }
-  if (normalizedStatus === 'DEACTIVATED') await revokeAllSessions(userId);
+  if (normalizedStatus === 'DEACTIVATED') {
+    await revokeAllSessions(userId);
+    // A deactivated account cannot verify a new email, so a pending change is withdrawn.
+    if (currentUser.pending_email_request_id) {
+      await cancelManagedEmailChange({ requester, userId, reason: 'Account deactivated' });
+    }
+  }
 
   const updatedUser = await getUserRowById(userId);
   await recordAuditLogSafely({
     actor: requester,
-    action: normalizedStatus === "ACTIVE" ? AUDIT_ACTIONS.ACCOUNT_ACTIVATED : AUDIT_ACTIONS.ACCOUNT_DEACTIVATED,
+    action: normalizedStatus === "ACTIVE" ? AUDIT_ACTIONS.ACCOUNT_REACTIVATED : AUDIT_ACTIONS.ACCOUNT_DEACTIVATED,
     entityType: "USER_ACCOUNT",
     entityId: userId,
     entityReference: updatedUser.email,
-    description: `${updatedUser.role} account ${updatedUser.email} was ${normalizedStatus === "ACTIVE" ? "activated" : "deactivated"}.`,
+    description: `${updatedUser.role} account ${updatedUser.email} was ${normalizedStatus === "ACTIVE" ? "reactivated" : "deactivated"}.`,
     metadata: {
+      account_name: [updatedUser.first_name, updatedUser.last_name].filter(Boolean).join(' '),
       account_role: updatedUser.role,
-      changes: { status: { before: currentUser.status, after: normalizedStatus } }
+      unit: updatedUser.full_unit_code,
+      changes: { status: { before: previousStatus, after: nextStatus } }
     }
   });
+
+  if (activationToken) {
+    const activationEmail = await sendNewActivationEmail({
+      requester, user: { ...updatedUser, email: statusChange.rows[0].email }, token: activationToken,
+      description: 'Activation email requested after restoring a deactivated account.'
+    });
+    return { user: toSafeUser(updatedUser), activationEmail };
+  }
+
+  if (nextStatus === 'DEACTIVATED' && previousStatus === 'PENDING_ACTIVATION') {
+    return {
+      user: toSafeUser(updatedUser),
+      statusEmail: { sent: false, skipped: true, reason: 'NEVER_ACTIVATED' }
+    };
+  }
 
   // Account-access notices also reach deactivated users, independently of notification preferences.
   let statusEmail;
@@ -673,7 +941,8 @@ export async function resendManagedActivationEmail({ requester, userId }) {
     return { error: "USER_NOT_PENDING_ACTIVATION" };
   }
 
-  const activationToken = await createActivationTokenForUser(userId);
+  const activationToken = await createActivationTokenForUser(userId, user.email);
+  if (!activationToken) return { error: "ACCOUNT_CHANGED" };
   const activationLink = buildActivationLink(activationToken.rawToken);
   let emailResult;
 
@@ -694,6 +963,13 @@ export async function resendManagedActivationEmail({ requester, userId }) {
     };
   }
 
+  await recordAuditLogSafely({ actor: requester, action: AUDIT_ACTIONS.ACTIVATION_EMAIL_RESENT,
+    entityType: 'USER_ACCOUNT', entityId: userId, entityReference: user.email,
+    description: 'Activation email resend requested.',
+    metadata: { account_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+      account_role: user.role, unit: user.full_unit_code, email: user.email,
+      delivery_outcome: emailResult.sent ? 'Sent' : emailResult.skipped ? 'Not sent (skipped)' : 'Failed' } });
+
   return {
     message: emailResult.failed
       ? "Activation token was generated, but email could not be sent. Please check SMTP settings."
@@ -703,6 +979,7 @@ export async function resendManagedActivationEmail({ requester, userId }) {
       skipped: emailResult.skipped || false,
       failed: emailResult.failed || false
     },
+    user: toSafeUser(await getUserRowById(userId)),
     ...getDevelopmentActivationData(activationToken.rawToken)
   };
 }

@@ -2,42 +2,23 @@ import { activateAccount } from "../services/activation.service.js";
 import { getSafeUserById, loginWithEmailAndPassword } from "../services/auth.service.js";
 import { createPasswordResetToken, resetPassword } from "../services/passwordReset.service.js";
 import { AUDIT_ACTIONS, recordAuditLogSafely } from "../services/audit.service.js";
-import { listActiveSessions, renameOwnSession, revokeAllSessions, revokeOwnSession, revokeOtherSessions } from '../services/authSession.service.js';
+import { describeDevice, listActiveSessions, renameOwnSession, revokeAllSessions, revokeOwnSession, revokeOtherSessions } from '../services/authSession.service.js';
 import { disconnectAuthSessions } from '../realtime/socket.js';
 import { BROWSER_COOKIE, browserCookieOptions, readBrowserToken } from '../utils/securityAlerts.js';
+import { loginAuditTarget } from '../utils/loginAudit.js';
 
 function isBlank(value) {
   return typeof value !== "string" || value.trim() === "";
 }
 
-function loginErrorResponse(error) {
-  if (error === "PENDING_ACTIVATION") {
-    return {
-      status: 403,
-      body: {
-        message: "Account is pending activation."
-      }
-    };
-  }
-
-  if (error === "DEACTIVATED") {
-    return {
-      status: 403,
-      body: {
-        message: "Account has been deactivated."
-      }
-    };
-  }
-
-  return {
-    status: 401,
-    body: {
-      message: "Invalid email or password."
-    }
-  };
-}
-
 function activationErrorResponse(result) {
+  if (result.error === "POLICY_ACCEPTANCE_REQUIRED") {
+    return { status: 400, body: { message: "Read the Privacy Notice and agree to the Terms of Use to activate your account." } };
+  }
+  if (result.error === "POLICY_VERSION_CHANGED") {
+    return { status: 409, body: { message: "The account policies have changed. Reload this page to review the latest versions." } };
+  }
+
   if (result.error === "WEAK_PASSWORD") {
     return {
       status: 400,
@@ -139,7 +120,7 @@ function passwordResetErrorResponse(result) {
 }
 
 export async function login(req, res) {
-  const { email, password } = req.body;
+  const { email, password, remember } = req.body;
 
   if (isBlank(email) || isBlank(password)) {
     return res.status(400).json({
@@ -147,23 +128,30 @@ export async function login(req, res) {
     });
   }
 
-  const result = await loginWithEmailAndPassword({ email, password, userAgent: req.get('user-agent'), browserToken: readBrowserToken(req.get('cookie')) });
+  const result = await loginWithEmailAndPassword({ email, password, remember: remember === true, userAgent: req.get('user-agent'), deviceModel: req.get('x-device-model'), browserToken: readBrowserToken(req.get('cookie')) });
 
   if (result.error) {
-    const response = loginErrorResponse(result.error);
-    return res.status(response.status).json(response.body);
+    if (result.failureReason) {
+      const target = loginAuditTarget(result.target, email);
+      await recordAuditLogSafely({
+        action: AUDIT_ACTIONS.LOGIN_FAILED, entityType: 'USER_ACCOUNT', entityId: result.target?.user_id,
+        entityReference: target.reference, description: 'Sign-in attempt rejected.',
+        metadata: { ...target.metadata, failure_reason: result.failureReason, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
+      });
+    }
+    return res.status(401).json({ message: 'Invalid email or password.' });
   }
 
   res.cookie(BROWSER_COOKIE, result.browserToken, browserCookieOptions());
 
   await recordAuditLogSafely({
     actor: result.user,
-    action: AUDIT_ACTIONS.LOGIN,
+    action: AUDIT_ACTIONS.LOGIN_SUCCESSFUL,
     entityType: "AUTH_SESSION",
     entityId: result.user.user_id,
     entityReference: result.user.email,
     description: `${result.user.role} account ${result.user.email} logged in.`,
-    metadata: { account_role: result.user.role }
+    metadata: { account_role: result.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
 
   return res.json({
@@ -173,7 +161,7 @@ export async function login(req, res) {
 }
 
 export async function activate(req, res) {
-  const { token, newPassword } = req.body;
+  const { token, newPassword, policyAcceptance } = req.body;
 
   if (isBlank(token) || isBlank(newPassword)) {
     return res.status(400).json({
@@ -181,7 +169,7 @@ export async function activate(req, res) {
     });
   }
 
-  const result = await activateAccount({ token, newPassword });
+  const result = await activateAccount({ token, newPassword, policyAcceptance });
 
   if (result.error) {
     const response = activationErrorResponse(result);
@@ -216,7 +204,7 @@ export async function resetPasswordWithToken(req, res) {
     });
   }
 
-  const result = await resetPassword({ token, newPassword });
+  const result = await resetPassword({ token, newPassword, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name });
 
   if (result.error) {
     const response = passwordResetErrorResponse(result);
@@ -247,12 +235,12 @@ export async function logout(req, res) {
   disconnectAuthSessions(req.user.user_id, req.sessionId);
   await recordAuditLogSafely({
     actor: req.user,
-    action: AUDIT_ACTIONS.LOGOUT,
+    action: AUDIT_ACTIONS.LOGGED_OUT,
     entityType: "AUTH_SESSION",
     entityId: req.user.user_id,
     entityReference: req.user.email,
     description: `${req.user.role} account ${req.user.email} logged out.`,
-    metadata: { account_role: req.user.role }
+    metadata: { account_role: req.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
   return res.json({
     message: "Logout successful. Please remove the access token on the client."
@@ -274,9 +262,9 @@ export async function renameDevice(req, res) {
   return res.json({ session });
 }
 export async function logoutAll(req, res) {
-  await revokeAllSessions(req.user.user_id);
-  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
-    description: 'Signed out of all devices.', metadata: { all_devices: true } });
+  const sessionCount = await revokeAllSessions(req.user.user_id);
+  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.DEVICE_SIGNED_OUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
+    description: 'Signed out of all devices.', metadata: { scope: 'All devices', session_count: sessionCount, account_role: req.user.role } });
   disconnectAuthSessions(req.user.user_id);
   return res.json({ message: 'Signed out of all devices, including this one.' });
 }
@@ -287,7 +275,8 @@ export async function logoutDevice(req, res) {
   if (id === req.sessionId) return res.status(400).json({ message: 'Use Log out to sign out of this device.' });
   if (!await revokeOwnSession(req.user.user_id, id, { forgetBrowser: true })) return res.status(404).json({ message: 'This device session is no longer active.' });
   disconnectAuthSessions(req.user.user_id, id);
-  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: id, description: 'Signed out another device.' });
+  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.DEVICE_SIGNED_OUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
+    description: 'Signed out another device.', metadata: { scope: 'One other device', session_count: 1, device_session_id: id, account_role: req.user.role } });
   return res.json({ message: 'Device signed out.' });
 }
 
@@ -295,6 +284,7 @@ export async function logoutOthers(req, res) {
   const ids = await revokeOtherSessions(req.user.user_id, req.sessionId);
   if (!ids) return res.status(401).json({ message: 'Please sign in again.' });
   ids.forEach(id => disconnectAuthSessions(req.user.user_id, id));
-  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.LOGOUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id, description: 'Signed out all other devices.', metadata: { other_devices: true } });
+  if (ids.length) await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.DEVICE_SIGNED_OUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
+    description: 'Signed out all other devices.', metadata: { scope: 'All other devices', session_count: ids.length, account_role: req.user.role } });
   return res.json({ message: 'All other devices signed out. This device remains signed in.' });
 }

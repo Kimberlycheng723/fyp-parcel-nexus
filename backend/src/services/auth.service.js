@@ -5,6 +5,9 @@ import { verifyAccessToken } from '../utils/jwt.js';
 import { authorizeSession } from './authSession.service.js';
 import { recognizeSignIn } from './securityAlert.service.js';
 
+// Match the normal bcrypt work even for unknown accounts or accounts without a password.
+const DUMMY_PASSWORD_HASH = '$2b$12$d0YM6dDlcyTjbtbNbEhHBeZr0vq4FbUqtJ4ABsUcB5O8WI5Qb9zcK';
+
 const SAFE_USER_COLUMNS = `
   user_id,
   email,
@@ -34,7 +37,7 @@ function toSafeUser(userRow) {
   };
 }
 
-export async function loginWithEmailAndPassword({ email, password, userAgent = '', browserToken = null }) {
+export async function loginWithEmailAndPassword({ email, password, remember = false, userAgent = '', deviceModel = '', browserToken = null }) {
   const normalizedEmail = email.trim().toLowerCase();
   const result = await pool.query(
     `
@@ -49,38 +52,18 @@ export async function loginWithEmailAndPassword({ email, password, userAgent = '
   );
 
   const user = result.rows[0];
-
-  if (!user) {
-    return {
-      error: "INVALID_CREDENTIALS"
-    };
-  }
-
-  if (user.status === "PENDING_ACTIVATION") {
-    return {
-      error: "PENDING_ACTIVATION"
-    };
-  }
-
-  if (user.status === "DEACTIVATED") {
-    return {
-      error: "DEACTIVATED"
-    };
-  }
-
-  const passwordMatches = await comparePassword(password, user.password_hash);
-
-  if (!passwordMatches) {
-    return {
-      error: "INVALID_CREDENTIALS"
-    };
-  }
+  const passwordMatches = await comparePassword(password, user?.password_hash || DUMMY_PASSWORD_HASH);
+  const failureReason = !user ? 'Email not registered'
+    : user.status === 'PENDING_ACTIVATION' ? 'Account not yet activated'
+      : user.status === 'DEACTIVATED' ? 'Account deactivated'
+        : !user.password_hash || !passwordMatches ? 'Wrong password' : null;
+  if (failureReason) return { error: 'INVALID_CREDENTIALS', failureReason, target: user ? toSafeUser(user) : null };
 
   const safeUser = toSafeUser(user);
-  const accessToken = signAccessToken(user);
-  const sessionId = await authorizeSession(accessToken, verifyAccessToken(accessToken), userAgent);
+  const accessToken = signAccessToken(user, { remember });
+  const sessionId = await authorizeSession(accessToken, verifyAccessToken(accessToken), userAgent, deviceModel);
   if (!sessionId) return { error: 'INVALID_CREDENTIALS' };
-  const recognizedToken = await recognizeSignIn({ userId: user.user_id, sessionId, browserToken, userAgent });
+  const recognizedToken = await recognizeSignIn({ userId: user.user_id, sessionId, browserToken, userAgent, deviceModel });
   if (!recognizedToken) return { error: 'INVALID_CREDENTIALS' };
 
   return {

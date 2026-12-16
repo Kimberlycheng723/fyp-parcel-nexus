@@ -6,7 +6,7 @@ const VALID_TABS = ["pending", "history"];
 
 // Select the latest used collection first, never an older cycle with a photo.
 const collectionPhotoJoin = `LEFT JOIN LATERAL (
-  SELECT pc.collection_id, s.unit_id, s.status AS verification_status,
+  SELECT pc.collection_id, pc.resident_id, s.unit_id, s.status AS verification_status,
     e.photo_filename, e.photo_mime_type
   FROM parcel_collection_items ci
   JOIN parcel_collections pc ON pc.collection_id = ci.collection_id
@@ -16,6 +16,7 @@ const collectionPhotoJoin = `LEFT JOIN LATERAL (
   ORDER BY pc.collected_at DESC NULLS LAST, pc.created_at DESC, pc.collection_id DESC
   LIMIT 1
 ) collection_photo ON p.status = 'COLLECTED' AND collection_photo.unit_id = p.unit_id
+  AND collection_photo.resident_id = p.resident_user_id
   AND collection_photo.verification_status = 'COMPLETED'`;
 
 function canViewResidentParcels(role) {
@@ -410,7 +411,7 @@ export async function getResidentCollectionPhoto({ requester, parcelId }) {
       AND p.status = 'COLLECTED' AND collection_photo.photo_filename IS NOT NULL
   `, [parcelId, residentUnit.unit.unit_id, requester.user_id]);
   const photo = rows[0];
-  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png)$/.test(photo.photo_filename)
-    || !['image/jpeg', 'image/png'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
+  if (!photo || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo.photo_filename)
+    || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
   return { file: { filename: photo.photo_filename, mime: photo.photo_mime_type } };
 }

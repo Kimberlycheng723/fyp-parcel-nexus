@@ -1,8 +1,8 @@
-export function navigate(path) {
+export function navigate(path, state = {}) {
   const destination = new URL(path, window.location.href);
-  const state = destination.pathname === '/parcels/new' && window.location.pathname !== '/parcels/new'
+  const registrationState = destination.pathname === '/parcels/new' && window.location.pathname !== '/parcels/new'
     ? { registrationReturnTo: window.location.pathname + window.location.search } : {};
-  window.history.pushState(state, "", path);
+  window.history.pushState({ ...state, ...registrationState }, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 

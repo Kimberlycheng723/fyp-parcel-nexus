@@ -1,7 +1,6 @@
-import { ArrowRight } from "lucide-react";
 import { useRef, useState } from "react";
+import { ResetEmailSentArt } from "../components/ResetEmailSentArt.jsx";
 
-import { Spinner } from "../components/Spinner.jsx";
 import { AuthFieldError } from "../components/AuthFieldError.jsx";
 import { AuthSuccessDialog } from "../components/AuthSuccessDialog.jsx";
 import { useResendCooldown } from "../hooks/useResendCooldown.js";
@@ -11,7 +10,6 @@ import { getEmailFieldError } from "../utils/authValidation.js";
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [successOpen, setSuccessOpen] = useState(false);
@@ -24,7 +22,6 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     if (submitting.current || isCoolingDown) return;
     setError("");
-    setMessage("");
 
     const validation = getEmailFieldError(email, event.currentTarget.querySelector("#forgot-email").validity.typeMismatch);
     setEmailError(validation);
@@ -36,9 +33,8 @@ export function ForgotPasswordPage() {
     submitting.current = true;
     try {
       setIsLoading(true);
-      const result = await sendPasswordResetLink(email);
+      await sendPasswordResetLink(email);
       setHasSentEmail(true);
-      setMessage(result.message || "If your account is registered and active, password reset instructions will be sent.");
       setSuccessOpen(true);
       startCooldown();
     } catch (requestError) {
@@ -51,16 +47,16 @@ export function ForgotPasswordPage() {
 
   return (
     <>
-      <h2 id="reset-password-title">Reset your password</h2>
-      <p className="pr-intro">Enter your email address and we’ll send you instructions to reset your password.</p>
-      <form onSubmit={handleSubmit} noValidate>
+      <h2 id="reset-password-title">Reset Your Password</h2>
+      <p className="pr-intro">Enter your registered email address and we’ll send you a password reset link.</p>
+      <form className="auth-recovery-form" onSubmit={handleSubmit} noValidate>
         <div className="pr-field">
           <label htmlFor="forgot-email">Email address</label>
             <input
               id="forgot-email"
               type="email"
               value={email}
-              onChange={(event) => {setEmail(event.target.value);setEmailError("");setMessage("");}}
+              onChange={(event) => {setEmail(event.target.value);setEmailError("");}}
               placeholder="Enter your email address"
               autoComplete="email"
               required
@@ -72,26 +68,26 @@ export function ForgotPasswordPage() {
         </div>
 
         {error && <p className="auth-form-error" role="alert">{error}</p>}
-        {message && <p className="auth-form-status" role="status">{message}</p>}
 
-        <button className="pr-primary" type="submit" disabled={isLoading || isCoolingDown}>
-          {isLoading ? (
-            <Spinner label="Sending..." />
-          ) : isCoolingDown ? (
+        <button className="pr-primary" type="submit" disabled={isLoading || isCoolingDown} aria-busy={isLoading}>
+          {isCoolingDown ? (
             `Resend email in ${secondsRemaining}s`
           ) : (
-            <>{hasSentEmail ? "Resend email" : "Send reset link"} <ArrowRight size={18} /></>
+            hasSentEmail ? "Resend Email" : "Send Reset Link"
           )}
         </button>
 
         <p className="login-reset-return">
           Remember your password?{" "}
           <button className="pr-text-button" type="button" onClick={() => navigate("/login")}>
-            Sign in
+            Sign In
           </button>
         </p>
       </form>
-      <AuthSuccessDialog open={successOpen} title="Check your email" message={message}
+      <AuthSuccessDialog open={successOpen} title="Check Your Email"
+        message="If your email address is registered and active, you’ll receive a password reset link shortly."
+        continueLabel="Back to sign in" secondaryLabel="Close"
+        className="auth-reset-email-success" artwork={<ResetEmailSentArt />}
         onContinue={() => navigate("/login")} onDismiss={() => setSuccessOpen(false)} />
     </>
   );

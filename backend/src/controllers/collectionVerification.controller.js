@@ -1,7 +1,7 @@
-import { COLLECTION_ERRORS } from "../utils/collectionVerification.js";
+import { COLLECTION_ERRORS, validCollectionId } from "../utils/collectionVerification.js";
 import { COLLECTION_PHOTO_DIR, cancelCollectionVerification, confirmCollectionVerification,
   getActiveCollectionVerifications, getCollectionPhoto, getCollectionVerification,
-  recordCollectionBarcode, saveCollectionPhoto } from "../services/collectionVerification.service.js";
+  saveCollectionPhoto } from "../services/collectionVerification.service.js";
 import { scanGuardCollectionParcel, requestCollectionAddition, respondCollectionAddition, removeCollectionParcel } from '../services/collectionVerification.service.js';
 import { emitToUser } from "../realtime/socket.js";
 
@@ -24,9 +24,6 @@ export async function activeVerifications(req, res) {
 }
 export async function verificationDetails(req, res) {
   return sendVerificationResult(res, await getCollectionVerification(args(req)));
-}
-export async function verifyBarcode(req, res) {
-  return sendVerificationResult(res, await recordCollectionBarcode({ ...args(req), input: req.body }));
 }
 export async function guardScanParcel(req, res) {
   return sendVerificationResult(res, await scanGuardCollectionParcel({ ...args(req), input: req.body }));
@@ -64,6 +61,9 @@ export async function confirmVerification(req, res) {
   return sendVerificationResult(res, await confirmCollectionVerification(args(req)));
 }
 export async function cancelVerification(req, res) {
-  if (req.body && Object.keys(req.body).length) return sendVerificationResult(res, { error: "INVALID_INPUT" });
-  return sendVerificationResult(res, await cancelCollectionVerification(args(req)));
+  const fields = Object.keys(req.body || {});
+  if (fields.length && (fields.length !== 1 || fields[0] !== 'last_parcel_id' || !validCollectionId(req.body.last_parcel_id))) {
+    return sendVerificationResult(res, { error: "INVALID_INPUT" });
+  }
+  return sendVerificationResult(res, await cancelCollectionVerification({ ...args(req), lastParcelId: req.body?.last_parcel_id }));
 }
