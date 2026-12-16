@@ -579,7 +579,3 @@ export function getParcelRoomDeactivationImpact(roomId) {
 export function updateParcelRoom(roomId, input) {
   return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}`, { method: "PATCH", body: input });
 }
-
-export function setParcelRoomStatus(roomId, isActive) {
-  return apiRequest(`/parcel-rooms/${encodeURIComponent(roomId)}/status`, { method: "PATCH", body: { is_active: isActive } });
-}

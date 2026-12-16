@@ -33,9 +33,19 @@ async function getServiceWorkerRegistration() {
 }
 
 export async function enableBrowserPushForCurrentBrowser() {
+  if (!window.isSecureContext) {
+    throw new Error("Browser Push needs a trusted HTTPS connection. Open Parcel Nexus using its HTTPS address, then reinstall it from that address if you added the HTTP version to your Home Screen.");
+  }
+
   if (!isBrowserPushSupported()) {
+    const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isHomeScreen = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
     throw new Error(
-      "Browser Push is not supported here. Open the Parcel Nexus over HTTPS and, on iPhone or iPad, open the installed Home Screen app."
+      isAppleMobile && !isHomeScreen
+        ? "Open Parcel Nexus from its Home Screen icon, not in a browser tab. Browser Push requires iOS or iPadOS 16.4 or later."
+        : isAppleMobile
+          ? "Browser Push is not available in this Home Screen app. Check that your iPhone or iPad is running iOS or iPadOS 16.4 or later."
+          : "This browser does not support Browser Push. Try another browser on this device."
     );
   }
 

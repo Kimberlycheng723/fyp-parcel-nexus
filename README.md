@@ -4,7 +4,7 @@ Parcel Nexus is a web-based parcel management platform for GEM Condominium.
 
 ## Project Overview
 
-Parcel Nexus digitalises the parcel handling process at GEM Condominium. The system is being built to replace the manual logbook process with a clearer workflow for account access, parcel registration, parcel management and parcel collection.
+Parcel Nexus digitalises the parcel handling process at GEM Condominium. The system replaces the manual logbook process with a clearer workflow for account access, parcel registration, parcel management and parcel collection.
 
 ## Tech Stack
 
@@ -20,18 +20,18 @@ Parcel Nexus digitalises the parcel handling process at GEM Condominium. The sys
 
 The project currently includes:
 
-- Docker Compose foundation for frontend, backend, and PostgreSQL
-- PostgreSQL schema and migration setup
-- General Module
-- Account Management Module
-- Parcel Registration Module
-- Parcel Management Module
-- Dashboard and Record Module
-- Parcel Collection Module
-- Notification Module
-- Native Web Push notifications
-- Dispute Module
-- Resident AI chatbot backend (Step 16A, Google Gemini; no chatbot frontend yet)
+- Accounts for Super Admin, Admin, Guard and Resident, with email activation, password reset and active devices
+- Parcel registration by guards, with parcel rooms, courier details, barcode scanning and photos
+- Parcel list, parcel details and CSV export
+- QR-based parcel collection, where the guard scans each parcel and the resident confirms
+- Issue reporting and handling, with chat, photos and handler teams
+- In-app, email and browser push notifications
+- Dashboards, analytics and PDF reports
+- Audit Trail with CSV export
+- System Configuration: property details, parcel rooms, collection policy and AI Assistant
+- Parcel Lens photo search (uses the optional vision service in `docker-compose.vision.yml`)
+- Resident AI Assistant (Google Gemini)
+- Landing, Help & Contact, Privacy Notice and Terms of Use pages
 
 
 ## Environment Setup
@@ -156,7 +156,7 @@ key and never generate a new key pair on every server start, because existing
 browser subscriptions are bound to the original public key.
 
 
-## Resident AI Chatbot Backend
+## Resident AI Assistant
 
 `POST /api/chatbot/message` reuses JWT authentication and allows Residents only.
 The official Google Gen AI SDK uses configurable `GEMINI_MODEL` (default
@@ -165,18 +165,21 @@ privately in your environment and recreate the backend; no `.env` files are
 automatically changed. Missing Gemini configuration does not stop other modules.
 
 Personalized answers use bounded, read-only tools scoped to the authenticated
-Resident's unit. The chatbot cannot change records or generate collection QR
-tokens. Parcel storage locations are currently absent from the schema and are
-not invented. Requests/history, tool calls, tokens, timeouts and request rates
+Resident's own parcels. The assistant cannot change records or generate collection QR
+tokens. Admins can turn it on or off in System Configuration. Requests/history, tool calls, tokens, timeouts and request rates
 are bounded; conversations are not persisted. Existing HTTP/HTTPS `/api`
 proxying, notifications and business workflows are unchanged.
 
-Run tests with `npm run test:chatbot --workspace backend`. See
-[backend chatbot documentation](backend/docs/chatbot.md) for configuration,
-free-tier privacy considerations, API limits, error contracts and Postman checks.
+Keep `GEMINI_API_KEY` server-side; never use a `VITE_` variable for it. With
+Docker Compose, apply changes with
+`docker compose up -d --no-deps --force-recreate backend`.
+Review the provider's data terms before using real parcel data in a free-tier
+evaluation.
 
 ## Notes And Warnings
 
+- The local automated test suites are not included. Test commands in older
+  feature notes refer to those previous local suites.
 - Do not commit `.env`.
 - Do not commit real uploaded files.
 - Do not commit `node_modules`.

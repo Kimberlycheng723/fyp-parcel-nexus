@@ -123,11 +123,19 @@ export function AccountSettings({ onClose, initialSection = 'profile', focusActi
   async function sendResetLink() {
     if (resetRequest.current || cooldown.isCoolingDown) return;
     resetRequest.current = true; setResetSending(true); setResetError('');
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
     try {
-      const result = await apiRequest('/profile/password-reset/request', { method: 'POST', body: {} });
+      const result = await apiRequest('/profile/password-reset/request', { method: 'POST', body: {}, signal: controller.signal });
+      if (controller.signal.aborted) throw controller.signal.reason;
       setResetEmail(result.email); cooldown.startCooldown();
-    } catch (requestError) { setResetError(requestError.message || 'Reset link could not be sent. Please try again.'); }
-    finally { resetRequest.current = false; setResetSending(false); }
+    } catch (requestError) {
+      setResetError(controller.signal.aborted ? 'Could not confirm that the reset link was sent. Check your inbox before trying again.'
+        : requestError.message || 'Reset link could not be sent. Please try again.');
+    } finally {
+      window.clearTimeout(timeout);
+      resetRequest.current = false; setResetSending(false);
+    }
   }
   async function signOutAll() {
     if (signingOut.current) return;

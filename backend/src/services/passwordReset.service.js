@@ -64,51 +64,44 @@ export async function createPasswordResetToken({ email, requireDelivery = false 
     );
 
     await client.query("COMMIT");
-
-    const response = {
-      message: FORGOT_PASSWORD_MESSAGE
-    };
-
-    if (process.env.NODE_ENV === "development") {
-      response.developmentResetToken = rawToken;
-      response.expiresInMinutes = RESET_TOKEN_EXPIRY_MINUTES;
-    }
-
-    const resetLink = buildPasswordResetLink(rawToken);
-
-    try {
-      const emailResult = await sendPasswordResetEmail({
-        to: normalizedEmail,
-        resetLink
-      });
-
-      if (requireDelivery && (!emailResult.sent || emailResult.rejected?.length)) return { error: 'EMAIL_SEND_FAILED' };
-
-      if (process.env.NODE_ENV === "development") {
-        response.email = {
-          sent: emailResult.sent,
-          skipped: emailResult.skipped || false
-        };
-      }
-    } catch (error) {
-      console.error("Password reset email failed to send.");
-      if (requireDelivery) return { error: 'EMAIL_SEND_FAILED' };
-
-      if (process.env.NODE_ENV === "development") {
-        response.email = {
-          sent: false,
-          error: "EMAIL_SEND_FAILED"
-        };
-      }
-    }
-
-    return response;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
+
+  const response = { message: FORGOT_PASSWORD_MESSAGE };
+
+  if (process.env.NODE_ENV === "development") {
+    response.developmentResetToken = rawToken;
+    response.expiresInMinutes = RESET_TOKEN_EXPIRY_MINUTES;
+  }
+
+  try {
+    const emailResult = await sendPasswordResetEmail({ to: normalizedEmail, resetLink: buildPasswordResetLink(rawToken) });
+
+    if (requireDelivery && emailResult.reason === 'SMTP_NOT_CONFIGURED') return { error: 'EMAIL_UNAVAILABLE' };
+    if (requireDelivery && emailResult.rejected?.length) return { error: 'EMAIL_REJECTED' };
+    if (requireDelivery && (!emailResult.sent || !emailResult.accepted?.length)) return { error: 'EMAIL_SEND_FAILED' };
+
+    if (process.env.NODE_ENV === "development") {
+      response.email = { sent: emailResult.sent, skipped: emailResult.skipped || false };
+    }
+  } catch (error) {
+    const code = error?.code;
+    const safeCode = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? ` (${code})` : '';
+    console.error(`Password reset email failed to send${safeCode}.`);
+    if (requireDelivery) {
+      if (['EDNS', 'ECONNECTION', 'ECONNREFUSED', 'ESOCKET', 'ETIMEDOUT'].includes(code)) return { error: 'EMAIL_CONNECTION_FAILED' };
+      if (code === 'EAUTH') return { error: 'EMAIL_UNAVAILABLE' };
+      if (code === 'EENVELOPE' || Number(error?.responseCode) >= 500) return { error: 'EMAIL_REJECTED' };
+      return { error: 'EMAIL_SEND_FAILED' };
+    }
+
+    if (process.env.NODE_ENV === "development") response.email = { sent: false, error: 'EMAIL_SEND_FAILED' };
+  }
+  return response;
 }
 
 export async function resetPassword({ token, newPassword, device }) {

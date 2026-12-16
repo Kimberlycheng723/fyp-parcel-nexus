@@ -51,8 +51,6 @@ parcel collection, disputes, account edits, and other changes.
 ## Automated checks
 
 ```sh
-npm run test:chatbot --workspace frontend
-node --test frontend/tests/audit.test.js frontend/tests/chatbot.test.js
 npm run build --workspace frontend
 git diff --check
 ```

@@ -34,7 +34,7 @@ partial confirmation rules are updated without a schema or dependency change.
 All paths below include the default `/api` prefix. Existing `apiRequest` and
 `apiDownload` retain Bearer JWT handling and the shared 401 session-expiry flow.
 See [api.js](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/frontend/src/services/api.js)
-and the authoritative [backend contract](/Users/kimberlycheng/Desktop/fyp_parcel_nexus/backend/docs/collection-verification.md).
+and the [shared collection workflow](shared-collection-workflow.md).
 
 | Method | Path | Request / Response Used |
 | --- | --- | --- |

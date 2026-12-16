@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { pool } from '../db/pool.js';
 import { COLLECTION_PHOTO_DIR } from './collectionVerification.service.js';
-import { recordAuditLog } from './audit.service.js';
 import { traceDates, traceError, traceId, traceTracking } from '../utils/parcelTrace.js';
 
 const PARCEL_SELECT = `p.parcel_id, p.tracking_number, p.status, p.created_at, p.collected_at,
@@ -110,15 +109,4 @@ export async function tracePhoto(requester, parcelId, evidenceId, query) {
   }
   const row = (await pool.query('SELECT parcel_photo_url FROM parcels WHERE parcel_id=$1', [parcelId])).rows[0];
   return registrationFile(row.parcel_photo_url);
-}
-async function investigation(client, id) {
-  traceId(id);
-  const row = (await client.query('SELECT * FROM parcel_investigations WHERE investigation_id=$1 FOR UPDATE', [id])).rows[0];
-  if (!row) traceError(404, 'Investigation not found.');
-  return row;
-}
-async function audit(client, requester, action, record, extra = {}) {
-  await recordAuditLog({ client, actor: requester, action, entityType: 'INVESTIGATION', entityId: record.investigation_id,
-    entityReference: record.investigation_id, description: `${action} for parcel investigation.`,
-    metadata: { parcel_id: record.parcel_id, dispute_id: record.dispute_id, ...extra } });
 }

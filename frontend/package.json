@@ -6,8 +6,6 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test:chatbot": "node --test tests/chatbot.test.js",
-    "test:login": "node --test tests/login.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -22,7 +20,6 @@
     "react-phone-number-input": "^3.4.17",
     "socket.io-client": "^4.8.3",
     "three": "^0.186.1",
-    "typescript": "^5.7.2",
     "vite": "^6.0.7"
   },
   "devDependencies": {

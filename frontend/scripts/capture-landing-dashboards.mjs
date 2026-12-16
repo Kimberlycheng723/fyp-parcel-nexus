@@ -139,7 +139,7 @@ try {
       await page.waitForLoadState('networkidle');
       if (feature === 'reports') await page.getByRole('img', { name: 'Parcel volume trend' }).waitFor();
       await page.evaluate(() => document.fonts.ready);
-      const path = fileURLToPath(new URL(`../public/landing/feature-${feature}.jpg`, import.meta.url));
+      const path = fileURLToPath(new URL(`../public/landing/features/${feature}.jpg`, import.meta.url));
       await target.screenshot({ path, quality: 86, animations: 'disabled' });
       console.log(feature);
       await context.close();
@@ -157,7 +157,7 @@ try {
       await page.getByRole('button', { name: /^A-12-08/ }).click();
       await page.getByPlaceholder(/Scan or enter tracking number/).fill('DEMO-JT-001');
       await page.evaluate(() => { document.activeElement?.blur(); return document.fonts.ready; });
-      await page.screenshot({ path: fileURLToPath(new URL('../public/landing/register-details.jpg', import.meta.url)), type: 'jpeg', quality: 90, animations: 'disabled' });
+      await page.screenshot({ path: fileURLToPath(new URL('../public/landing/features/register.jpg', import.meta.url)), type: 'jpeg', quality: 90, animations: 'disabled' });
       await context.close();
       continue;
     }

@@ -58,6 +58,10 @@ function getSmtpTransporter() {
       host: process.env.SMTP_HOST,
       port: Number(process.env.SMTP_PORT || 587),
       secure: process.env.SMTP_SECURE === "true",
+      dnsTimeout: 5000,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS

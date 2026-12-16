@@ -67,20 +67,12 @@ export async function createParcelRoom({ requester, input }) {
   } finally { client.release(); }
 }
 
-export async function updateParcelRoom({ requester, roomId, input, statusOnly = false }) {
+export async function updateParcelRoom({ requester, roomId, input }) {
   if (!canWrite(requester)) return { error: "FORBIDDEN" };
   const id = validateParcelRoomId(roomId);
   if (id.error) return id;
-  let validation;
-  if (statusOnly) {
-    if (!input || Array.isArray(input) || typeof input !== "object"
-      || Object.keys(input).some((key) => key !== "is_active")) return { error: "INVALID_PARCEL_ROOM_INPUT" };
-    if (typeof input.is_active !== "boolean") return { error: "INVALID_PARCEL_ROOM_STATUS" };
-    validation = { value: { is_active: input.is_active } };
-  } else {
-    validation = validateParcelRoomInput(input, { partial: true });
-    if (validation.error) return validation;
-  }
+  const validation = validateParcelRoomInput(input, { partial: true });
+  if (validation.error) return validation;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

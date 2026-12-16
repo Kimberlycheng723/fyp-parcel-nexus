@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto';
 // Keep the remembered lifetime under about 24 days: the browser sign-out timer cannot wait longer.
 const REMEMBERED_ACCESS_TOKEN_EXPIRES_IN = "14d";
 const ACCESS_TOKEN_EXPIRES_IN = "12h";
-const EMAIL_CHANGE_TOKEN_EXPIRES_IN = "30m";
 
 function getAccessTokenSecret() {
   if (!process.env.JWT_ACCESS_SECRET) {
@@ -33,28 +32,4 @@ export function signAccessToken(user, { remember = false } = {}) {
 
 export function verifyAccessToken(token) {
   return jwt.verify(token, getAccessTokenSecret());
-}
-
-export function signEmailChangeToken({ userId, email }) {
-  return jwt.sign(
-    {
-      sub: userId,
-      email,
-      purpose: "email_change"
-    },
-    getAccessTokenSecret(),
-    {
-      expiresIn: EMAIL_CHANGE_TOKEN_EXPIRES_IN
-    }
-  );
-}
-
-export function verifyEmailChangeToken(token) {
-  const payload = jwt.verify(token, getAccessTokenSecret());
-
-  if (payload.purpose !== "email_change") {
-    throw new Error("Invalid email change token purpose");
-  }
-
-  return payload;
 }

@@ -27,6 +27,3 @@ export async function createRoom(req, res) {
 export async function updateRoom(req, res) {
   return respond(res, await updateParcelRoom({ requester: req.user, roomId: req.params.roomId, input: req.body }));
 }
-export async function updateRoomStatus(req, res) {
-  return respond(res, await updateParcelRoom({ requester: req.user, roomId: req.params.roomId, input: req.body, statusOnly: true }));
-}

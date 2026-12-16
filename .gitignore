@@ -18,6 +18,8 @@ frontend/.cert/
 
 # System files
 .DS_Store
+__pycache__/
+/outputs/**/~$*.xlsx
 
 # Logs
 *.log
@@ -41,8 +43,5 @@ backend/uploads/disputes/*
 # Automated tests retained locally
 /backend/tests/
 /frontend/tests/
-
-AGENTS.md
-
 
 frontend/responsive-screenshots/
