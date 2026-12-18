@@ -1,8 +1,9 @@
 import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 import { LoadingSkeleton } from './Spinner.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw, X } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
+import { useSaveFeedback } from '../hooks/useSaveFeedback.js';
 
 export function ResidentAssistantSettings() {
   const [settings, setSettings] = useState(null);
@@ -10,11 +11,11 @@ export function ResidentAssistantSettings() {
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const saveFeedback = useSaveFeedback();
   const pending = useRef(false);
   const dirty = Boolean(settings && enabled !== settings.enabled);
   async function load(signal) {
-    setLoading(true); setError(''); setConflict(false); setSaved(false);
+    setLoading(true); setError(''); setConflict(false); saveFeedback.clearSaved();
     try {
       const result = await apiRequest('/chatbot/settings', { signal });
       if (!signal?.aborted) { setSettings(result.settings); setEnabled(result.settings.enabled); }
@@ -33,21 +34,21 @@ export function ResidentAssistantSettings() {
     pending.current = true; setSaving(true); setError('');
     try {
       const result = await apiRequest('/chatbot/settings', { method: 'PUT', body: { enabled, version: settings.version } });
-      setSettings(result.settings); setEnabled(result.settings.enabled); setConflict(false); setSaved(true);
+      setSettings(result.settings); setEnabled(result.settings.enabled); setConflict(false); saveFeedback.markSaved();
     } catch (failure) { setError(failure.message); setConflict(failure.status === 409); }
     finally { pending.current = false; setSaving(false); }
   }
   return <section className="collection-policy-settings resident-assistant-settings">
-    <header><h2>AI Assistant</h2><p>Configure AI Assistant availability for residents.</p></header>
-    {loading ? <LoadingSkeleton label="Loading AI Assistant settings" /> : !settings ? <div role="alert">
+    <header><h2>Parcy</h2><p>Manage resident access to Parcy.</p></header>
+    {loading ? <LoadingSkeleton label="Loading Parcy settings" /> : !settings ? <div role="alert">
       <p className="collection-inline-error">{error}</p>
       <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Retry</button>
     </div> : <form onSubmit={save} data-unsaved-changes={dirty} data-unsaved-busy={saving}>
       <div className="system-settings-field">
-        <div><label htmlFor="resident-assistant-enabled">Resident AI Assistant</label><p id="resident-assistant-help">Allow residents to access the AI Assistant.</p></div>
+        <div><label htmlFor="resident-assistant-enabled">Resident access to Parcy</label><p id="resident-assistant-help">Allow residents to access Parcy.</p></div>
         <div className="assistant-settings-control">
           <div className="assistant-settings-toggle"><input className="assistant-settings-switch" id="resident-assistant-enabled" type="checkbox" role="switch"
-            aria-describedby="resident-assistant-help" checked={enabled} disabled={saving} onChange={event => { setEnabled(event.target.checked); setSaved(false); }} />
+            aria-describedby="resident-assistant-help" checked={enabled} disabled={saving} onChange={event => { setEnabled(event.target.checked); saveFeedback.clearSaved(); }} />
             <span aria-hidden="true">{enabled ? 'Enabled' : 'Disabled'}</span></div>
         </div>
       </div>
@@ -56,11 +57,11 @@ export function ResidentAssistantSettings() {
       <footer className="system-settings-form-footer">
         <span className={!settings.updated_by ? 'settings-footer-meta-empty' : undefined}>
           {settings.updated_by && `Last updated: ${formatParcelTableDateTime(settings.updated_at)} by ${settings.updated_by_name || 'Admin'}`}
-          <span className="settings-save-status" role="status">{saved ? 'Changes saved.' : ''}</span>
+          <span className="settings-save-status" role="status">{saveFeedback.saved ? 'Changes saved.' : ''}</span>
         </span>
         <div><button className="secondary-button" type="button" disabled={!dirty || saving}
-          onClick={() => { setEnabled(settings.enabled); setError(''); setConflict(false); }}><X size={16} aria-hidden="true" />Cancel</button>
-          <button className="dark-action-button" data-unsaved-save type="submit" aria-busy={saving} disabled={!dirty || saving}><Check size={16} aria-hidden="true" />Save Changes</button></div></footer>
+          onClick={() => { setEnabled(settings.enabled); setError(''); setConflict(false); }}>Cancel</button>
+          <button className="dark-action-button" data-unsaved-save data-saved={saveFeedback.saved} type="submit" aria-busy={saving} disabled={!dirty || saving}>{saveFeedback.saved ? <><Check size={16} aria-hidden="true" />Saved</> : 'Save Changes'}</button></div></footer>
     </form>}
   </section>;
 }

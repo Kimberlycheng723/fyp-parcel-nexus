@@ -236,6 +236,7 @@ export async function listResidentParcels({ requester, filters = {} }) {
 
   if (tab === "pending") {
     whereClauses.push("p.status IN ('PENDING', 'PENDING_COLLECTION')");
+    if (filters.overdue_only === 'true') whereClauses.push('p.collection_deadline < NOW()');
   } else {
     whereClauses.push("p.status = 'COLLECTED'");
   }
@@ -266,7 +267,7 @@ export async function listResidentParcels({ requester, filters = {} }) {
           ELSE 1
         END,
         p.collection_deadline ASC NULLS LAST,
-        p.created_at DESC
+        p.created_at DESC, p.parcel_id DESC
       `
       : "COALESCE(p.collected_at, p.updated_at) DESC, p.created_at DESC";
   const orderBy = sort === 'registered_asc' ? 'p.created_at ASC, p.parcel_id ASC'

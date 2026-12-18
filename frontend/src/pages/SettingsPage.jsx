@@ -14,7 +14,7 @@ const tabs = [
   ['condominium', 'Property', Building2],
   ['rooms', 'Parcel Rooms', House],
   ['policy', 'Collection Policy', Clock3],
-  ['assistant', 'AI Assistant', Bot],
+  ['assistant', 'Parcy', Bot],
 ];
 
 export function SettingsPage({ initialTab = tabs[0][0] }) {

@@ -38,12 +38,12 @@ const copy = {
         'If a parcel is incorrectly assigned to your account, or a collection is recorded that you did not make, report the matter through the platform or contact your property management team.',
         'Do not collect, retain or interfere with parcels belonging to others without authorisation.',
       ] },
-      { title: 'Issues and the AI Assistant', blocks: [
+      { title: 'Issues and Parcy', blocks: [
         'Issue reports, messages, photos and attachments must be relevant to parcel management matters. Users are expected to communicate respectfully and provide accurate information.',
         'Do not submit false reports or upload unrelated, offensive, misleading or inappropriate content.',
-        'The optional AI Assistant provides general assistance with parcel-related enquiries. Its responses may be inaccurate, incomplete or outdated.',
+        'Parcy, the optional parcel chatbot, provides general assistance with parcel-related enquiries. Its responses may be inaccurate, incomplete or outdated.',
         'Important information should be verified against your parcel records or confirmed with your property management team.',
-        'Do not enter passwords, identification numbers, financial information or other sensitive personal information into the AI Assistant.',
+        'Do not enter passwords, identification numbers, financial information or other sensitive personal information into Parcy.',
       ] },
       { title: 'Notifications', blocks: [
         'Parcel Nexus provides automated notifications through email, in-app messages and browser push notifications.',

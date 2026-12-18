@@ -15,7 +15,7 @@ function providerError(error, signal) {
   if ([400, 401, 403, 404].includes(status)) {
     return new ChatbotError("GEMINI_CONFIGURATION_ERROR", 503, "The assistant's API key or configured model is unavailable. Please contact management.");
   }
-  return new ChatbotError("GEMINI_UNAVAILABLE", 503, "The AI assistant is temporarily unavailable. Please try again later.");
+  return new ChatbotError("GEMINI_UNAVAILABLE", 503, "Parcy is temporarily unavailable. Please try again later.");
 }
 
 function awaitUntilAborted(operation, signal) {
@@ -45,7 +45,7 @@ export function createChatbotService({
     }
     const { message, history } = validateChatbotInput(input);
     const { apiKey, model } = getSettings();
-    if (!apiKey) throw new ChatbotError("GEMINI_NOT_CONFIGURED", 503, "The AI assistant is not configured yet. Please contact management.");
+    if (!apiKey) throw new ChatbotError("GEMINI_NOT_CONFIGURED", 503, "Parcy is not configured yet. Please contact management.");
     if (typeof model !== "string" || !/^gemini-[a-z0-9.-]{1,80}$/.test(model)) {
       throw new ChatbotError("GEMINI_CONFIGURATION_ERROR", 503, "The configured Gemini model is invalid. Please contact management.");
     }

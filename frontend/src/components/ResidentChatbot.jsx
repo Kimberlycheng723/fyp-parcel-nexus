@@ -1,16 +1,14 @@
-import { AlertCircle, Plus, RefreshCw, SendHorizontal, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { AlertCircle, ArrowUpRight, Plus, RefreshCw, SendHorizontal, Sparkles, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Spinner } from "./Spinner.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { getChatbotAvailability, getDisputes, getResidentParcels, sendChatbotMessage } from "../services/api.js";
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { getAccessToken } from '../services/tokenStorage.js';
-import { buildChatbotHistory, chatbotErrorState, chatbotQuestionKind, CHATBOT_LIMITS, CHATBOT_QUESTIONS, formatChatbotIssues, formatChatbotParcels } from "../utils/chatbot.js";
-import { DISPUTE_ISSUE_TYPES } from '../utils/disputes.js';
+import { buildChatbotHistory, chatbotErrorState, chatbotQuestionKind, CHATBOT_LIMITS, CHATBOT_QUESTIONS, formatChatbotIssues, formatChatbotParcels, ISSUE_REPORT_STEPS } from "../utils/chatbot.js";
 import { completeChatEntrance } from '../utils/issueChat.js';
 import { navigate } from '../utils/navigation.js';
-import { IssueParcelSearch } from './IssueParcelSearch.jsx';
 import { topModalLayer } from '../utils/modalBehavior.js';
 import robotStates from '../assets/parcel-assistant-states.png';
 import holdingRobot from '../assets/parcel-assistant-holding.png';
@@ -48,49 +46,90 @@ const SUGGESTIONS = [
   { illustration: issueReport, question: CHATBOT_QUESTIONS.report, blueAccents: true }
 ];
 
+function replyInline(text) {
+  return text.split(/(\*\*[^*\n]+\*\*)/).map((part, index) => part.startsWith('**') && part.endsWith('**')
+    ? <strong key={index}>{part.slice(2, -2)}</strong> : part);
+}
+
 function ChatbotReplyText({ content }) {
   const blocks = [];
   for (const line of content.split('\n').map(line => line.trim()).filter(Boolean)) {
     const match = /^(?:([-*])|(\d+)\.)\s+(.+)$/.exec(line);
-    const tag = !match ? 'p' : match[1] ? 'ul' : 'ol';
-    if (tag !== 'p' && blocks.at(-1)?.tag === tag) blocks.at(-1).items.push(match[3]);
-    else blocks.push({ tag, items: [match?.[3] ?? line], start: match?.[2] });
+    const heading = /^#{1,4}\s+(.+)$/.exec(line);
+    const tag = heading ? 'h3' : !match ? 'p' : match[1] ? 'ul' : 'ol';
+    if (match && blocks.at(-1)?.tag === tag) blocks.at(-1).items.push(match[3]);
+    else blocks.push({ tag, items: [heading?.[1] ?? match?.[3] ?? line], start: match?.[2] });
   }
-  return blocks.map(({ tag: Tag, items, start }, index) => Tag === 'p' ? <p key={index}>{items[0]}</p>
-    : <Tag key={index} start={start ? Number(start) : undefined}>{items.map((item, row) => <li key={row}>{item}</li>)}</Tag>);
+  return blocks.map(({ tag: Tag, items, start }, index) => Tag === 'p' || Tag === 'h3'
+    ? <Tag key={index}>{replyInline(items[0])}</Tag>
+    : <Tag key={index} start={start ? Number(start) : undefined}>{items.map((item, row) => <li key={row}>{replyInline(item)}</li>)}</Tag>);
 }
 
-function ChatbotIssueGuide({ onOpen }) {
-  const issueTypeId = useId();
-  const typeSelect = useRef(null);
-  const [parcel, setParcel] = useState(null);
-  const [unlisted, setUnlisted] = useState(false);
-  const [tracking, setTracking] = useState('');
-  const [step, setStep] = useState(1);
-  const [issueType, setIssueType] = useState('');
-  const types = DISPUTE_ISSUE_TYPES.filter(type => parcel ? type.value !== 'PARCEL_NOT_IN_SYSTEM'
-    : ['PARCEL_NOT_IN_SYSTEM', 'OTHER'].includes(type.value));
-  useEffect(() => { if (step === 2) typeSelect.current?.focus(); }, [step]);
+const REPLY_PAGE_SIZE = 8;
 
-  return <div className="chatbot-report-guide">
-    {step === 1 ? <>
-      <ol><li>Pick the parcel.</li></ol>
-      {!unlisted && <IssueParcelSearch value={parcel} onChange={setParcel} onSearchChange={setTracking}
-        onNotFound={value => { setTracking(value); setParcel(null); setUnlisted(true); }} searchText={tracking} />}
-      <label className="chatbot-unlisted-parcel"><input type="checkbox" checked={unlisted} onChange={event => {
-        setUnlisted(event.target.checked); setParcel(null);
-      }} /> Parcel isn't listed or doesn't apply</label>
-      <button type="button" className="chatbot-reply-action" disabled={!parcel && !unlisted} onClick={() => setStep(2)}>Continue</button>
-    </> : <>
-      <ol start={2}><li>Pick the problem.</li><li>Review and submit your report on the form.</li></ol>
-      <label htmlFor={issueTypeId}>Issue category</label>
-      <select id={issueTypeId} ref={typeSelect} value={issueType} onChange={event => setIssueType(event.target.value)}>
-        <option value="">Select an issue category</option>
-        {types.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
-      </select>
-      <button type="button" className="chatbot-reply-action" disabled={!issueType} onClick={() => onOpen({ parcel, issueType, trackingNumber: tracking.trim() })}>Open Report Form</button>
-    </>}
-  </div>;
+async function loadReplyList(kind, page, options) {
+  return kind === 'issues'
+    ? formatChatbotIssues(await getDisputes({ sort: 'UNREAD_FIRST', limit: REPLY_PAGE_SIZE, page }, options))
+    : formatChatbotParcels(kind, await getResidentParcels({ overdueOnly: kind === 'overdue', limit: REPLY_PAGE_SIZE, page }, options));
+}
+
+function ChatbotReplyRecords({ message }) {
+  const { token } = useAuth();
+  const [list, setList] = useState(message);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const request = useRef(null);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+  }, []);
+
+  async function showMore() {
+    if (request.current || !list.hasMore) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError('');
+    const timeout = window.setTimeout(() => controller.abort(), CHATBOT_LIMITS.requestTimeoutMs);
+    try {
+      const next = await loadReplyList(message.kind, list.page + 1, { signal: controller.signal, accessToken: token });
+      controller.signal.throwIfAborted();
+      const known = new Set(list.items.map(item => item.id).filter(Boolean));
+      const items = [...list.items, ...(next.items || []).filter(item => !item.id || !known.has(item.id))];
+      setList({ ...next, items, summary: '', total: next.total ?? list.total });
+    } catch {
+      if (request.current === controller) setError("Couldn't load more. Please try again.");
+    } finally {
+      window.clearTimeout(timeout);
+      if (request.current === controller) {
+        request.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  return <>
+    {list.total > list.items.length && list.hasMore
+      ? <p className="chatbot-reply-meta" aria-live="polite">Showing {list.items.length} of {list.total}.</p>
+      : list.summary && <p className="chatbot-reply-meta">{list.summary}</p>}
+    <ul className="chatbot-reply-records" role="list">
+      {list.items.map((item, index) => <li key={item.id ?? index}>
+        <strong>{item.label}</strong>
+        {item.detail && <span className="chatbot-reply-meta">{item.detail}</span>}
+        {item.status && <span className="chatbot-reply-record-status">{item.status}</span>}
+      </li>)}
+    </ul>
+    {error && <p className="chatbot-reply-meta" role="status">{error}</p>}
+    {list.hasMore && <button type="button" className="dispute-secondary-button chatbot-reply-action"
+      disabled={loading} aria-busy={loading} onClick={showMore}>{loading ? 'Loading...' : 'Show More'}</button>}
+  </>;
+}
+
+function ChatbotReplyBody({ message }) {
+  return <>
+    {message.title && <h3>{message.title}</h3>}
+    {message.items ? <ChatbotReplyRecords message={message} /> : <ChatbotReplyText content={message.content} />}
+  </>;
 }
 
 export function ResidentChatbot() {
@@ -101,17 +140,17 @@ export function ResidentChatbot() {
 
 function ResidentAssistantAvailability() {
   const [enabled, setEnabled] = useState(false);
+  const revision = useRef(0);
   useEffect(() => {
-    let revision = 0;
     const controller = new AbortController();
     async function refresh() {
-      const request = ++revision;
+      const request = ++revision.current;
       try {
         const result = await getChatbotAvailability({ signal: controller.signal });
-        if (!controller.signal.aborted && request === revision) setEnabled(result.enabled === true);
-      } catch { if (!controller.signal.aborted && request === revision) setEnabled(false); }
+        if (!controller.signal.aborted && request === revision.current && typeof result.enabled === 'boolean') setEnabled(result.enabled);
+      } catch { /* Keep the current conversation if availability cannot be checked. */ }
     }
-    function changed(settings) { ++revision; setEnabled(settings.enabled === true); }
+    function changed(settings) { ++revision.current; setEnabled(settings.enabled === true); }
     const socket = acquireRealtimeSocket();
     socket.on('assistant:availability-changed', changed);
     socket.on('connect', refresh);
@@ -123,7 +162,10 @@ function ResidentAssistantAvailability() {
       socket.off('assistant:availability-changed', changed); socket.off('connect', refresh); releaseRealtimeSocket();
     };
   }, []);
-  return enabled ? <ResidentChatbotWindow onDisabled={() => setEnabled(false)} /> : null;
+  return enabled ? <ResidentChatbotWindow onDisabled={() => {
+    ++revision.current;
+    setEnabled(false);
+  }} /> : null;
 }
 
 function ResidentChatbotWindow({ onDisabled }) {
@@ -235,14 +277,14 @@ function ResidentChatbotWindow({ onDisabled }) {
   function close() { restoreFocus.current = true; setOpen(false); }
   return <aside data-pet-expression={petExpression} className={`workspace-theme-surface resident-chatbot-widget${dragging ? ' is-dragging' : ''}${fullPage ? ' is-full-page' : ''}`}
     style={position ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' } : undefined}>
-    <div ref={panel} id="resident-chatbot-panel" className="resident-chatbot-panel" role="dialog" aria-label="AI Assistant"
+    <div ref={panel} id="resident-chatbot-panel" className="resident-chatbot-panel" role="dialog" aria-label="Parcy"
       aria-modal={fullPage || undefined} tabIndex={-1} hidden={!open}
       style={fullPage ? { top: viewport.visibleTop, height: viewport.visibleHeight }
         : { position: 'fixed', left: panelLeft, top: panelTop, width: panelWidth, height: panelHeight }}
       onKeyDown={event => { if (event.key === 'Escape' && !topModalLayer()) { event.stopPropagation(); close(); } }}>
       <ChatbotConversation fullPage={fullPage} onClose={close} onExpressionChange={setExpression} onDisabled={onDisabled} />
     </div>
-    <button ref={launcher} className="resident-chatbot-launcher" type="button" title="AI Assistant — drag to move" inert={fullPage}
+    <button ref={launcher} className="resident-chatbot-launcher" type="button" title="Parcy (drag to move)" inert={fullPage}
       onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
       onPointerLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)} onBlur={() => setHovered(false)}
@@ -254,20 +296,20 @@ function ResidentChatbotWindow({ onDisabled }) {
         const box = launcher.current.getBoundingClientRect();
         setPosition(clampPosition({ x: box.x + direction[0], y: box.y + direction[1] }));
       }}
-      aria-label="Open AI Assistant" aria-expanded={open} aria-controls="resident-chatbot-panel" onClick={() => {
+      aria-label="Open Parcy" aria-expanded={open} aria-controls="resident-chatbot-panel" onClick={() => {
         if (suppressClick.current) { suppressClick.current = false; return; }
         if (!open && !position) {
           const box = launcher.current.getBoundingClientRect();
           setPosition(clampPosition({ x: box.x, y: box.y }));
         }
         setOpen(current => !current);
-      }}><RobotPetCanvas expression={petExpression} fallback={<AssistantRobot expression={petExpression} />} />
-      <span className="resident-chatbot-launcher-label">AI Assistant</span></button>
+      }}>{!fullPage && <RobotPetCanvas expression={petExpression} fallback={<AssistantRobot expression={petExpression} />} />}
+      <span className="resident-chatbot-launcher-label">Parcy</span></button>
   </aside>;
 }
 
 function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled }) {
-  const { user, token } = useAuth();
+  const { token } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -293,9 +335,22 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
     activeRequest.current = null;
   }, []);
 
-  useEffect(() => {
-    if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
-  }, [messages, isSending, error]);
+  useLayoutEffect(() => {
+    const transcript = transcriptRef.current;
+    if (!transcript || !transcript.clientHeight) return;
+    const latestReply = messages.at(-1)?.role === 'assistant'
+      ? transcript.querySelector('.chatbot-message:last-child')
+      : null;
+    if (latestReply) {
+      const reply = latestReply.getBoundingClientRect();
+      const viewport = transcript.getBoundingClientRect();
+      const bottom = transcript.scrollHeight - transcript.clientHeight;
+      const top = transcript.scrollTop + reply.top - viewport.top - (parseFloat(getComputedStyle(transcript).paddingTop) || 0);
+      transcript.scrollTop = Math.min(bottom, top);
+    } else {
+      transcript.scrollTop = transcript.scrollHeight;
+    }
+  }, [messages, isSending]);
 
   useEffect(() => {
     function updateCountdown() {
@@ -313,7 +368,7 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
     setMessages([]);
     setDraft("");
     setFailedRequest(null);
-    setError(isDenied ? { message: "Your account does not have access to AI Chatbot.", retryable: false } : null);
+    setError(isDenied ? { message: "Your account does not have access to Parcy.", retryable: false } : null);
     setIsSending(false);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }
@@ -346,16 +401,18 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
     try {
       const options = { signal: attempt.controller.signal, accessToken: token };
       // Suggestions use resident APIs too, so check availability before every action.
-      if (!(await getChatbotAvailability(options)).enabled) { onDisabled(); return; }
+      const availability = await getChatbotAvailability(options);
+      if (activeRequest.current !== attempt) return;
+      if (availability.enabled === false) { onDisabled(); return; }
+      if (availability.enabled !== true) throw new Error('Parcy availability could not be confirmed.');
       const kind = chatbotQuestionKind(message);
-      const { reply, action } = kind === 'report' ? { reply: "Let's get your issue report ready.", action: 'report' }
-        : kind === 'waiting' || kind === 'overdue' ? formatChatbotParcels(kind, await getResidentParcels({ limit: 5 }, options))
-        : kind === 'issues' ? formatChatbotIssues(await getDisputes({ sort: 'UNREAD_FIRST', limit: 5 }, options))
+      const { reply, ...presentation } = kind === 'report' ? { reply: ISSUE_REPORT_STEPS }
+        : kind ? await loadReplyList(kind, 1, options)
         : await sendChatbotMessage({ message, history }, options);
       if (activeRequest.current !== attempt || (token && getAccessToken() !== token)) return;
       const replyId = ++nextMessageId.current;
       setMessages((current) => [...current.map((item) => item.id === userMessageId ? { ...item, status: "answered" } : item),
-        { id: replyId, role: "assistant", content: reply, action, status: "received" }].slice(-CHATBOT_LIMITS.displayedMessages));
+        { ...presentation, kind, id: replyId, role: "assistant", content: reply, status: "received" }].slice(-CHATBOT_LIMITS.displayedMessages));
     } catch (requestError) {
       if (requestError.code === 'CHATBOT_DISABLED') { onDisabled(); return; }
       if (activeRequest.current !== attempt) return;
@@ -371,7 +428,7 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
       if (activeRequest.current === attempt) {
         activeRequest.current = null;
         setIsSending(false);
-        window.requestAnimationFrame(() => inputRef.current?.focus());
+        window.requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
       }
     }
   }
@@ -393,42 +450,50 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
   const cannotSend = isSending || isDenied || isCoolingDown || !draft.trim() || draft.length > CHATBOT_LIMITS.message;
 
   return (
-    <section className="chatbot-page" aria-label="AI Chatbot conversation">
-      <header className="resident-chatbot-header"><h2>AI Assistant</h2>
+    <section className="chatbot-page" aria-label="Conversation with Parcy">
+      <header className="resident-chatbot-header"><h2>Parcy</h2>
       <button className="chatbot-new-button" type="button" onClick={startNewConversation} title="New conversation" aria-label="New Conversation"
         disabled={!messages.length && !draft && !error && !isSending}>
         <Plus size={18} aria-hidden="true" />
       </button>
-      <button type="button" title={fullPage ? 'Close AI Assistant' : 'Minimize conversation'} aria-label={fullPage ? 'Close AI Assistant' : 'Minimize conversation'} onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
+      <button type="button" title={fullPage ? 'Close Parcy' : 'Minimize conversation'} aria-label={fullPage ? 'Close Parcy' : 'Minimize conversation'} onClick={onClose}><X size={18} aria-hidden="true" /></button></header>
       <div className="chatbot-surface">
         <div className="chatbot-transcript" ref={transcriptRef} role="log" aria-label="Conversation" aria-live="polite"
           aria-relevant="additions text" tabIndex={0}>
           {messages.length === 0 ? (
             <section className="chatbot-welcome">
-              <h2>How can I help?</h2>
-              <div className="chatbot-suggestions">
-                {SUGGESTIONS.map(({ illustration, question, blueAccents }) => (
-                  <button type="button" key={question} onClick={() => void submitMessage(question)}
-                    disabled={isSending || isDenied || isCoolingDown}>
-                    <img className={blueAccents ? 'chatbot-suggestion-art has-blue-accents' : 'chatbot-suggestion-art'}
-                      src={illustration} alt="" width="19" height="19" />
-                    <span>{question}</span>
-                  </button>
-                ))}
+              {fullPage && <div className="chatbot-welcome-intro">
+                <div className="chatbot-welcome-greeting">
+                  <strong>Hi there! I'm Parcy.</strong>
+                  <p><Sparkles size={14} aria-hidden="true" /> <span>Here to help with your parcels.</span></p>
+                </div>
+                <div className="chatbot-welcome-robot" aria-hidden="true">
+                  <RobotPetCanvas expression="blink-only" fallback={<AssistantRobot />} />
+                </div>
+              </div>}
+              <div className="chatbot-question-box">
+                <h2>How can I help?</h2>
+                <div className="chatbot-suggestions" role="group" aria-label="Quick questions">
+                  {SUGGESTIONS.map(({ illustration, question, blueAccents }) => (
+                    <button type="button" key={question} onClick={() => void submitMessage(question)}
+                      disabled={isSending || isDenied || isCoolingDown}>
+                      <img className={blueAccents ? 'chatbot-suggestion-art has-blue-accents' : 'chatbot-suggestion-art'}
+                        src={illustration} alt="" width="19" height="19" />
+                      <span>{question}</span>
+                      <ArrowUpRight className="chatbot-suggestion-arrow" size={16} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
           ) : (
             <div className="chatbot-message-list">
               {messages.map((message) => (
                 <article className={`chatbot-message ${message.role}`} key={message.id} onAnimationEnd={completeChatEntrance}>
-                  <span className="chatbot-sender">{message.role === "user" ? "You" : "AI Assistant"}</span>
+                  <span className="chatbot-sender">{message.role === "user" ? "You" : "Parcy"}</span>
                   {message.role === 'assistant' ? <div className="chatbot-message-text chatbot-reply-text">
-                    <ChatbotReplyText content={message.content} />
-                    {message.action === 'report' && message === messages.at(-1) && <ChatbotIssueGuide onOpen={prefill => {
-                      onClose();
-                      navigate('/issues/new', { issueReport: { ...prefill, userId: user.user_id } });
-                    }} />}
-                    {['parcels', 'issues'].includes(message.action) && <button type="button" className="chatbot-reply-action" onClick={() => {
+                    <ChatbotReplyBody message={message} />
+                    {['parcels', 'issues'].includes(message.action) && <button type="button" className="dispute-secondary-button chatbot-reply-action" onClick={() => {
                       onClose();
                       navigate(message.action === 'parcels' ? '/dashboard' : '/issues');
                     }}>{message.action === 'parcels' ? 'View My Parcels' : 'View My Issues'}</button>}
@@ -436,9 +501,12 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
                   {message.status === "failed" && <small>No reply received</small>}
                 </article>
               ))}
-              {isSending && (
-                <Spinner label="Thinking..." />
-              )}
+              {isSending && (fullPage ? (
+                <div className="chatbot-typing-bubble" aria-label="Parcy is responding">
+                  <span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" />
+                  <span className="sr-only">Parcy is responding.</span>
+                </div>
+              ) : <Spinner label="Thinking..." />)}
             </div>
           )}
         </div>
@@ -461,13 +529,15 @@ function ChatbotConversation({ fullPage, onClose, onExpressionChange, onDisabled
             <div className="resident-chat-composer-row">
               <textarea id="chatbot-message-input" ref={inputRef} value={draft} onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={handleKeyDown} maxLength={CHATBOT_LIMITS.message} rows={1} disabled={isSending || isDenied}
-                placeholder="Write a message..." aria-label="Your message" aria-describedby={isCoolingDown ? "chatbot-input-status" : undefined} />
+                placeholder="Write a message..." aria-label="Your message"
+                aria-describedby={isCoolingDown ? "chatbot-input-status chatbot-disclaimer" : "chatbot-disclaimer"} />
               <button className="issue-chat-send" type="submit" title="Send message" aria-label="Send message" disabled={cannotSend}>
                 <SendHorizontal size={21} aria-hidden="true" />
               </button>
             </div>
           </div>
           {isCoolingDown && <p className="chatbot-composer-meta" id="chatbot-input-status" role="status">Please wait {remainingSeconds}s before trying again.</p>}
+          <p className="chatbot-composer-meta chatbot-disclaimer" id="chatbot-disclaimer">AI can make mistakes. Verify important details in Parcel Nexus.</p>
         </form>
       </div>
     </section>

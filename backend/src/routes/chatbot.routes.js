@@ -23,7 +23,7 @@ export function createChatbotRouter({ authenticate = requireAuth, controller = s
     res.status(result.status || 200).json(result.error ? { message: result.error } : result);
   }));
   router.post("/message", authenticate, requireRole("RESIDENT"), asyncHandler(async (req, res, next) => {
-    if (!(await readSettings()).enabled) throw new ChatbotError('CHATBOT_DISABLED', 403, 'The AI Assistant has been disabled by management.');
+    if (!(await readSettings()).enabled) throw new ChatbotError('CHATBOT_DISABLED', 403, 'Parcy has been disabled by management.');
     next();
   }), limiter,
     express.json({ limit: "16kb" }), asyncHandler(controller));

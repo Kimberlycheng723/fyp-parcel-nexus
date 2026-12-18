@@ -199,7 +199,7 @@ export function getResidentParcelSummary() {
   return apiRequest("/resident/parcels/summary");
 }
 
-export function getResidentParcels({ tab = "pending", search = "", page = 1, limit = 10, parcelRoomId = "", sort = "" } = {}, options = {}) {
+export function getResidentParcels({ tab = "pending", search = "", page = 1, limit = 10, parcelRoomId = "", sort = "", overdueOnly = false } = {}, options = {}) {
   const params = new URLSearchParams({
     tab,
     page: String(page),
@@ -210,6 +210,7 @@ export function getResidentParcels({ tab = "pending", search = "", page = 1, lim
     params.set("search", search);
   }
   if (parcelRoomId) params.set('parcel_room_id', parcelRoomId);
+  if (overdueOnly) params.set('overdue_only', 'true');
   if (sort) params.set('sort', sort);
 
   return apiRequest(`/resident/parcels?${params.toString()}`, options);

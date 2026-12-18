@@ -4,12 +4,23 @@ export const CHATBOT_QUESTIONS = Object.freeze({
   waiting: 'Which parcels are waiting for me?',
   overdue: 'Do I have any overdue parcels?',
   issues: 'Any updates on my issues?',
-  report: 'Help me report an issue'
+  report: 'How do I report an issue?'
 });
+
+export const ISSUE_REPORT_STEPS = [
+  '## Report an issue',
+  "Here's how to let management know what happened.",
+  '1. Go to **Issues** and select **Report an Issue**.',
+  '2. Choose an issue category. Select the parcel if asked. If the parcel is not listed, choose Parcel not in system and enter the delivery details.',
+  '3. Describe what happened and add photos if they help explain the issue.',
+  '4. Select **Submit Issue**. You can check for updates on the Issues page.'
+].join('\n');
 
 export function chatbotQuestionKind(message) {
   const normalize = text => text.toLowerCase().trim().replace(/[?.!]+$/, '');
-  return Object.keys(CHATBOT_QUESTIONS).find(kind => normalize(CHATBOT_QUESTIONS[kind]) === normalize(message));
+  const question = normalize(message);
+  if (question === 'help me report an issue') return 'report';
+  return Object.keys(CHATBOT_QUESTIONS).find(kind => normalize(CHATBOT_QUESTIONS[kind]) === question);
 }
 
 function inlineText(value) {
@@ -17,27 +28,45 @@ function inlineText(value) {
 }
 
 export function formatChatbotParcels(kind, data) {
+  const title = kind === 'overdue' ? 'Overdue parcels' : 'Parcels awaiting collection';
   const parcels = data.items.filter(parcel => kind !== 'overdue' || parcel.is_overdue);
-  if (!parcels.length) return { reply: kind === 'overdue' ? 'You have no overdue parcels.' : 'No parcels are waiting for you.' };
-  const bounded = parcels.length === data.items.length && Number(data.pagination?.total) > parcels.length;
-  const intro = bounded ? `Showing the first ${parcels.length} ${kind === 'overdue' ? 'overdue' : 'waiting'} parcels.`
-    : kind === 'overdue' ? 'Here are your overdue parcels.' : 'Here are your parcels waiting for collection.';
-  const items = [...parcels].sort((a, b) => Number(Boolean(b.is_overdue)) - Number(Boolean(a.is_overdue))).map(parcel => {
-    const details = [parcel.is_overdue && 'Overdue', inlineText(parcel.tracking_number), inlineText(parcel.courier_name), inlineText(parcel.parcel_room_name)].filter(Boolean);
-    return `- ${details.join(' · ') || 'Parcel awaiting collection'}`;
-  });
-  return { reply: [intro, ...items].join('\n'), action: 'parcels' };
+  if (!parcels.length) return { title, reply: kind === 'overdue' ? 'Good news: you have no overdue parcels.' : 'Nothing to pick up right now.' };
+  const items = [...parcels].sort((a, b) => Number(Boolean(b.is_overdue)) - Number(Boolean(a.is_overdue))).map(parcel => ({
+    id: parcel.parcel_id,
+    label: inlineText(parcel.tracking_number) || 'Parcel',
+    detail: [inlineText(parcel.courier_name), inlineText(parcel.parcel_room_name)].filter(Boolean).join(' · '),
+    status: kind !== 'overdue' && parcel.is_overdue ? 'Overdue' : ''
+  }));
+  const total = Math.max(items.length, Number(data.pagination?.total) || 0);
+  const summary = total > items.length || parcels.some(parcel => parcel.is_overdue) ? ''
+    : parcels.length === 1 ? 'Your parcel is ready to pick up. \u{1F4E6}' : 'Your parcels are ready to pick up. \u{1F4E6}';
+  return recordReply(title, items, 'parcels', data.pagination, summary);
 }
 
 export function formatChatbotIssues(data) {
-  if (!data.disputes.length) return { reply: 'You have no issues to show.' };
+  const title = 'Latest issue updates';
+  if (!data.disputes.length) return { title, reply: "I couldn't find any issue reports for your account." };
   const status = { OPEN: 'Submitted', IN_REVIEW_GUARD: 'In Review', ESCALATED: 'In Review', IN_REVIEW_ADMIN: 'In Review', RESOLVED: 'Closed' };
   const items = [...data.disputes].sort((a, b) => Number(Boolean(b.has_unread_staff_reply)) - Number(Boolean(a.has_unread_staff_reply))).map(issue => {
     const category = DISPUTE_ISSUE_TYPES.find(type => type.value === issue.issue_type)?.label;
     const reply = issue.has_unread_staff_reply ? 'New staff reply' : issue.latest_update?.kind === 'STAFF_REPLY' ? 'Staff replied' : '';
-    return `- ${[reply, inlineText(issue.dispute_reference), category, status[issue.status]].filter(Boolean).join(' · ') || 'Reported issue'}`;
+    return {
+      id: issue.dispute_id,
+      label: inlineText(issue.dispute_reference) || 'Reported issue',
+      detail: [category, status[issue.status]].filter(Boolean).join(' · '),
+      status: reply
+    };
   });
-  return { reply: ['Here are your latest issue updates.', ...items].join('\n'), action: 'issues' };
+  return recordReply(title, items, 'issues', data.pagination);
+}
+
+function recordReply(title, items, action, pagination, summary = '') {
+  const page = Number(pagination?.page) || 1;
+  const total = Math.max(items.length, Number(pagination?.total) || 0);
+  const hasMore = Number(pagination?.total_pages) > page;
+  const reply = [title, hasMore ? `Showing ${items.length} of ${total}.` : summary, ...items.map(item => `- ${[item.label, item.detail, item.status].filter(Boolean).join(' · ')}`)]
+    .filter(Boolean).join('\n');
+  return { reply, title, items, summary, action, page, total, hasMore };
 }
 
 // Mirrors the existing Step 16A input contract; displayed replies remain unabridged.
@@ -104,8 +133,8 @@ export function retryAfterSeconds(header, now = Date.now()) {
 
 export function chatbotErrorState(error) {
   const status = Number(error?.status);
-  if (status === 401) return { message: "Your session has expired. Please log in again.", retryable: false };
-  if (status === 403) return { message: "Your account does not have access to AI Chatbot.", retryable: false, denied: true };
+  if (status === 401) return { message: "Your session has expired. Please sign in again.", retryable: false };
+  if (status === 403) return { message: "Your account does not have access to Parcy.", retryable: false, denied: true };
   if (status === 429) return {
     message: "Too many requests. Please wait a moment before trying again.",
     retryable: true, retryAfter: retryAfterSeconds(error.retryAfter)
@@ -120,7 +149,7 @@ export function chatbotErrorState(error) {
   };
   if (status === 504) return { message: "The assistant took too long to respond. Please try again.", retryable: true };
   if (status >= 500) return {
-    message: "The AI assistant is temporarily unavailable. Please try again later.", retryable: true
+    message: "Parcy is temporarily unavailable. Please try again later.", retryable: true
   };
   return { message: "Unable to connect. Please check your connection and try again.", retryable: true };
 }

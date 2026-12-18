@@ -229,7 +229,7 @@ export function createRobotPetScene(canvas) {
     lightShading.illustrationContour.value = mix(standingContour, seatedShading.illustrationContour.value, embrace);
     lightShading.illustrationContourWidth.value = mix(standingContourWidth, seatedShading.illustrationContourWidth.value, embrace);
     flying = mix(flying, !reduced.matches && expression === 'flying' ? 1 : 0, blend);
-    root.position.y = .21 * smooth(flying) - .2 * sit + (reduced.matches ? 0 : Math.sin(seconds * 2) * .015);
+    root.position.y = .21 * smooth(flying) - .2 * sit + (reduced.matches || expression === 'blink-only' ? 0 : Math.sin(seconds * 2) * .015);
     root.rotation.z = .12 * smooth(flying);
     head.rotation.y = -.035;
     head.rotation.x = .04 * sit;

@@ -39,10 +39,10 @@ const supportTopics = [
   },
   {
     id: 'ai-assistant',
-    heading: 'AI Assistant',
+    heading: 'Parcy',
     entries: [
-      ['What can the AI Assistant help me with?', 'The AI Assistant can answer questions about your parcels, collection procedures and reported issues.'],
-      ['Can I rely on every AI Assistant response?', 'The AI Assistant may occasionally provide inaccurate or incomplete information. Always verify important details against your parcel records or with your property management team.']
+      ['What can Parcy help me with?', 'Parcy can answer questions about your parcels, collection procedures and reported issues.'],
+      ["Can I rely on Parcy's responses?", 'Parcy may occasionally provide inaccurate or incomplete information. Always verify important details against your parcel records or with your property management team.']
     ]
   }
 ];
