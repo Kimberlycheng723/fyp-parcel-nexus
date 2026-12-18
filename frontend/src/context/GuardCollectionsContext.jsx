@@ -4,7 +4,7 @@ import { ToastCard } from '../components/ToastCard.jsx';
 import { useAuth } from './AuthContext.jsx';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { getCollectionVerification, getGuardActiveCollections, requestCollectionAddition, scanGuardCollectionParcel } from '../services/api.js';
-import { ACTIVE_VERIFICATION, remainingSeconds } from '../utils/collectionVerification.js';
+import { ACTIVE_VERIFICATION, COLLECTION_COMPLETED_EVENT, remainingSeconds } from '../utils/collectionVerification.js';
 import { guardCollectionError, readGuardVerification } from '../utils/guardCollectionVerification.js';
 import { createKeyboardScanner } from '../utils/keyboardScanner.js';
 import { navigate } from '../utils/navigation.js';
@@ -174,7 +174,10 @@ function GuardCollectionWorkspace({ guardId, children }) {
   const accept = useCallback(response => {
     const next = readGuardVerification(response, guardId);
     const prior = sessionsRef.current.find(item => item.session_id === next.session_id);
-    if (prior?.status === ACTIVE_VERIFICATION && next.status === 'COMPLETED') setToast(`Collection completed · ${next.unit_reference}`);
+    if (prior?.status === ACTIVE_VERIFICATION && next.status === 'COMPLETED') {
+      setToast(`Collection completed · ${next.unit_reference}`);
+      window.dispatchEvent(new CustomEvent(COLLECTION_COMPLETED_EVENT, { detail: { session_id: next.session_id } }));
+    }
     sessionsRef.current = [...sessionsRef.current.filter(item => item.session_id !== next.session_id), next];
     setSessions(sessionsRef.current);
     knownIds.current = [...new Set([...knownIds.current, next.session_id])];

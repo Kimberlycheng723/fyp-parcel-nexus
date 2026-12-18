@@ -8,10 +8,10 @@ export async function lockRegistrationDraft(client, userId) {
   return (await client.query('SELECT * FROM parcel_registration_drafts WHERE user_id = $1', [userId])).rows[0] || { version: 0, payload: null };
 }
 
-export async function clearRegistrationDraft(client, userId) {
-  return (await client.query(`INSERT INTO parcel_registration_drafts(user_id,version,payload) VALUES($1,1,NULL)
-    ON CONFLICT(user_id) DO UPDATE SET version=parcel_registration_drafts.version+1,payload=NULL,saved_at=NOW()
-    RETURNING version`, [userId])).rows[0].version;
+export async function clearRegistrationDraft(client, userId, receipt = null) {
+  return (await client.query(`INSERT INTO parcel_registration_drafts(user_id,version,payload,completed_request) VALUES($1,1,NULL,$2)
+    ON CONFLICT(user_id) DO UPDATE SET version=parcel_registration_drafts.version+1,payload=NULL,saved_at=NOW(),completed_request=EXCLUDED.completed_request
+    RETURNING version`, [userId, receipt])).rows[0].version;
 }
 
 export async function registrationDraft({ requester, action = 'GET', input = {} }) {
@@ -28,7 +28,7 @@ export async function registrationDraft({ requester, action = 'GET', input = {} 
     if (action !== 'GET' && version !== row.version) { await client.query('ROLLBACK'); return { error: 'REGISTRATION_DRAFT_CONFLICT' }; }
     if (action === 'DELETE') row = { version: await clearRegistrationDraft(client, requester.user_id), payload: null };
     if (action === 'PUT') row = (await client.query(`INSERT INTO parcel_registration_drafts(user_id,version,payload) VALUES($1,1,$2::jsonb)
-      ON CONFLICT(user_id) DO UPDATE SET version=parcel_registration_drafts.version+1,payload=EXCLUDED.payload,saved_at=NOW() RETURNING *`, [requester.user_id,JSON.stringify(validation.value)])).rows[0];
+      ON CONFLICT(user_id) DO UPDATE SET version=parcel_registration_drafts.version+1,payload=EXCLUDED.payload,saved_at=NOW(),completed_request=NULL RETURNING *`, [requester.user_id,JSON.stringify(validation.value)])).rows[0];
     let draft = null;
     if (row.payload) {
       const unitIds = [...new Set([row.payload.selectedUnitId, ...row.payload.parcels.map(p=>p.unitId)].filter(Boolean))];

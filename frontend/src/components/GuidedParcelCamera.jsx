@@ -93,7 +93,7 @@ export function GuidedParcelCamera({ onClose, onUse, onUpload, maxBytes = 5 * 10
   return <dialog ref={dialog} className="guided-parcel-camera issue-chat-camera workspace-theme-surface" aria-labelledby="guided-camera-title"
     onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <header><h2 id="guided-camera-title">{generalPhoto ? (photo ? 'Review photo' : 'Take photo') : (photo ? 'Review parcel photo' : 'Capture parcel photo')}</h2><button type="button" aria-label="Close camera" onClick={onClose}><X size={20} /></button></header>
+    <header><h2 id="guided-camera-title">{generalPhoto ? (photo ? 'Review Photo' : 'Take Photo') : (photo ? 'Review Parcel Photo' : 'Capture Parcel Photo')}</h2><button type="button" aria-label="Close camera" onClick={onClose}><X size={20} /></button></header>
     {!generalPhoto && phase !== 'ERROR' && <p className="guided-camera-instruction">{photo ? 'Check that the whole parcel and shipping label are clearly visible.' : 'Keep the whole parcel inside the frame, with the shipping label facing the camera.'}</p>}
     <div className="guided-camera-stage">
       {photo ? <img src={url} alt={generalPhoto ? 'Captured photo' : 'Captured parcel photo'} /> : <><video ref={video} muted playsInline autoPlay onLoadedData={ready} aria-label={generalPhoto ? 'Camera preview' : 'Parcel camera preview'} />

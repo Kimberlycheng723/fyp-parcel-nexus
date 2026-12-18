@@ -17,7 +17,6 @@
 .collection-tracking-entry label { display: block; margin-bottom: 8px; font: var(--type-secondary); font-weight: var(--weight-medium); color: var(--workspace-ink); }
 .collection-tracking-controls { display: flex; gap: 8px; }
 .collection-tracking-controls input { width: 100%; min-width: 0; flex: 1; height: 44px; padding: 10px 12px; border: 1px solid var(--workspace-border); border-radius: 6px; color: var(--workspace-ink); background: var(--workspace-surface); font: var(--type-body); }
-.collection-tracking-controls input::placeholder { color: var(--workspace-muted); }
 .collection-tracking-entry button, .collection-selected-parcels button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid var(--workspace-border); border-radius: 6px; color: var(--workspace-ink); background: var(--workspace-surface); font: var(--type-secondary); font-weight: var(--weight-button); }
 .collection-tracking-entry button.primary { color: #fff; border-color: var(--workspace-accent); background: var(--workspace-accent); }
 .collection-tracking-entry button:disabled, .collection-selected-parcels button:disabled { opacity: .55; cursor: not-allowed; }
@@ -57,12 +56,12 @@
 .collection-verification-parcel h2 { margin: 3px 0 0; color: var(--workspace-dark-ink, #17202a); overflow-wrap: anywhere; font: var(--type-section); }
 .collection-verification-badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size-caption); font-weight: var(--weight-semibold); padding: 5px 7px; border-radius: 4px; }
 .collection-verification-badge.ready { background: var(--workspace-dark-soft, #e4f5eb); color: var(--workspace-status-collected, #176a39); }
-.collection-verification-badge.pending { background: #fff2d7; color: #7c4a05; }
+.collection-verification-badge.pending { background: var(--workspace-status-awaiting-soft); color: var(--workspace-status-awaiting); }
 .collection-verification-room { display: flex; align-items: flex-start; gap: 6px; color: var(--workspace-dark-muted, #5b6572); font-size: var(--font-size-secondary); line-height: 1.5; overflow-wrap: anywhere; margin: 14px 0; }
 .collection-verification-room svg { flex-shrink: 0; margin-top: 2px; }
 .collection-verification-checks { display: flex; flex-wrap: wrap; gap: 10px 18px; border-top: 1px solid var(--workspace-dark-border, #e5e8ec); padding-top: 14px; font-size: var(--font-size-secondary); color: var(--workspace-dark-muted, #5b6572); }
 .collection-verification-checks > span { display: flex; align-items: center; gap: 6px; }
-.collection-verification-checks .complete { color: #176a39; }
+.collection-verification-checks .complete { color: var(--workspace-status-collected); }
 .collection-parcel-verification-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .collection-verification-parcel button, .collection-verification-footer button, .collection-verification-closed button, .collection-message button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 42px; border: 1px solid var(--workspace-dark-border, #ccd4dd); border-radius: 6px; background: var(--workspace-dark-surface, #fff); padding: 8px 12px; color: var(--navy); font-size: var(--font-size-secondary); font-weight: var(--weight-semibold); }
 .collection-verification-parcel button.primary, .collection-verification-footer button.primary, .collection-verification-closed button { background: var(--navy); border-color: var(--navy); color: #fff; }
@@ -71,7 +70,7 @@
 .collection-verification-parcel button:disabled, .collection-verification-footer button:disabled { opacity: 0.55; cursor: not-allowed; }
 .resident-collection-page button:focus-visible, .resident-collection-page input:focus-visible { outline: 2px solid #176a9c; outline-offset: 3px; }
 .collection-inline-error { color: #a72824; font-size: var(--font-size-secondary); line-height: 1.5; margin: 14px 0 0; }
-.collection-verification-feedback { color: #176a39; font-size: var(--font-size-secondary); line-height: 1.5; margin: 14px 0 0; }
+.collection-verification-feedback { color: var(--workspace-status-collected); font-size: var(--font-size-secondary); line-height: 1.5; margin: 14px 0 0; }
 .collection-manual-barcode { border-top: 1px solid var(--workspace-dark-border, #e5e8ec); margin-top: 18px; padding-top: 16px; }
 .collection-manual-barcode label { display: block; font-size: var(--font-size-secondary); color: var(--workspace-dark-ink, #425568); margin-bottom: 7px; }
 .collection-manual-barcode > div { display: flex; gap: 8px; }

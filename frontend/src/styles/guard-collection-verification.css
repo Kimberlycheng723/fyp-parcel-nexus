@@ -2,9 +2,9 @@
 .guard-session-status-heading { color: var(--workspace-ink); }
 .guard-session-status-heading h2 { margin: 0 0 6px; color: inherit; font: var(--type-section); }
 .guard-session-status-heading p { margin: 0; max-width: 65ch; font: var(--type-secondary); color: var(--workspace-muted); }
-.guard-session-label { display: inline-block; background: #fff1d5; color: #79500a; border-radius: 4px; padding: 6px 9px; font-size: var(--font-size-label); font-weight: var(--weight-semibold); margin: 16px 0; }
-.completed .guard-session-label { background: var(--workspace-dark-soft, #e4f5eb); color: #176a39; }
-.closed .guard-session-label { background: var(--workspace-dark-soft, #fff0ee); color: #a72824; }
+.guard-session-label { display: inline-block; background: var(--workspace-status-awaiting-soft); color: var(--workspace-status-awaiting); border-radius: 4px; padding: 6px 9px; font-size: var(--font-size-label); font-weight: var(--weight-semibold); margin: 16px 0; }
+.completed .guard-session-label { background: var(--workspace-status-collected-soft); color: var(--workspace-status-collected); }
+.closed .guard-session-label { background: var(--workspace-status-overdue-soft); color: var(--workspace-status-overdue); }
 .guard-session-overview { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 2px 0 20px; }
 .guard-session-overview > div:first-child { display: grid; gap: 6px; min-width: 0; }
 .guard-session-overview > div:first-child > strong { font-size: var(--font-size-lead); color: var(--workspace-dark-ink, #17202a); overflow-wrap: anywhere; }
@@ -23,7 +23,7 @@
 .guard-session-parcel-identity svg { flex: 0 0 13px; margin-top: 3px; }
 .guard-session-parcel-checks { display: grid; gap: 8px; font-size: var(--font-size-label); color: var(--workspace-dark-muted, #5b6572); }
 .guard-session-parcel-checks span { display: flex; align-items: center; gap: 6px; }
-.guard-session-parcel-checks .complete { color: #176a39; }
+.guard-session-parcel-checks .complete { color: var(--workspace-status-collected); }
 .guard-session-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 18px; }
 .guard-session-footer button, .guard-session-unavailable button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; flex-shrink: 0; border: 1px solid var(--navy); border-radius: 6px; background: var(--navy); color: #fff; padding: 10px 16px; font-size: var(--font-size-control); font-weight: var(--weight-semibold); }
 .guard-session-footer button:hover { background: #173d5d; }

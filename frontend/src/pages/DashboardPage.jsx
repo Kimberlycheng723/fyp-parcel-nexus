@@ -1,5 +1,4 @@
 import { RequestError } from '../components/RequestError.jsx';
-import { ToastCard } from '../components/ToastCard.jsx';
 import { LoadingSkeleton } from '../components/Spinner.jsx';
 import {
   ArrowRight,
@@ -171,7 +170,6 @@ function ResidentDashboard() {
   const [error, setError] = useState("");
   const [summaryError, setSummaryError] = useState("");
   const [parcelsError, setParcelsError] = useState("");
-  const [toastMessage, setToastMessage] = useState("");
   const [detailsParcel, setDetailsParcel] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
@@ -268,15 +266,6 @@ function ResidentDashboard() {
 
   useEffect(() => {
   }, [activeTab, debouncedSearch, roomId, pageSize, sort]);
-
-  useEffect(() => {
-    if (!toastMessage) {
-      return undefined;
-    }
-
-    const timer = window.setTimeout(() => setToastMessage(""), 3000);
-    return () => window.clearTimeout(timer);
-  }, [toastMessage]);
 
   function toggleRegisteredSort() {
     setSort(current => current === 'registered_desc' ? 'registered_asc' : 'registered_desc');
@@ -438,10 +427,6 @@ function ResidentDashboard() {
         </ModalBackdrop>, document.body)}
         <DashboardGreeting trailing={null} />
         {verification.error && <RequestError message={verification.error} busy={verification.checking} onRetry={verification.refresh} />}
-
-        {toastMessage && (
-          <ToastCard className="dashboard-toast" tone="success" message={toastMessage} />
-        )}
 
         {error && <ResidentNotice title="Collection couldn't be started" message={error} />}
         {summaryError && <ResidentNotice title="Parcel overview unavailable" message={summaryError} onRetry={loadSummary} busy={isSummaryLoading} />}

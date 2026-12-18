@@ -41,3 +41,6 @@ export function cameraErrorMessage(error) {
   if (["NotReadableError", "TrackStartError"].includes(error?.name)) return "The camera is busy. Close other camera apps and try again.";
   return "Unable to start the camera. Please try again or enter the tracking number manually.";
 }
+
+// Announced in this tab when a tracked guard collection finishes, so open lists can refresh.
+export const COLLECTION_COMPLETED_EVENT = 'parcel-nexus:collection-completed';

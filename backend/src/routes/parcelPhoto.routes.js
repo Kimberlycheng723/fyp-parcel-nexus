@@ -4,6 +4,7 @@ import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { isRegistrationPhotoPath } from '../utils/parcelRegistrationValidation.js';
 
 const router = Router();
 const root = path.resolve('uploads/parcels');
@@ -14,7 +15,7 @@ router.use((req, res, next) => {
 router.use(requireAuth, requireRole('ADMIN', 'GUARD', 'RESIDENT'));
 router.get('/:filename', asyncHandler(async (req, res) => {
   const filename = req.params.filename;
-  if (!/^\d+-[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/i.test(filename)) return res.status(404).json({ message: 'Parcel photo unavailable.' });
+  if (!isRegistrationPhotoPath(`/uploads/parcels/${filename}`)) return res.status(404).json({ message: 'Parcel photo unavailable.' });
   if (req.user.role === 'RESIDENT') {
     const allowed = await pool.query(`SELECT 1 FROM parcels WHERE unit_id=$1 AND deleted_at IS NULL
       AND parcel_photo_url=$2 AND resident_user_id=$3 LIMIT 1`, [req.user.unit_id, `/uploads/parcels/${filename}`, req.user.user_id]);

@@ -7,7 +7,7 @@ import {
   Check,
   X
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import finishArt from '../assets/registration-finish-confirm.png';
@@ -25,15 +25,36 @@ import { ParcelRegistrationExitDialog } from '../components/ParcelRegistrationEx
 import { ParcelRegistrationCourierStep, ParcelRegistrationDetailsStep, ParcelRegistrationHeader, ParcelRegistrationRoomStep, RegistrationParcelList } from '../components/ParcelRegistrationSteps.jsx';
 import { AuthFieldError } from '../components/AuthFieldError.jsx';
 import { courierBadgeStyle as sharedCourierBadgeStyle } from '../utils/courierBadges.js';
-import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
-import { getCountries, getCountryCallingCode } from 'react-phone-number-input';
+import { profilePhoneNumber } from '../utils/profilePhone.js';
+import { restoreRegistrationPhone } from '../utils/registrationPhone.js';
+import { getCountryCallingCode } from 'react-phone-number-input';
 
 function RegistrationShell({ children }) {
-  return <main className="parcel-registration-shell workspace-theme-surface">{children}</main>;
+  const shell = useRef(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const footer = shell.current?.querySelector('.registration-step-actions, .registration-review-footer');
+    if (!footer) return;
+    const measure = () => {
+      const height = getComputedStyle(footer).position === 'fixed' ? Math.ceil(footer.getBoundingClientRect().height) : 0;
+      root.style.setProperty('--registration-footer-height', `${height}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(footer);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty('--registration-footer-height');
+    };
+  });
+  return <main ref={shell} className="parcel-registration-shell workspace-theme-surface">{children}</main>;
 }
 
 const SCAN_MAX_GAP_MS = 80;
 const SCAN_MIN_LENGTH = 5;
+const REGISTRATION_TIMEOUT = 20000;
 
 const COURIER_BADGE_COLORS = [
   { label: "Red", value: "#EF4444" },
@@ -66,12 +87,14 @@ function courierBadgeStyle(courierOrColor) {
 function formatDateTimeParts(date) {
   return {
     date: new Intl.DateTimeFormat("en-MY", {
+      timeZone: "Asia/Kuala_Lumpur",
       weekday: "short",
       day: "2-digit",
       month: "short",
       year: "numeric"
     }).format(date),
     time: `${new Intl.DateTimeFormat("en-MY", {
+      timeZone: "Asia/Kuala_Lumpur",
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -126,6 +149,7 @@ export function ParcelRegistrationPage() {
   const [selectedUnit, setSelectedUnit] = useState(null);
   const [isUnitDropdownOpen, setIsUnitDropdownOpen] = useState(false);
   const [isSearchingUnits, setIsSearchingUnits] = useState(false);
+  const [isCheckingParcel, setIsCheckingParcel] = useState(false);
   const [trackingNumber, setTrackingNumber] = useState("");
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
   const [uploadedPhoto, setUploadedPhoto] = useState(null);
@@ -138,6 +162,8 @@ export function ParcelRegistrationPage() {
   const [sessionStartedAt, setSessionStartedAt] = useState(() => new Date());
   const [isFinishModalOpen, setIsFinishModalOpen] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
+  const [finishUnconfirmed, setFinishUnconfirmed] = useState(false);
+  const [parcelIssue, setParcelIssue] = useState(null);
   const [activeRooms, setActiveRooms] = useState([]);
   const [isLoadingRooms, setIsLoadingRooms] = useState(true);
   const [roomLoadError, setRoomLoadError] = useState("");
@@ -151,6 +177,8 @@ export function ParcelRegistrationPage() {
   const roomSelectRef = useRef(null);
   const stepHeadingRef = useRef(null);
   const finishing = useRef(false);
+  const finishAttempt = useRef(null);
+  const checkingParcel = useRef(false);
 
   const fileInputRef = useRef(null);
   const courierDropdownRef = useRef(null);
@@ -161,14 +189,14 @@ export function ParcelRegistrationPage() {
   const objectUrlsRef = useRef(new Set());
   const draft = useParcelRegistrationDraft(saved => {
     const p = saved.payload, units = new Map((saved.units || []).map(unit=>[unit.unit_id,unit])), rooms = new Map((saved.rooms || []).map(room=>[room.id,room]));
-    setStep(p.step); setSelectedRoomId(p.selectedRoomId); setSelectedCourierId(p.selectedCourierId);
-    const restoredPhone = p.deliveryPhoneNumber.trim() ? splitProfilePhone(`${p.deliveryCountryCode}${p.deliveryPhoneNumber}`)
-      : { country: getCountries().find(country => `+${getCountryCallingCode(country)}` === p.deliveryCountryCode) || 'MY', national: '' };
+    const restoredPhone = restoreRegistrationPhone(p);
+    setStep(p.step === 3 && !profilePhoneNumber(restoredPhone.country, restoredPhone.national) ? 2 : p.step);
+    setSelectedRoomId(p.selectedRoomId); setSelectedCourierId(p.selectedCourierId);
     setDeliveryCountry(restoredPhone.country); setDeliveryPhoneNumber(restoredPhone.national);
     setUnitSearch(p.unitSearch); setSelectedUnit(units.get(p.selectedUnitId) || null); setTrackingNumber(p.trackingNumber);
-    setUploadedPhoto(p.photoUrl ? { parcel_photo_url:p.photoUrl } : null); setPhotoPreviewUrl(p.photoUrl || '');
+    setUploadedPhoto(p.photoUrl ? { parcel_photo_url:p.photoUrl } : null); setPhotoPreviewUrl('');
     setSessionStartedAt(p.sessionStartedAt ? new Date(p.sessionStartedAt) : new Date());
-    setSessionParcels(p.parcels.map(parcel=>({localId:parcel.localId,unit_id:parcel.unitId,unit:units.get(parcel.unitId)||{unit_id:parcel.unitId,full_unit_code:'Unit unavailable'},tracking_number:parcel.trackingNumber,parcel_room_id:parcel.roomId,parcel_room_name:rooms.get(parcel.roomId)?.name||'Room unavailable',parcel_photo_url:parcel.photoUrl,photoPreviewUrl:parcel.photoUrl||''})));
+    setSessionParcels(p.parcels.map(parcel=>({localId:parcel.localId,unit_id:parcel.unitId,unit:units.get(parcel.unitId)||{unit_id:parcel.unitId,full_unit_code:'Unit unavailable'},tracking_number:parcel.trackingNumber,parcel_room_id:parcel.roomId,parcel_room_name:rooms.get(parcel.roomId)?.name||'Room unavailable',parcel_photo_url:parcel.photoUrl,photoPreviewUrl:''})));
     showToast('Saved registration restored.');
   });
 
@@ -181,6 +209,10 @@ export function ParcelRegistrationPage() {
   const selectedRoom = activeRooms.find(room => room.id === selectedRoomId);
   const canFinishWithRooms = !isLoadingRooms && !roomLoadError && sessionHasActiveRooms(sessionParcels, activeRooms);
   const hasParcelEntry = Boolean(unitSearch.trim() || selectedUnit || trackingNumber.trim() || photoPreviewUrl || uploadedPhoto);
+  const canFinish = Boolean(sessionParcels.length && !hasParcelEntry && !isUploadingPhoto && !isCheckingParcel
+    && canFinishWithRooms && selectedCourier && deliveryContact);
+  const canAddParcel = Boolean(selectedUnit && trackingNumber.trim() && selectedRoom
+    && !isLoadingRooms && !roomLoadError && !isUploadingPhoto && !isCheckingParcel && !finishUnconfirmed);
   const hasUnfinished = Boolean(selectedRoomId || selectedCourierId || deliveryPhoneNumber || unitSearch || selectedUnit || trackingNumber || uploadedPhoto || sessionParcels.length || draft.hasSaved);
 
   useEffect(() => {
@@ -193,8 +225,10 @@ export function ParcelRegistrationPage() {
     const preventRouteLoss = event => {
       if (allowLeave.current || window.location.pathname === '/parcels/new') return;
       event.preventDefault();
-      attemptedDestination.current = window.location.pathname + window.location.search;
+      const destination = window.location.pathname + window.location.search;
       window.history.pushState({registrationReturnTo:returnTo.current}, '', '/parcels/new');
+      if (finishing.current || finishAttempt.current || checkingParcel.current) return;
+      attemptedDestination.current = destination;
       setExitError(''); setExitOpen(true);
     };
     window.addEventListener('beforeunload', preventLoss);
@@ -203,16 +237,16 @@ export function ParcelRegistrationPage() {
   }, [hasUnfinished]);
 
   function requestExit() {
-    if (isFinishing || isExiting) return;
+    if (finishing.current || isFinishing || isExiting || checkingParcel.current || finishUnconfirmed) return;
     if (!hasUnfinished) { allowLeave.current=true; navigate(returnTo.current); return; }
     attemptedDestination.current = null;
     setExitError(''); setExitOpen(true);
   }
   async function exitRegistration(save) {
-    if (exiting.current || (save && isUploadingPhoto)) return;
+    if (exiting.current || checkingParcel.current || finishUnconfirmed || (save && isUploadingPhoto)) return;
     exiting.current = true; setIsExiting(true); setExitError('');
     try {
-      if (save) await draft.save({ step, selectedRoomId, selectedCourierId, deliveryCountryCode, deliveryPhoneNumber, unitSearch, selectedUnitId:selectedUnit?.unit_id || null, trackingNumber, photoUrl:uploadedPhoto?.parcel_photo_url || null, sessionStartedAt:sessionStartedAt.toISOString(),
+      if (save) await draft.save({ step, selectedRoomId, selectedCourierId, deliveryCountry, deliveryCountryCode, deliveryPhoneNumber, unitSearch, selectedUnitId:selectedUnit?.unit_id || null, trackingNumber, photoUrl:uploadedPhoto?.parcel_photo_url || null, sessionStartedAt:sessionStartedAt.toISOString(),
         parcels:sessionParcels.map(parcel=>({localId:parcel.localId,unitId:parcel.unit_id,trackingNumber:parcel.tracking_number,roomId:parcel.parcel_room_id,photoUrl:parcel.parcel_photo_url || null})) });
       else await draft.discard();
       allowLeave.current=true;
@@ -253,8 +287,8 @@ export function ParcelRegistrationPage() {
     if (step !== 3 || !mobile) setReviewing(false);
   }, [step, mobile]);
 
-  function showToast(message, type = "success") {
-    setToast({ id: Date.now(), message, type });
+  function showToast(message, type = "success", persistent = false) {
+    setToast({ id: Date.now(), message, type, persistent });
   }
 
   async function loadCouriers() {
@@ -274,7 +308,7 @@ export function ParcelRegistrationPage() {
   }, []);
 
   useEffect(() => {
-    if (!toast) {
+    if (!toast || toast.persistent) {
       return undefined;
     }
 
@@ -296,7 +330,6 @@ export function ParcelRegistrationPage() {
     function closeOnEscape(event) {
       if (event.key === "Escape") {
         setIsCourierDropdownOpen(false);
-        setIsPhoneDropdownOpen(false);
         setIsUnitDropdownOpen(false);
       }
     }
@@ -311,7 +344,7 @@ export function ParcelRegistrationPage() {
   }, []);
 
   useEffect(() => {
-    if (step !== 3 || isCourierModalOpen || isFinishModalOpen) {
+    if (step !== 3 || isCourierModalOpen || isFinishModalOpen || showReview || isCheckingParcel || finishUnconfirmed) {
       return undefined;
     }
 
@@ -326,7 +359,6 @@ export function ParcelRegistrationPage() {
 
         if (scannedValue.length >= SCAN_MIN_LENGTH) {
           changeTrackingNumber(scannedValue);
-          showToast("Barcode captured.", "info");
         }
 
         return;
@@ -347,31 +379,33 @@ export function ParcelRegistrationPage() {
 
     window.addEventListener("keydown", handleScannerInput);
     return () => window.removeEventListener("keydown", handleScannerInput);
-  }, [step, isCourierModalOpen, isFinishModalOpen]);
+  }, [step, isCourierModalOpen, isFinishModalOpen, showReview, isCheckingParcel, finishUnconfirmed]);
 
   useEffect(() => {
-    if (step !== 3 || !isUnitDropdownOpen) {
+    if (step !== 3 || !isUnitDropdownOpen || showReview) {
       return undefined;
     }
 
-    const searchTerm = unitSearch.trim();
-    const queryText = searchTerm || "-";
+    const queryText = unitSearch.trim() || "-";
+    const controller = new AbortController();
+    setUnitResults([]);
+    setIsSearchingUnits(true);
 
     const timer = window.setTimeout(async () => {
-      setIsSearchingUnits(true);
       try {
-        const data = await apiRequest(`/units/search?search=${encodeURIComponent(queryText)}&requireResident=true`);
-        setUnitResults(data.units || data.data || []);
+        const data = await apiRequest(`/units/search?search=${encodeURIComponent(queryText)}&requireResident=true`, { signal: controller.signal });
+        if (!controller.signal.aborted) setUnitResults(data.units || data.data || []);
       } catch (error) {
+        if (controller.signal.aborted) return;
         setUnitResults([]);
         showToast(error.message || "Unable to search units.", "error");
       } finally {
-        setIsSearchingUnits(false);
+        if (!controller.signal.aborted) setIsSearchingUnits(false);
       }
     }, 250);
 
-    return () => window.clearTimeout(timer);
-  }, [unitSearch, isUnitDropdownOpen, step]);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [unitSearch, isUnitDropdownOpen, step, showReview]);
 
   useEffect(() => {
     return () => {
@@ -432,7 +466,6 @@ export function ParcelRegistrationPage() {
       }
 
       setIsCourierModalOpen(false);
-      showToast(isEdit ? "Courier company updated." : "Courier company added.");
     } catch (error) {
       setCourierModalError(error.message || "Unable to save courier company.");
     } finally {
@@ -465,11 +498,10 @@ export function ParcelRegistrationPage() {
 
     if (!selectedRoom) { setStep(1); return; }
     setStep(3);
-    setSessionStartedAt(new Date());
   }
 
   function goToStep(target) {
-    if (isFinishing || isExiting || draft.loading || draft.error) return;
+    if (isFinishing || isExiting || isUploadingPhoto || isCheckingParcel || finishUnconfirmed || draft.loading || draft.error) return;
     if (target === 1) { setStep(1); return; }
     if (!selectedRoom || isLoadingRooms || roomLoadError) { setRoomSelectionError('Please select a parcel room.'); setStep(1); return; }
     if (target === 2) { continueToCourier(); return; }
@@ -487,21 +519,7 @@ export function ParcelRegistrationPage() {
     setParcelFormError("");
   }
 
-  async function loadUnitSuggestions(searchText = "-") {
-    setIsSearchingUnits(true);
-    try {
-      const data = await apiRequest(`/units/search?search=${encodeURIComponent(searchText)}&requireResident=true`);
-      setUnitResults(data.units || data.data || []);
-    } catch (error) {
-      setUnitResults([]);
-      showToast(error.message || "Unable to search units.", "error");
-    } finally {
-      setIsSearchingUnits(false);
-    }
-  }
-
   async function uploadPhotoFile(file, previewUrl) {
-    setUploadedPhoto(null);
     setParcelFormError("");
     setIsUploadingPhoto(true);
 
@@ -511,14 +529,17 @@ export function ParcelRegistrationPage() {
     try {
       const data = await apiRequest("/parcel-registration/photos", {
         method: "POST",
-        body: formData
+        body: formData,
+        signal: AbortSignal.timeout(REGISTRATION_TIMEOUT)
       });
+      if (photoPreviewUrl) {
+        URL.revokeObjectURL(photoPreviewUrl);
+        objectUrlsRef.current.delete(photoPreviewUrl);
+      }
       setPhotoPreviewUrl(previewUrl);
       setUploadedPhoto(data.photo || data);
-      showToast("Parcel photo uploaded.");
     } catch (error) {
-      setUploadedPhoto(null);
-      setParcelFormError(error.message || "Photo upload failed. Please try again.");
+      setParcelFormError(error.status === 0 ? 'The photo upload did not finish. Check your connection and try again.' : error.message || 'Photo upload failed. Please try again.');
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
         objectUrlsRef.current.delete(previewUrl);
@@ -533,15 +554,11 @@ export function ParcelRegistrationPage() {
 
   async function useGuidedPhoto(file) {
     setIsCameraOpen(false);
-    if (isUploadingPhoto) return;
+    if (isUploadingPhoto || checkingParcel.current || finishUnconfirmed) return;
     if (!isIssuePhoto(file) || !file.size || file.size > 5 * 1024 * 1024) {
       setParcelFormError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
-    }
-    if (photoPreviewUrl) {
-      URL.revokeObjectURL(photoPreviewUrl);
-      objectUrlsRef.current.delete(photoPreviewUrl);
     }
     const nextPreviewUrl = URL.createObjectURL(file);
     objectUrlsRef.current.add(nextPreviewUrl);
@@ -569,7 +586,24 @@ export function ParcelRegistrationPage() {
     }
   }
 
-  function addParcelToSession() {
+  function clearParcelEntry({ revokePhoto = true } = {}) {
+    setSelectedUnit(null);
+    setUnitSearch('');
+    setUnitResults([]);
+    setIsUnitDropdownOpen(false);
+    setTrackingNumber('');
+    setTrackingError('');
+    setUnitError('');
+    setParcelFormError('');
+    clearPhoto({ revoke: revokePhoto });
+  }
+
+  function openFinishConfirmation() {
+    if (canFinish) setIsFinishModalOpen(true);
+  }
+
+  async function addParcelToSession() {
+    if (checkingParcel.current || finishUnconfirmed) return;
     setParcelFormError("");
     setTrackingError('');
     setUnitError('');
@@ -587,6 +621,11 @@ export function ParcelRegistrationPage() {
 
     if (!normalizedTrackingNumber) {
       setTrackingError("Tracking or barcode number is required.");
+      document.getElementById('registration-tracking-number')?.focus();
+      return;
+    }
+    if (normalizedTrackingNumber.length > 120 || /[\x00-\x1f\x7f]/.test(normalizedTrackingNumber)) {
+      setTrackingError('Enter a tracking number with at most 120 characters and no control characters.');
       document.getElementById('registration-tracking-number')?.focus();
       return;
     }
@@ -613,6 +652,28 @@ export function ParcelRegistrationPage() {
       return;
     }
 
+    checkingParcel.current = true;
+    setIsCheckingParcel(true);
+    try {
+      await apiRequest('/parcel-registration/parcel-check', {
+        method: 'POST',
+        body: { courier_id: selectedCourierId, unit_id: selectedUnit.unit_id, tracking_number: normalizedTrackingNumber },
+        signal: AbortSignal.timeout(REGISTRATION_TIMEOUT)
+      });
+    } catch (error) {
+      if (error.code === 'TRACKING_ALREADY_EXISTS') {
+        setTrackingError(error.message);
+      } else if (error.code === 'UNIT_RESIDENT_UNAVAILABLE') {
+        setUnitError(error.message);
+      } else {
+        setParcelFormError(error.status === 0 ? 'Could not check this parcel. Check your connection and try Add Parcel again.' : error.message);
+      }
+      return;
+    } finally {
+      checkingParcel.current = false;
+      setIsCheckingParcel(false);
+    }
+
     const nextParcel = {
       localId: createClientId(),
       unit: selectedUnit,
@@ -625,14 +686,8 @@ export function ParcelRegistrationPage() {
     };
 
     setSessionParcels((current) => [...current, nextParcel]);
-    setSelectedUnit(null);
-    setUnitSearch("");
-    setUnitResults([]);
-    setTrackingNumber("");
+    clearParcelEntry({ revokePhoto: false });
     setRoomSelectionError("");
-    clearPhoto({ revoke: false });
-    showToast("Parcel added to this session.");
-    return true;
   }
 
   function changeTrackingNumber(value) {
@@ -641,12 +696,13 @@ export function ParcelRegistrationPage() {
   }
 
   function reviewParcels() {
-    if (isUploadingPhoto) return;
-    if (hasParcelEntry && !addParcelToSession()) return;
+    if (!canFinish) return;
     setReviewing(true);
   }
 
   function removeSessionParcel(localId) {
+    if (finishUnconfirmed || finishing.current) return;
+    setParcelIssue(current => current?.localId === localId ? null : current);
     setSessionParcels((current) => {
       const parcelToRemove = current.find((parcel) => parcel.localId === localId);
 
@@ -659,24 +715,31 @@ export function ParcelRegistrationPage() {
     });
   }
 
+  function correctSessionParcel(parcel) {
+    if (hasParcelEntry || isUploadingPhoto || checkingParcel.current || finishUnconfirmed) return;
+    setSessionParcels(current => current.filter(item => item.localId !== parcel.localId));
+    setSelectedUnit(parcelIssue?.field === 'unit' ? null : parcel.unit);
+    setUnitSearch(parcel.unit.full_unit_code);
+    setTrackingNumber(parcel.tracking_number);
+    setUploadedPhoto(parcel.parcel_photo_url ? { parcel_photo_url: parcel.parcel_photo_url } : null);
+    setPhotoPreviewUrl(parcel.photoPreviewUrl);
+    if (parcelIssue?.field === 'unit') setUnitError(parcelIssue.message);
+    else if (parcelIssue?.field === 'tracking') setTrackingError(parcelIssue.message);
+    else setParcelFormError(parcelIssue?.message || '');
+    setParcelIssue(null);
+    setReviewing(false);
+  }
+
   async function finishRegistration() {
     if (finishing.current) return;
-    if (sessionParcels.length === 0) {
-      showToast("Add at least one parcel before finishing.", "error");
-      return;
-    }
-
-    if (!canFinishWithRooms) {
-      showToast("Select an active room for every parcel before finishing.", "error");
-      return;
-    }
+    if (!canFinish && !finishAttempt.current) return;
 
     finishing.current = true;
     setIsFinishing(true);
     try {
-      const data = await apiRequest("/parcel-registration/sessions", {
-        method: "POST",
-        body: {
+      if (!finishAttempt.current) {
+        finishAttempt.current = {
+          request_id: createClientId(),
           draft_version: draft.version.current,
           courier_id: selectedCourierId,
           delivery_person_contact: deliveryContact,
@@ -686,10 +749,22 @@ export function ParcelRegistrationPage() {
             parcel_room_id: parcel.parcel_room_id,
             ...(parcel.parcel_photo_url ? { parcel_photo_url: parcel.parcel_photo_url } : {})
           }))
-        }
+        };
+      }
+      const data = await apiRequest("/parcel-registration/sessions", {
+        method: "POST",
+        body: finishAttempt.current,
+        signal: AbortSignal.timeout(REGISTRATION_TIMEOUT)
       });
 
+      if ((data.registered_count ?? data.parcels?.length) !== finishAttempt.current.parcels.length) {
+        showUnconfirmedRegistration();
+        return;
+      }
       draft.completed(data.draft_version ?? draft.version.current + 1);
+      finishAttempt.current = null;
+      setFinishUnconfirmed(false);
+      setParcelIssue(null);
 
       sessionParcels.forEach((parcel) => {
         if (parcel.photoPreviewUrl) {
@@ -712,6 +787,18 @@ export function ParcelRegistrationPage() {
       setSessionStartedAt(new Date());
       showToast(data.message || "Parcels registered successfully.");
     } catch (error) {
+      if (error.status === 0 || error.status >= 500 || ['AbortError', 'TimeoutError'].includes(error.name)) {
+        showUnconfirmedRegistration();
+        return;
+      }
+      finishAttempt.current = null;
+      setFinishUnconfirmed(false);
+      const affectedParcel = sessionParcels.find(parcel => parcel.tracking_number === error.errors?.tracking_number);
+      if (affectedParcel) {
+        const field = ['UNIT_NOT_FOUND', 'UNIT_RESIDENT_UNAVAILABLE'].includes(error.code) ? 'unit'
+          : error.code === 'INVALID_PARCEL_PHOTO' ? 'photo' : 'tracking';
+        setParcelIssue({ localId: affectedParcel.localId, field, message: error.message });
+      }
       showToast(error.message || "Unable to finish registration.", "error");
       setIsFinishModalOpen(false);
       if (['PARCEL_ROOM_NOT_FOUND', 'PARCEL_ROOM_INACTIVE'].includes(error.code)) {
@@ -725,6 +812,10 @@ export function ParcelRegistrationPage() {
       finishing.current = false;
       setIsFinishing(false);
     }
+  }
+
+  function showUnconfirmedRegistration() {
+    setFinishUnconfirmed(true);
   }
 
   if (user?.role !== "GUARD") {
@@ -751,7 +842,7 @@ export function ParcelRegistrationPage() {
         )}
 
         <ParcelRegistrationHeader step={step} onBack={() => step === 1 ? requestExit() : goToStep(step - 1)} onExit={requestExit}
-          onStep={goToStep} disabled={draft.loading || Boolean(draft.error) || isFinishing || isExiting} exitDisabled={isFinishing || isExiting} />
+          onStep={goToStep} disabled={draft.loading || Boolean(draft.error) || isFinishing || isExiting || isCheckingParcel || finishUnconfirmed} exitDisabled={isFinishing || isExiting || isCheckingParcel || finishUnconfirmed} />
 
         {draft.loading ? <div className="registration-draft-state"><LoadingSkeleton label="Loading registration" /></div> : draft.error ? <RequestError message={draft.error} onRetry={draft.retry} /> : step === 1 ? (
           <ParcelRegistrationRoomStep rooms={activeRooms} value={selectedRoomId} headingRef={stepHeadingRef} pickerRef={roomSelectRef}
@@ -778,20 +869,19 @@ export function ParcelRegistrationPage() {
               setDeliveryCountry(country); setDeliveryPhoneNumber(number);
               setCourierErrors(current => ({ ...current, contact: '' }));
             }}
-            onBack={() => setStep(1)} onContinue={continueToParcelDetails} />
+            onBack={() => setStep(1)} onContinue={continueToParcelDetails}
+            continueDisabled={!selectedCourier || !deliveryContact || !selectedRoom || isLoadingRooms || Boolean(roomLoadError)} />
         ) : showReview ? (
           <section className="parcel-details-stage registration-review-stage">
-            <RegistrationParcelList parcels={sessionParcels} canFinish={canFinishWithRooms} onRemove={removeSessionParcel}
-              headingRef={stepHeadingRef} onBack={() => setReviewing(false)} onFinish={() => setIsFinishModalOpen(true)} />
+            <RegistrationParcelList parcels={sessionParcels} canFinish={canFinish} onRemove={removeSessionParcel}
+              parcelIssue={parcelIssue} onCorrect={correctSessionParcel}
+              headingRef={stepHeadingRef} onBack={() => setReviewing(false)} onFinish={openFinishConfirmation} />
           </section>
         ) : (
           <ParcelRegistrationDetailsStep animate={!mobile} selectedRoom={selectedRoom} selectedCourier={selectedCourier} deliveryContact={deliveryContact}
             headingRef={stepHeadingRef} unitDropdownRef={unitDropdownRef} unitSearch={unitSearch} unitResults={unitResults}
             isUnitDropdownOpen={isUnitDropdownOpen} isSearchingUnits={isSearchingUnits} unitError={unitError}
-            onUnitFocus={() => {
-              setIsUnitDropdownOpen(true);
-              if (unitResults.length === 0) loadUnitSuggestions(unitSearch.trim() || "-");
-            }}
+            onUnitFocus={() => setIsUnitDropdownOpen(true)}
             onUnitSearch={value => {
               setUnitSearch(value);
               setUnitError('');
@@ -800,13 +890,15 @@ export function ParcelRegistrationPage() {
             }}
             onSelectUnit={selectUnit} trackingNumber={trackingNumber} trackingError={trackingError} onTrackingChange={changeTrackingNumber}
             dateTimeParts={dateTimeParts} parcelFormError={parcelFormError} addParcelToSession={addParcelToSession}
-            addDisabled={isLoadingRooms || Boolean(roomLoadError) || activeRooms.length === 0}
+            addDisabled={!canAddParcel}
             fileInputRef={fileInputRef} handlePhotoChange={handlePhotoChange} onPhotoDrop={useGuidedPhoto} photoPreviewUrl={photoPreviewUrl}
+            photoPath={uploadedPhoto?.parcel_photo_url} isCheckingParcel={isCheckingParcel}
             isUploadingPhoto={isUploadingPhoto} openCamera={openCamera} onClearPhoto={clearPhoto}
-            sessionParcels={sessionParcels} canFinishWithRooms={canFinishWithRooms} removeSessionParcel={removeSessionParcel}
+            sessionParcels={sessionParcels} canFinish={canFinish} removeSessionParcel={removeSessionParcel}
+            hasParcelEntry={hasParcelEntry} onClearEntry={clearParcelEntry} parcelIssue={parcelIssue} onCorrect={correctSessionParcel}
             mobile={mobile} onReview={reviewParcels}
-            reviewDisabled={isUploadingPhoto || (!hasParcelEntry && sessionParcels.length === 0)}
-            onEditSummary={() => goToStep(1)} onFinish={() => setIsFinishModalOpen(true)} />
+            reviewDisabled={!canFinish}
+            onEditSummary={() => goToStep(1)} onFinish={openFinishConfirmation} />
         )}
 
         {isCourierModalOpen && (
@@ -890,23 +982,25 @@ export function ParcelRegistrationPage() {
         />}
 
         {isFinishModalOpen && (
-          <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsFinishModalOpen(false)} disabled={isFinishing}>
+          <ModalBackdrop className="modal-backdrop parcel-modal-backdrop" onClose={() => setIsFinishModalOpen(false)} disabled={isFinishing || finishUnconfirmed}>
             <div className="finish-session-modal animate-modal" role="alertdialog" aria-modal="true" aria-labelledby="finish-session-title">
               <img className="registration-confirm-art" src={finishArt} alt="" />
-              <h2 id="finish-session-title">Finish this courier session?</h2>
-              <p>All parcels below will be saved and residents will be notified later.</p>
+              <h2 id="finish-session-title">{finishUnconfirmed ? 'Registration status unconfirmed' : 'Finish this courier session?'}</h2>
+              <p role={finishUnconfirmed ? 'status' : undefined}>{finishUnconfirmed
+                ? "We couldn't confirm that the parcels were saved. Check again to retry safely without registering them twice."
+                : 'The parcels will be saved and residents will be notified.'}</p>
               <div className="finish-session-summary">
                 {sessionParcels.length} parcel{sessionParcels.length === 1 ? "" : "s"} ready to save
               </div>
               <div className="finish-session-actions">
-                <button className="parcel-secondary-button" type="button" disabled={isFinishing} onClick={() => {
+                {!finishUnconfirmed && <button className="parcel-secondary-button" type="button" disabled={isFinishing} onClick={() => {
                   setIsFinishModalOpen(false);
                   if (showReview) setReviewing(false);
                 }}>
                   Keep Adding
-                </button>
-                <button className="finish-registration-button" type="button" onClick={finishRegistration} aria-busy={isFinishing} disabled={isFinishing || !canFinishWithRooms}>
-                  {isFinishing ? 'Finishing registration...' : 'Yes, finish & notify'}
+                </button>}
+                <button className="finish-registration-button" type="button" onClick={finishRegistration} aria-busy={isFinishing} disabled={isFinishing || (!finishUnconfirmed && !canFinish)}>
+                  {isFinishing ? 'Finishing registration...' : finishUnconfirmed ? 'Check Again' : 'Yes, finish & notify'}
                 </button>
               </div>
             </div>

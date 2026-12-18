@@ -234,11 +234,14 @@ export function cancelResidentCollection(collectionId) {
   return apiRequest(`/resident/collections/${collectionId}/cancel`, { method: 'POST', body: {} });
 }
 
-export function verifyGuardCollection(token) {
-  return apiRequest("/guard/collections/verify", {
+export async function verifyGuardCollection(token, { signal } = {}) {
+  const response = await apiRequest("/guard/collections/verify", {
     method: "POST",
-    body: { token }
+    body: { token },
+    signal
   });
+  signal?.throwIfAborted();
+  return response;
 }
 
 export function getActiveCollectionVerifications(options = {}) {

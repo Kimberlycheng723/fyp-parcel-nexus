@@ -1,14 +1,15 @@
 import { pool } from "../db/pool.js";
 import { getActiveCourierById } from "./courier.service.js";
-import { getUnitById } from "./unit.service.js";
+import { stat } from 'node:fs/promises';
+import { isDraftUuid } from '../utils/issueDrafts.js';
 import {
   deliverPersistedNotification,
-  persistParcelArrivalNotification
+  persistParcelArrivalBatchNotifications
 } from "./notification.service.js";
 import { normalizeRequiredString } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { readCollectionPolicy } from './collectionPolicy.service.js';
-import { validateParcelRoomId } from "../utils/parcelRoomValidation.js";
+import { validateRegistrationParcel, validateRegistrationSession } from '../utils/parcelRegistrationValidation.js';
 import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { clearRegistrationDraft, lockRegistrationDraft } from './parcelRegistrationDraft.service.js';
 import { parseDraftVersion } from '../utils/parcelRegistrationDrafts.js';
@@ -84,61 +85,29 @@ function toSafeParcel(row) {
   };
 }
 
-function validateSessionInput(input) {
-  const courierId = normalizeRequiredString(input.courier_id);
-  const deliveryPersonContact = normalizeRequiredString(input.delivery_person_contact);
-  const parcels = Array.isArray(input.parcels) ? input.parcels : [];
+async function findExistingTracking(client, courierId, trackingNumber) {
+  const result = await client.query(
+    'SELECT 1 FROM parcels WHERE LOWER(tracking_number) = LOWER($1) AND courier_id = $2 AND deleted_at IS NULL LIMIT 1',
+    [trackingNumber, courierId]
+  );
+  return result.rowCount > 0;
+}
 
-  if (!courierId) {
-    return { error: "COURIER_REQUIRED" };
+export async function checkRegistrationParcel({ requester, input }) {
+  if (requester?.role !== 'GUARD') return { error: 'FORBIDDEN' };
+  const courierId = normalizeRequiredString(input?.courier_id);
+  if (!isDraftUuid(courierId)) return { error: 'INVALID_COURIER_ID' };
+  const validation = validateRegistrationParcel(input);
+  if (validation.error) return validation;
+  const { value } = validation;
+  if (await findExistingTracking(pool, courierId, value.tracking_number)) {
+    return { error: 'TRACKING_ALREADY_EXISTS', errors: value };
   }
-
-  if (!deliveryPersonContact) {
-    return { error: "DELIVERY_CONTACT_REQUIRED" };
-  }
-
-  if (parcels.length === 0) {
-    return { error: "PARCELS_REQUIRED" };
-  }
-
-  if (parcels.some((parcel) => !parcel || typeof parcel !== "object" || Array.isArray(parcel))) {
-    return { error: "PARCELS_REQUIRED" };
-  }
-
-  const normalizedParcels = parcels.map((parcel) => ({
-    unit_id: normalizeRequiredString(parcel.unit_id),
-    tracking_number: normalizeRequiredString(parcel.tracking_number),
-    parcel_photo_url: normalizeRequiredString(parcel.parcel_photo_url) || null,
-    parcel_room_id: parcel.parcel_room_id
-  }));
-
-  for (const parcel of normalizedParcels) {
-    if (!parcel.unit_id) {
-      return { error: "UNIT_REQUIRED" };
-    }
-
-    if (!parcel.tracking_number) {
-      return { error: "TRACKING_NUMBER_REQUIRED" };
-    }
-    const roomValidation = validateParcelRoomId(parcel.parcel_room_id);
-    if (roomValidation.error) return roomValidation;
-    parcel.parcel_room_id = roomValidation.parcelRoomId;
-  }
-
-  const trackingNumbers = normalizedParcels.map((parcel) => parcel.tracking_number.toLowerCase());
-  const uniqueTrackingNumbers = new Set(trackingNumbers);
-
-  if (uniqueTrackingNumbers.size !== trackingNumbers.length) {
-    return { error: "DUPLICATE_TRACKING_IN_SESSION" };
-  }
-
-  return {
-    value: {
-      courierId,
-      deliveryPersonContact,
-      parcels: normalizedParcels
-    }
-  };
+  const unit = await pool.query(
+    "SELECT 1 FROM users WHERE unit_id = $1 AND role = 'RESIDENT' AND status IN ('ACTIVE', 'PENDING_ACTIVATION')",
+    [value.unit_id]
+  );
+  return unit.rowCount ? { available: true } : { error: 'UNIT_RESIDENT_UNAVAILABLE', errors: value };
 }
 
 async function getParcelRowsByIds(parcelIds, client = pool) {
@@ -164,7 +133,7 @@ export async function registerParcelSession({ requester, input }) {
     return { error: "FORBIDDEN" };
   }
 
-  const validation = validateSessionInput(input);
+  const validation = validateRegistrationSession(input);
 
   if (validation.error) {
     return validation;
@@ -173,13 +142,23 @@ export async function registerParcelSession({ requester, input }) {
   const data = validation.value;
   const draftVersion = input.draft_version === undefined ? undefined : parseDraftVersion(input.draft_version);
   if (draftVersion === null) return { error: 'INVALID_DRAFT_VERSION' };
+  const requestId = input.request_id;
+  if (requestId !== undefined && (!isDraftUuid(requestId) || draftVersion === undefined)) {
+    return { error: 'INVALID_REGISTRATION_REQUEST' };
+  }
   const client = await pool.connect();
+  let currentParcel;
 
   try {
     await client.query("BEGIN");
     if (draftVersion !== undefined) {
       const draft = await lockRegistrationDraft(client, requester.user_id);
       if (!draft) { await client.query('ROLLBACK'); return { error: 'FORBIDDEN' }; }
+      const receipt = draft.completed_request;
+      if (requestId && receipt?.id === requestId && receipt.version === draftVersion) {
+        await client.query('COMMIT');
+        return { message: 'Parcels registered successfully.', draft_version: draft.version, registered_count: receipt.count };
+      }
       if (draft.version !== draftVersion) { await client.query('ROLLBACK'); return { error: 'REGISTRATION_DRAFT_CONFLICT' }; }
     }
 
@@ -193,6 +172,7 @@ export async function registerParcelSession({ requester, input }) {
     const createdParcelIds = [];
     const collectionPolicy = await readCollectionPolicy(client);
     const pendingNotificationDeliveries = [];
+    const arrivals = [];
     const rooms = new Map();
     // Consistent lock order avoids conflicts between concurrent multi-room batches.
     for (const roomId of [...new Set(data.parcels.map((parcel) => parcel.parcel_room_id))].sort()) {
@@ -201,29 +181,28 @@ export async function registerParcelSession({ requester, input }) {
       rooms.set(roomId, result.parcel_room);
     }
 
-    for (const parcel of data.parcels) {
-      const unit = await getUnitById(parcel.unit_id, client);
+    const unitIds = [...new Set(data.parcels.map(parcel => parcel.unit_id))];
+    const { rows: unitRows } = await client.query(
+      'SELECT unit_id, full_unit_code FROM units WHERE unit_id = ANY($1::uuid[]) ORDER BY unit_id FOR UPDATE', [unitIds]
+    );
+    const units = new Map(unitRows.map(unit => [unit.unit_id, unit]));
 
+    for (const parcel of data.parcels) {
+      currentParcel = parcel;
+      const details = { unit_id: parcel.unit_id, tracking_number: parcel.tracking_number };
+      const unit = units.get(parcel.unit_id);
       if (!unit) {
         await client.query("ROLLBACK");
-        return { error: "UNIT_NOT_FOUND" };
+        return { error: "UNIT_NOT_FOUND", errors: details };
       }
 
-      const existingTracking = await client.query(
-        `
-          SELECT parcel_id
-          FROM parcels
-          WHERE LOWER(tracking_number) = LOWER($1)
-            AND courier_id = $2
-            AND deleted_at IS NULL
-          LIMIT 1
-        `,
-        [parcel.tracking_number, data.courierId]
-      );
-
-      if (existingTracking.rows[0]) {
+      if (parcel.parcel_photo_url && !await stat(`.${parcel.parcel_photo_url}`).then(file => file.isFile(), () => false)) {
+        await client.query('ROLLBACK');
+        return { error: 'INVALID_PARCEL_PHOTO', errors: details };
+      }
+      if (await findExistingTracking(client, data.courierId, parcel.tracking_number)) {
         await client.query("ROLLBACK");
-        return { error: "TRACKING_ALREADY_EXISTS" };
+        return { error: "TRACKING_ALREADY_EXISTS", errors: details };
       }
 
       const insertResult = await client.query(
@@ -241,7 +220,7 @@ export async function registerParcelSession({ requester, input }) {
             overdue_reminder_days
           )
           VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING_COLLECTION', NOW() + $8::int * INTERVAL '1 day', $9::jsonb)
-          RETURNING parcel_id, collection_deadline
+          RETURNING parcel_id, collection_deadline, resident_user_id
         `,
         [
           parcel.tracking_number,
@@ -256,22 +235,19 @@ export async function registerParcelSession({ requester, input }) {
         ]
       );
 
+      if (!insertResult.rows[0].resident_user_id) {
+        await client.query('ROLLBACK');
+        return { error: 'UNIT_RESIDENT_UNAVAILABLE', errors: details };
+      }
       const parcelId = insertResult.rows[0].parcel_id;
       createdParcelIds.push(parcelId);
 
-      const notificationEnvelope = await persistParcelArrivalNotification({
-        client,
+      arrivals.push({
         parcelId,
-        unitId: parcel.unit_id,
         trackingNumber: parcel.tracking_number,
-        courierName: courier.courier_name,
         parcelRoomName: rooms.get(parcel.parcel_room_id).name,
         collectionDeadline: insertResult.rows[0].collection_deadline
       });
-
-      if (notificationEnvelope) {
-        pendingNotificationDeliveries.push(notificationEnvelope);
-      }
 
       await recordAuditLog({
         client,
@@ -292,8 +268,14 @@ export async function registerParcelSession({ requester, input }) {
       });
     }
 
+    // One arrival notice per resident for the whole batch.
+    pendingNotificationDeliveries.push(...await persistParcelArrivalBatchNotifications({
+      client, courierName: courier.courier_name, parcels: arrivals
+    }));
+
     const parcels = await getParcelRowsByIds(createdParcelIds, client);
-    const nextDraftVersion = draftVersion === undefined ? undefined : await clearRegistrationDraft(client, requester.user_id);
+    const receipt = requestId ? { id: requestId, version: draftVersion, count: parcels.length } : null;
+    const nextDraftVersion = draftVersion === undefined ? undefined : await clearRegistrationDraft(client, requester.user_id, receipt);
 
     await client.query("COMMIT");
 
@@ -317,8 +299,8 @@ export async function registerParcelSession({ requester, input }) {
   } catch (error) {
     await client.query("ROLLBACK");
 
-    if (error.code === "23505") {
-      return { error: "TRACKING_ALREADY_EXISTS" };
+    if (error.code === "23505" && error.constraint === 'parcels_active_courier_tracking_lower_unique_idx' && currentParcel) {
+      return { error: "TRACKING_ALREADY_EXISTS", errors: { unit_id: currentParcel.unit_id, tracking_number: currentParcel.tracking_number } };
     }
 
     throw error;

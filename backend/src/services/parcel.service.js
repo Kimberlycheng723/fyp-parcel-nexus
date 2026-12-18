@@ -7,7 +7,7 @@ import { getActiveParcelRoomForAssignment } from "./parcelRoom.service.js";
 import { validateCollectionDateFilter } from "../utils/parcelCollectionDateFilter.js";
 import { parcelSorting } from '../utils/parcelSorting.js';
 import { correctParcelCollection, validateCollectionCorrection } from './parcelCollectionCorrection.service.js';
-import { deliverPersistedNotification, persistParcelLifecycleNotice, persistParcelRoomChangeNotification, persistParcelUnitChangeNotifications } from './notification.service.js';
+import { deliverNotificationsInBackground, persistParcelLifecycleNotice, persistParcelRoomChangeNotification, persistParcelUnitChangeNotifications } from './notification.service.js';
 
 const MANAGEMENT_ROLES = ["ADMIN", "GUARD"];
 const EXPORT_ROLES = ["ADMIN"];
@@ -688,7 +688,7 @@ export async function updateParcel({ requester, parcelId, updates }) {
     if (notice) notifications.push(notice);
     await client.query("COMMIT");
 
-    await Promise.all(notifications.map(envelope => deliverPersistedNotification(envelope)));
+    deliverNotificationsInBackground(notifications, 'parcel update');
 
     return {
       parcel: toSafeParcel(finalRow)
@@ -741,7 +741,7 @@ export async function updateParcelStatus({ requester, parcelId, status, reason }
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
-  await deliverPersistedNotification(notice);
+  deliverNotificationsInBackground(notice, 'parcel update');
   return { parcel: toSafeParcel(row) };
 }
 
@@ -803,7 +803,7 @@ export async function softDeleteParcel({ requester, parcelId }) {
     await client.query('ROLLBACK');
     throw error;
   } finally { client.release(); }
-  await deliverPersistedNotification(notice);
+  deliverNotificationsInBackground(notice, 'parcel removed');
   return { message: "Parcel record deleted successfully.", parcel: toSafeParcel(deletedRow, { includeDeleted: true }) };
 }
 

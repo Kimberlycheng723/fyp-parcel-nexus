@@ -161,6 +161,6 @@ export async function getParcelHistoryResidentPhoto(requester, parcelId, eventId
     FROM events e JOIN users u ON u.user_id=e.actor_user_id
     WHERE e.event_id=$2 AND COALESCE(e.actor_role, u.role)='RESIDENT'
       AND u.role='RESIDENT' AND u.status='ACTIVE' AND u.profile_photo IS NOT NULL`, [parcelId, eventId]);
-  if (!photo || !['image/jpeg', 'image/png'].includes(photo.profile_photo_type)) return missing;
+  if (!photo || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.profile_photo_type)) return missing;
   return { content: photo.profile_photo, mime: photo.profile_photo_type };
 }

@@ -18,6 +18,8 @@ import { guardCollectionError } from "../utils/guardCollectionVerification.js";
 import { navigate } from "../utils/navigation.js";
 import { createKeyboardScanner } from "../utils/keyboardScanner.js";
 
+const VERIFY_REQUEST_TIMEOUT = 15000;
+
 function cameraErrorMessage(error) {
   if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
     return "Camera permission was denied. Allow camera access in your browser settings and try again.";
@@ -101,6 +103,7 @@ export function GuardVerifyCollectionPage() {
   useEffect(() => {
     let isCancelled = false, interrupted = false, starting = false;
     let pageSuspended = false, windowBlurred = false;
+    let verificationRequest;
     const video = videoRef.current;
     const reader = new BrowserQRCodeReader(undefined, { delayBetweenScanAttempts: 250 });
     const keyboardScanner = createKeyboardScanner();
@@ -132,7 +135,14 @@ export function GuardVerifyCollectionPage() {
       setError("");
 
       try {
-        const response = await verifyGuardCollection(token);
+        verificationRequest = new AbortController();
+        const timeout = window.setTimeout(() => verificationRequest.abort(), VERIFY_REQUEST_TIMEOUT);
+        let response;
+        try {
+          response = await verifyGuardCollection(token, { signal: verificationRequest.signal });
+        } finally {
+          window.clearTimeout(timeout);
+        }
 
         if (!isCancelled) {
           navigate('/parcels');
@@ -142,13 +152,15 @@ export function GuardVerifyCollectionPage() {
         if (!isCancelled) {
           // Explicit retry retrieves the same initiated session when its acknowledgement was lost.
           // Keep the retry token in memory only.
-          if (requestError instanceof TypeError || requestError.status >= 500) {
+          const timedOut = requestError.name === 'AbortError' || requestError.name === 'TimeoutError';
+          if (timedOut || requestError.status === 0 || requestError.status >= 500) {
             retryVerificationRef.current = () => {
               verifyingRef.current = false;
               void verifyToken(token);
             };
           }
-          setError(guardCollectionError(requestError, { scanning: true }));
+          setError(timedOut ? 'Verification took too long. Check your connection and refresh verification.'
+            : guardCollectionError(requestError, { scanning: true }));
           setStatus("error");
         }
       }
@@ -295,6 +307,7 @@ export function GuardVerifyCollectionPage() {
 
     return () => {
       isCancelled = true;
+      verificationRequest?.abort();
       verifyTokenRef.current = null;
       retryVerificationRef.current = null;
       keyboardScanner.reset();

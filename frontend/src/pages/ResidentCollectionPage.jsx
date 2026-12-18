@@ -1,6 +1,6 @@
 import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { RequestError } from '../components/RequestError.jsx';
-import { QrCode as QrCodeIcon, RefreshCw, TimerOff } from "lucide-react";
+import { Hourglass, QrCode as QrCodeIcon } from "lucide-react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
@@ -52,6 +52,7 @@ export function ResidentCollectionPage() {
   }, []);
   const regenerationRef = useRef(false), confirmingRef = useRef(false);
   const secondsLeft = remainingSeconds(verification?.expires_at || collection?.expires_at, now);
+  const showExpiredQr = Boolean(collection && !verification && (waitingExpired || secondsLeft === 0));
   const completed = verification?.status === "COMPLETED";
   const closed = verification && verification.status !== ACTIVE_VERIFICATION;
   const disabled = busy || unavailable || closed || secondsLeft === 0;
@@ -129,7 +130,7 @@ export function ResidentCollectionPage() {
         if (!verificationProgress(current.verification_session).canConfirm) return current;
         return confirmCollectionVerification(id);
       });
-      if (response?.verification_session?.status === ACTIVE_VERIFICATION) setError("Finish the photo step for each parcel you have scanned before confirming.");
+      if (response?.verification_session?.status === ACTIVE_VERIFICATION) setError("Ask the guard to verify any remaining barcodes and upload a photo for each parcel before confirming.");
     } catch (requestError) { setError(verificationError(requestError)); }
     finally { confirmingRef.current = false; }
   }
@@ -175,30 +176,32 @@ export function ResidentCollectionPage() {
             cancelDisabled={Boolean(disabled)} confirmDisabled={!canConfirm || Boolean(disabled)} confirming={busy && confirmingRef.current} />
         </>}
     </> : <>
-      <div className={`resident-collection-layout collection-layout-unframed ${waitingExpired ? "expired" : ""}`}>
+      <div className={`resident-collection-layout collection-layout-unframed ${showExpiredQr ? "expired" : ""}`}>
       <div className="collection-parcel-column">
-      <div className={`collection-mobile-qr-instruction${waitingExpired ? ' is-expired' : ''}`} role={waitingExpired ? 'status' : undefined}><p>{waitingExpired ? 'This QR code has expired. Please generate a new one to continue.' : 'Show this QR code to the guard at the parcel room.'}</p></div>
+      {!showExpiredQr && <div className="collection-mobile-qr-instruction"><p>Show this QR code to the guard at the parcel room.</p></div>}
       <section className="collection-details-panel">
         <ResidentCollectionParcels roomGroups={roomGroups} parcelCount={selectedParcels.length} parcelDetails={parcelDetails} />
         {roomError && <p className="collection-room-error" role="alert">{roomError}</p>}
       </section>
       </div>
       <section className="collection-qr-panel">
-        {waitingExpired ? <div className="collection-expired-visual collection-expired-overlay">
+        {showExpiredQr ? <div className="collection-expired-visual collection-expired-overlay">
           {qrImage && <img src={qrImage} alt="" aria-hidden="true" />}
-          <div><span className="collection-expired-icon" aria-hidden="true"><TimerOff size={44} strokeWidth={1.8} /></span><h2>QR Code Expired</h2></div>
+          <div role="status">
+            <span className="collection-expired-icon" aria-hidden="true"><Hourglass size={36} strokeWidth={1.8} /></span>
+            <h2>QR Code Expired</h2>
+            <p>Please generate a new QR code to continue.</p>
+          </div>
         </div>
-          : secondsLeft === 0 ? <div className="collection-qr-loading" aria-label="Checking collection status" />
-            : qrImage ? <img className="collection-qr-image" src={qrImage} alt="Secure parcel collection QR code" />
-              : <div className="collection-qr-loading"><LoadingSkeleton label="Preparing secure QR code" variant="rows" /></div>}
-        <ResidentCollectionCountdown secondsLeft={secondsLeft} expired={waitingExpired} />
-        {import.meta.env.DEV && !waitingExpired && secondsLeft > 0 && collection?.token && <div className="collection-test-code">
+          : qrImage ? <img className="collection-qr-image" src={qrImage} alt="Secure parcel collection QR code" />
+            : <div className="collection-qr-loading"><LoadingSkeleton label="Preparing secure QR code" variant="rows" /></div>}
+        {!showExpiredQr && <ResidentCollectionCountdown secondsLeft={secondsLeft} />}
+        {import.meta.env.DEV && !showExpiredQr && secondsLeft > 0 && collection?.token && <div className="collection-test-code">
           <label htmlFor="resident-test-qr-code">QR code (local testing)</label>
           <input id="resident-test-qr-code" value={collection.token} readOnly onFocus={event => event.target.select()} />
         </div>}
-        {waitingExpired && <button className="parcel-resident-report collection-regenerate-button collection-regenerate-desktop" type="button" onClick={handleRegenerate} aria-busy={isRegenerating} disabled={isRegenerating}><RefreshCw size={16} /> {"Generate New QR"}</button>}
+        {showExpiredQr && <button className="parcel-primary-button collection-regenerate-button" type="button" onClick={handleRegenerate} aria-busy={isRegenerating} disabled={isRegenerating}><QrCodeIcon size={16} aria-hidden="true" />{isRegenerating ? 'Generating QR Code...' : 'Generate New QR Code'}</button>}
       </section></div>
-      {waitingExpired && <footer className="collection-page-actions collection-regenerate-mobile"><button className="parcel-resident-report collection-regenerate-button" type="button" onClick={handleRegenerate} aria-busy={isRegenerating} disabled={isRegenerating}><RefreshCw size={16} /> {"Generate New QR"}</button></footer>}
     </>}
     </div>
     {cancelOpen && <CollectionConfirmationDialog busy={busy} onClose={() => setCancelOpen(false)} onConfirm={handleCancel} />}

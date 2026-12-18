@@ -6,7 +6,7 @@ import { hashToken } from "../utils/token.js";
 import { collectionEvidenceSelection, MAX_BARCODE_ATTEMPTS, normalizeBarcode, trackingMatches, validCollectionId,
   validateCollectionPhoto, VERIFICATION_MINUTES } from "../utils/collectionVerification.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
-import { deliverPersistedNotification, persistCollectionCompletedNotice } from './notification.service.js';
+import { deliverNotificationsInBackground, persistCollectionCompletedNotice } from './notification.service.js';
 
 export const COLLECTION_PHOTO_DIR = path.resolve("private-uploads/collections");
 const ACTIVE = "AWAITING_VERIFICATION";
@@ -213,12 +213,23 @@ async function parcelEvidence(client, sessionId, parcelId) {
   return rows[0] ? { evidence: rows[0] } : { error: "PARCEL_NOT_IN_SESSION" };
 }
 
-async function eligibleAddition(client, session, parcelId, tracking) {
+// A collection starts with one room. Compare IDs, not labels that staff can rename.
+const sameCollectionRoom = `NOT EXISTS (
+  SELECT 1 FROM collection_verification_evidence e JOIN parcels included ON included.parcel_id = e.parcel_id
+  WHERE e.session_id = $3 AND e.included AND included.parcel_room_id IS DISTINCT FROM p.parcel_room_id
+)`;
+
+async function eligibleAddition(client, session, parcelId, tracking, { requireSameRoom = false } = {}) {
   const parcel = (await client.query(`SELECT p.*, c.courier_name, room.name AS parcel_room_name FROM parcels p
     JOIN courier_companies c ON c.courier_id = p.courier_id LEFT JOIN parcel_rooms room ON room.id = p.parcel_room_id
     WHERE p.parcel_id = $1 AND p.unit_id = $2 AND p.resident_user_id = $3 AND p.deleted_at IS NULL AND p.status = 'PENDING_COLLECTION'
     FOR UPDATE OF p`, [parcelId, session.unit_id, session.resident_id])).rows[0];
   if (!parcel || !trackingMatches(tracking, parcel.tracking_number)) return { error: 'PARCEL_NOT_SELECTED' };
+  if (requireSameRoom) {
+    const { rows: [room] } = await client.query(`SELECT ${sameCollectionRoom} AS matches FROM parcels p WHERE p.parcel_id = $1::uuid AND p.unit_id = $2::uuid`,
+      [parcelId, session.unit_id, session.session_id]);
+    if (!room?.matches) return { error: 'PARCEL_DIFFERENT_ROOM' };
+  }
   if ((await client.query("SELECT 1 FROM collection_verification_reservations WHERE parcel_id = $1 AND session_id <> $2", [parcelId, session.session_id])).rowCount) return { error: 'PARCEL_RESERVED' };
   return { parcel };
 }
@@ -247,6 +258,7 @@ export async function scanGuardCollectionParcel({ requester, sessionId, input })
       const candidates = (await client.query(`SELECT p.parcel_id, p.tracking_number, c.courier_name FROM parcels p
         JOIN courier_companies c ON c.courier_id = p.courier_id WHERE p.unit_id = $1 AND p.deleted_at IS NULL
         AND p.resident_user_id = $4 AND p.status = 'PENDING_COLLECTION' AND lower(btrim(p.tracking_number)) = lower($2)
+        AND ${sameCollectionRoom}
         AND NOT EXISTS (SELECT 1 FROM collection_verification_reservations r WHERE r.parcel_id = p.parcel_id AND r.session_id <> $3)`,
       [session.unit_id, value.scanned, sessionId, session.resident_id])).rows;
       return { ...await details(client, session), not_in_collection: true,
@@ -274,7 +286,7 @@ export async function requestCollectionAddition({ requester, sessionId, input })
     if (loaded.error) return loaded;
     const session = loaded.session, inactive = activeError(session);
     if (inactive) return inactive;
-    const eligible = await eligibleAddition(client, session, input.parcel_id, input.tracking_number);
+    const eligible = await eligibleAddition(client, session, input.parcel_id, input.tracking_number, { requireSameRoom: true });
     if (eligible.error) return eligible;
     if ((await client.query('SELECT 1 FROM collection_verification_evidence WHERE session_id = $1 AND parcel_id = $2 AND included = TRUE', [sessionId, input.parcel_id])).rowCount) return { error: 'INVALID_INPUT' };
     const inserted = await client.query(`INSERT INTO collection_parcel_requests (session_id, parcel_id, requested_by, scanned_tracking_number)
@@ -299,7 +311,7 @@ export async function respondCollectionAddition({ requester, sessionId, requestI
     if (request.status === status) return details(client, session);
     if (request.status !== 'PENDING') return { error: 'REQUEST_NOT_FOUND' };
     if (status === 'ACCEPTED') {
-      const eligible = await eligibleAddition(client, session, request.parcel_id, request.scanned_tracking_number);
+      const eligible = await eligibleAddition(client, session, request.parcel_id, request.scanned_tracking_number, { requireSameRoom: true });
       if (eligible.error) return eligible;
       const parcel = eligible.parcel;
       const prior = (await client.query('SELECT * FROM collection_verification_evidence WHERE session_id = $1 AND parcel_id = $2', [sessionId, parcel.parcel_id])).rows[0];
@@ -490,6 +502,6 @@ export async function confirmCollectionVerification({ requester, sessionId }) {
       realtime: { recipient_user_id: requester.user_id, recipient_user_ids: [requester.user_id, session.guard_id], event: "collection:completed",
         payload: { collection_id: session.collection_id, session_id: sessionId, parcel_ids: ids, collected_at: completed.completed_at } } };
   });
-  await deliverPersistedNotification(notice);
+  deliverNotificationsInBackground(notice, 'collection completed');
   return result;
 }

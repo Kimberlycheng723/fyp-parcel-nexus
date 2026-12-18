@@ -37,6 +37,6 @@ export function guardCollectionError(error, { scanning = false } = {}) {
   if (error?.status === 409 && /another session/i.test(error.message)) return "A selected parcel is already awaiting verification. Ask the Resident to continue or cancel their existing session.";
   if (error?.status === 409) return "This collection request is no longer available. Ask the Resident to check their collection status.";
   if (error?.status >= 500) return "The collection service is temporarily unavailable. Please try again shortly.";
-  if (error instanceof TypeError) return "Connection interrupted. Please try again; collection has not been confirmed by this screen.";
+  if (error?.status === 0 || error instanceof TypeError) return "Connection interrupted. Check your connection and refresh verification.";
   return "Unable to read verification status. Please try again or scan the QR again.";
 }

@@ -32,11 +32,11 @@ import { createPortal } from 'react-dom';
 
 import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
 import { useParcelListFilters } from '../hooks/useParcelListFilters.js';
+import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { useListSessionState } from '../hooks/useListSessionState.js';
 import { defaultParcelSort, hasParcelFilters, PARCEL_SORT_OPTIONS, parcelDateLabel, parcelFilterQuery, readParcelFilters } from '../utils/parcelListFilters.js';
 import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
 import { ParcelCollectionPhoto, ParcelDetailStatusBadge, parcelDetailStatusLabel, ParcelDetailRow, ParcelHistoryLog, ParcelRecordHeading, ParcelPhotoCard, useParcelHistory } from '../components/ParcelDetailSections.jsx';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
 import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
 import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
 import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
@@ -51,6 +51,8 @@ import { ParcelCourier } from '../components/ParcelCourier.jsx';
 import { formatParcelTableDateTime as formatDatetime } from '../utils/parcelTableDateTime.js';
 import { csvExportFilename } from '../utils/exportFilenames.js';
 import { downloadAuditedFile } from '../utils/auditedDownload.js';
+import { COLLECTION_COMPLETED_EVENT } from '../utils/collectionVerification.js';
+import { isIssuePhoto, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 
 const STATUS_OPTIONS = [
   { label: "All", value: "ALL" },
@@ -101,6 +103,7 @@ export function ParcelManagementPage() {
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState("");
   const parcelRequestRef = useRef(0);
+  const parcelAbortRef = useRef(null);
   const [page, setPage] = useListSessionState(owner, 'parcels:page', 1);
   const [filters, updateFilters] = useParcelListFilters(setPage, owner);
   const { status, search, room: roomFilter, sort } = filters;
@@ -204,6 +207,10 @@ export function ParcelManagementPage() {
     }
 
     const requestId = ++parcelRequestRef.current;
+    parcelAbortRef.current?.abort();
+    const controller = new AbortController();
+    parcelAbortRef.current = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     let switchingPage = false;
     setIsLoadingParcels(true);
 
@@ -212,8 +219,9 @@ export function ParcelManagementPage() {
       query.set('page', String(page));
       query.set('limit', String(limit));
 
-      const data = await apiRequest(`/parcels?${query.toString()}`);
+      const data = await apiRequest(`/parcels?${query.toString()}`, { signal: controller.signal });
       if (requestId !== parcelRequestRef.current) return;
+      if (controller.signal.aborted || !Array.isArray(data.data)) throw new Error('Unable to load parcels');
       const lastPage = Math.max(1, data.pagination?.total_pages ?? Math.ceil((data.pagination?.total ?? 0) / limit));
       if (!data.data?.length && page > lastPage) {
         switchingPage = true;
@@ -229,6 +237,8 @@ export function ParcelManagementPage() {
       setPagination(null);
       setParcelLoadFailed(true);
     } finally {
+      window.clearTimeout(timeout);
+      if (parcelAbortRef.current === controller) parcelAbortRef.current = null;
       if (!switchingPage && requestId === parcelRequestRef.current) setIsLoadingParcels(false);
     }
   }
@@ -240,8 +250,22 @@ export function ParcelManagementPage() {
       loadParcels();
     }, 250);
 
-    return () => { window.clearTimeout(timer); parcelRequestRef.current += 1; };
+    return () => {
+      window.clearTimeout(timer);
+      parcelRequestRef.current += 1;
+      parcelAbortRef.current?.abort();
+    };
   }, [canAccess, filterQuery, page, limit]);
+
+  // A completed guard collection changes parcel statuses, so reload the list that is on screen.
+  const loadParcelsRef = useRef(loadParcels);
+  loadParcelsRef.current = loadParcels;
+  useEffect(() => {
+    if (!canAccess) return undefined;
+    const refresh = () => { void loadParcelsRef.current(); };
+    window.addEventListener(COLLECTION_COMPLETED_EVENT, refresh);
+    return () => window.removeEventListener(COLLECTION_COMPLETED_EVENT, refresh);
+  }, [canAccess]);
 
   useEffect(() => {
     if (!toast) {
@@ -255,11 +279,6 @@ export function ParcelManagementPage() {
   function resetFilters() {
     updateFilters(current => ({ ...readParcelFilters(), search: current.search }));
     setOpenFilter(null);
-  }
-
-  async function refreshAfterAction(message) {
-    showToast(message);
-    await loadParcels();
   }
 
   function handleView(parcel) {
@@ -418,7 +437,7 @@ export function ParcelManagementPage() {
             onSaved={async savedParcel => {
               setDetailsParcel(current => current?.parcel_id === savedParcel.parcel_id ? savedParcel : current);
               onDone();
-              await refreshAfterAction('Parcel record updated successfully.');
+              await loadParcels();
             }} onError={message => showToast(message, 'error')} />} />
       )}
 
@@ -428,7 +447,7 @@ export function ParcelManagementPage() {
           onClose={() => setEditingParcel(null)}
           onSaved={async () => {
             setEditingParcel(null);
-            await refreshAfterAction("Parcel record updated successfully.");
+            await loadParcels();
           }}
           onError={(message) => showToast(message, "error")}
         />
@@ -446,7 +465,8 @@ export function ParcelManagementPage() {
             setDeletingParcel(null);
             if (deleteReturnParcel.current) closeParcelDetails();
             deleteReturnParcel.current = null;
-            await refreshAfterAction("Parcel record removed from the active list.");
+            showToast("Parcel record removed from the active list.");
+            await loadParcels();
           }}
           onError={(message) => showToast(message, "error")}
         />
@@ -625,7 +645,7 @@ function ParcelTable({
         ))}
       </div>
 
-      {(isLoading || !loadFailed) && <CompactTablePagination pagination={{ total }} shown={parcels.length} page={page} pageSize={limit} loading={isLoading}
+      {!isLoading && !loadFailed && <CompactTablePagination pagination={{ total }} shown={parcels.length} page={page} pageSize={limit} loading={isLoading}
         onPage={onPageChange} onPageSize={onLimitChange} label="Parcel pages" />}
     </section>
   );
@@ -990,8 +1010,15 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
 
   async function handlePhotoChange(event) {
     const file = event.target.files?.[0];
+    event.target.value = "";
 
     if (!file) {
+      return;
+    }
+
+    // Check the photo here so an unsupported or oversized file is refused before it uploads.
+    if (!isIssuePhoto(file) || !file.size || file.size > 5 * 1024 * 1024) {
+      setFormError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`);
       return;
     }
 
@@ -1115,7 +1142,7 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
 
   const actions = <>
     <button data-edit-cancel className="secondary-button" type="button" onClick={onCancel} disabled={isSaving || isUploadingPhoto} aria-label="Cancel" title="Cancel editing">
-      <X size={16} /><span className="parcel-record-action-label">Cancel</span>
+      <span className="parcel-record-action-label">Cancel</span>
     </button>
     <button data-unsaved-save className="dark-action-button" type="submit" disabled={!canSaveParcel}
       aria-busy={isSaving} aria-label="Save Changes" title="Save Changes">
@@ -1177,7 +1204,7 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
           <ParcelDetailRow icon={Truck} label="Courier" htmlFor={editing ? `${fieldId}-courier` : undefined} required={editing} className="courier-edit-field" value={parcel.courier?.courier_name || parcel.courier_name || 'Not recorded'}>
             {editing && <button id={`${fieldId}-courier`} className="parcel-modal-select" type="button" aria-haspopup="listbox"
               aria-expanded={isCourierOpen} onClick={() => setIsCourierOpen(current => !current)}>
-              {selectedCourier ? <strong>{selectedCourier.courier_name}</strong> : <small>{'Select courier'}</small>}
+              {selectedCourier ? <strong>{selectedCourier.courier_name}</strong> : <small className="is-placeholder">Select courier</small>}
               <ChevronDown size={15} />
             </button>}
             {isCourierOpen && <div className="parcel-modal-dropdown courier">{couriers.map(courier =>
@@ -1195,7 +1222,9 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
             {editing && <button id="edit-parcel-room" className="parcel-modal-select" type="button" disabled={roomsLoading || Boolean(roomsError)}
               aria-haspopup="listbox" aria-expanded={isRoomOpen} aria-controls={`${fieldId}-rooms`}
               onClick={() => setIsRoomOpen(current => !current)}>
-              <strong>{selectedRoom?.name || (selectedRoomId ? 'Selected room is no longer available' : 'Select parcel room')}</strong>
+              <strong className={selectedRoom || selectedRoomId ? undefined : 'is-placeholder'}>
+                {selectedRoom?.name || (selectedRoomId ? 'Selected room is no longer available' : 'Select parcel room')}
+              </strong>
               <ChevronDown size={15} aria-hidden="true" />
             </button>}
             {editing && isRoomOpen && <div id={`${fieldId}-rooms`} className="parcel-modal-dropdown room" role="listbox" aria-label="Parcel rooms">

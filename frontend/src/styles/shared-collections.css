@@ -18,7 +18,6 @@
 .guard-shared-scan label { display: block; margin-bottom: 8px; font: var(--type-secondary); font-weight: var(--weight-medium); }
 .guard-shared-scan form > div { display: flex; gap: 8px; }
 .guard-shared-scan input { min-width: 0; flex: 1; width: 100%; height: 44px; padding: 10px 12px; font: var(--type-body); border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-surface); color: var(--workspace-ink); }
-.guard-shared-scan input::placeholder { color: var(--workspace-muted); }
 .guard-shared-scan button { min-height: 44px; padding: 8px 12px; background: var(--workspace-accent); color: #fff; border: 0; border-radius: 6px; }
 .guard-shared-scan p { margin: 12px 0 0; font: var(--type-secondary); color: var(--workspace-ink); }
 .guard-add-candidate { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin-top: 12px; font: var(--type-secondary); }
@@ -105,10 +104,55 @@
 .collection-addition-request { padding: 16px 0; border-top: 1px solid var(--workspace-border); }
 .collection-addition-request > div { display: flex; gap: 8px; }
 .collection-selected-parcels .collection-remove-parcel { display: grid; place-items: center; flex-shrink: 0; width: 36px; min-height: 36px; margin: 0; padding: 0; }
+
+/* Keep the non-modal verification window distinct from the dark dashboard behind it. */
+:root[data-workspace-theme=dark] .guard-collection-dock :is(.guard-collection-panel, .guard-session-overflow) {
+  --workspace-surface: #30343a;
+  --workspace-header: #383e47;
+  --workspace-border: #596371;
+  --workspace-muted: #c3cad4;
+  --workspace-search: #272b31;
+  border-color: #7b899e;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 42%), 0 20px 50px rgb(0 0 0 / 30%);
+}
+:root[data-workspace-theme=dark] .guard-collection-panel :is(.guard-shared-scan input, .guard-session-parcels) {
+  background: var(--workspace-search);
+}
+:root[data-workspace-theme=dark] .guard-collection-panel .guard-session-progress {
+  border-color: var(--workspace-border);
+}
+:root[data-workspace-theme=dark] .guard-collection-panel .collection-progress-bar {
+  background: #484e58;
+}
+:root[data-workspace-theme=dark] .guard-collection-dock :is(.guard-collection-pill, .guard-more-collections, .guard-new-collection) {
+  background: #30343a;
+  border-color: #7b899e;
+}
+:root[data-workspace-theme=dark] .guard-collection-dock .guard-collection-pill.completed {
+  border-color: var(--workspace-status-collected);
+}
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .guard-collection-toast { top: 116px; right: 12px; }
   .guard-collection-dock { right: 12px; width: calc(100vw - 24px); }
   .guard-collection-panel { max-height: calc(100dvh - 240px); }
+  :root:has(.guard-collection-dock) .parcel-workspace-shell .workspace {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  :root:has(.guard-collection-dock) {
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  :root:has(.guard-verify-shell, [data-modal-backdrop], dialog[open], [aria-modal="true"]:not([hidden])) .guard-collection-dock {
+    visibility: hidden;
+  }
+  :root:has(.parcel-registration-shell) .guard-collection-dock {
+    bottom: max(calc(var(--registration-footer-height, 0px) + 12px), 16px, env(safe-area-inset-bottom));
+  }
+  :root:has(.parcel-registration-shell) .guard-collection-panel {
+    max-height: max(72px, calc(100dvh - var(--registration-footer-height, 0px) - 164px));
+  }
+  :root:has(.parcel-registration-shell) .guard-session-overflow {
+    max-height: min(520px, max(72px, calc(100dvh - var(--registration-footer-height, 0px) - 164px)));
+  }
   .guard-add-candidate { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 440px) {

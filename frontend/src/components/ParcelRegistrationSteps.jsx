@@ -1,5 +1,5 @@
 import { ArrowLeft, Camera, Check, ChevronDown, Edit2, ImagePlus, LogOut, Package, Plus, Search, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PhotoUploadArtwork } from './PhotoUploadArtwork.jsx';
 import { ISSUE_PHOTO_ACCEPT } from '../utils/issuePhotoFormats.js';
 import { RegistrationRoomPicker } from './RegistrationRoomPicker.jsx';
@@ -7,6 +7,34 @@ import { ProfilePhoneField } from './ProfilePhoneField.jsx';
 import { AuthFieldError } from './AuthFieldError.jsx';
 import { ParcelEmptyArt } from './ParcelEmptyArt.jsx';
 import { courierBadgeStyle } from '../utils/courierBadges.js';
+import { getParcelRegistrationPhoto } from '../services/api.js';
+
+function useRegistrationPhoto(localUrl, path) {
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => {
+    setLoaded(null);
+    if (localUrl || !path) return;
+    const controller = new AbortController();
+    let url;
+    getParcelRegistrationPhoto(path, { signal: controller.signal }).then(({ blob }) => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setLoaded({ path, url });
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoaded({ path, url: '', failed: true });
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [localUrl, path]);
+  return { src: localUrl || (loaded?.path === path ? loaded?.url : '') || '', failed: !localUrl && loaded?.path === path && loaded?.failed };
+}
+
+function RegistrationParcelThumbnail({ parcel }) {
+  const { src } = useRegistrationPhoto(parcel.photoPreviewUrl, parcel.parcel_photo_url);
+  return src ? <img src={src} alt="" /> : <span className="no-photo-thumb"><Package size={18} /></span>;
+}
 
 const steps = ['Parcel room', 'Courier info', 'Parcel details'];
 
@@ -94,10 +122,13 @@ export function ParcelRegistrationDetailsStep({
   animate = false, selectedRoom, selectedCourier, deliveryContact, headingRef, unitDropdownRef,
   unitSearch = '', unitResults = [], isUnitDropdownOpen, isSearchingUnits, unitError, onUnitFocus, onUnitSearch, onSelectUnit,
   trackingNumber = '', trackingError, onTrackingChange, dateTimeParts, parcelFormError, addDisabled, addParcelToSession,
-  fileInputRef, handlePhotoChange, onPhotoDrop, photoPreviewUrl, isUploadingPhoto, openCamera, onClearPhoto,
-  sessionParcels = [], canFinishWithRooms, removeSessionParcel, onEditSummary, onFinish,
+  fileInputRef, handlePhotoChange, onPhotoDrop, photoPreviewUrl, photoPath, isUploadingPhoto, isCheckingParcel, openCamera, onClearPhoto,
+  sessionParcels = [], canFinish, removeSessionParcel, onEditSummary, onFinish,
+  hasParcelEntry, onClearEntry, parcelIssue, onCorrect,
   mobile = false, onReview, reviewDisabled
 }) {
+  const { src: preview, failed: photoUnavailable } = useRegistrationPhoto(photoPreviewUrl, photoPath);
+  const busy = isCheckingParcel || isUploadingPhoto;
   return <section className={`parcel-details-stage${animate ? " animate-rise" : ""}`}>
     <div className="parcel-courier-summary">
       <div className="registration-summary-fields">
@@ -115,7 +146,7 @@ export function ParcelRegistrationDetailsStep({
       </div>
       </div>
       <div className="summary-actions">
-        <button type="button" aria-label="Edit" title="Edit registration details" onClick={onEditSummary}>
+        <button type="button" aria-label="Edit" title="Edit registration details" onClick={onEditSummary} disabled={isCheckingParcel}>
           <Edit2 size={15} aria-hidden="true" /><span className="registration-summary-edit-label">Edit</span>
         </button>
       </div>
@@ -134,6 +165,7 @@ export function ParcelRegistrationDetailsStep({
             <input
               id="registration-unit-number"
               value={unitSearch}
+              disabled={isCheckingParcel}
               aria-invalid={Boolean(unitError)}
               aria-describedby={unitError ? 'registration-unit-error' : undefined}
               maxLength={120}
@@ -149,7 +181,7 @@ export function ParcelRegistrationDetailsStep({
                 <span className="sr-only" role="status">Searching units...</span>
               ) : unitResults.length > 0 ? (
                 unitResults.map((unit) => (
-                  <button type="button" key={unit.unit_id} onClick={() => onSelectUnit?.(unit)}>
+                  <button type="button" key={unit.unit_id} onClick={() => onSelectUnit?.(unit)} disabled={isCheckingParcel}>
                     <strong>{unit.full_unit_code}</strong>
                     <span className={`account-status-badge account-status-text-only ${unitStatusTone[unit.resident_status] || 'inactive'}`}>
                       {unitStatusLabel(unit.resident_status)}
@@ -173,6 +205,7 @@ export function ParcelRegistrationDetailsStep({
             id="registration-tracking-number"
             className="parcel-text-input mono-cell"
             value={trackingNumber}
+            disabled={isCheckingParcel}
             maxLength={120}
             aria-invalid={Boolean(trackingError)}
             aria-describedby={trackingError ? 'registration-tracking-error' : undefined}
@@ -189,32 +222,32 @@ export function ParcelRegistrationDetailsStep({
             className="hidden-file-input"
             type="file"
             accept={ISSUE_PHOTO_ACCEPT}
-            disabled={isUploadingPhoto}
+            disabled={busy}
             onChange={handlePhotoChange}
           />
-          {photoPreviewUrl ? (
+          {preview || photoPath ? (
               <div className="photo-capture-box has-preview">
-                <img src={photoPreviewUrl} alt="Parcel preview" />
+                {preview ? <img src={preview} alt="Parcel preview" /> : <span role="status">{photoUnavailable ? 'Photo preview unavailable' : 'Loading parcel photo...'}</span>}
                 <div className="photo-preview-actions">
-                  <button type="button" onClick={openCamera}>
+                  <button type="button" onClick={openCamera} disabled={busy}>
                     <Camera size={15} /> Retake
                   </button>
-                  <button type="button" onClick={() => fileInputRef.current?.click()}>
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={busy}>
                     <ImagePlus size={15} /> Upload
                   </button>
-                  <button type="button" onClick={onClearPhoto}>
+                  <button type="button" onClick={onClearPhoto} disabled={busy}>
                     <Trash2 size={15} /> Remove
                   </button>
                 </div>
               </div>
             ) : (
-              <RegistrationPhotoDropzone busy={isUploadingPhoto} onDrop={onPhotoDrop}
+              <RegistrationPhotoDropzone busy={busy} onDrop={onPhotoDrop}
                 onBrowse={() => fileInputRef.current?.click()} onCamera={openCamera} />
             )}
         </div>
 
         <div className="parcel-field">
-          <span>Registration date &amp; time</span>
+          <span>Session started</span>
           <div className="date-time-row">
             <input value={dateTimeParts.date} readOnly />
             <input value={dateTimeParts.time} readOnly />
@@ -222,26 +255,28 @@ export function ParcelRegistrationDetailsStep({
         </div>
 
         {parcelFormError && <p className="parcel-form-error" role="alert">{parcelFormError}</p>}
+        {hasParcelEntry && <button className="parcel-secondary-button" type="button" onClick={() => onClearEntry()} disabled={busy}>Clear Parcel Details</button>}
 
         {!mobile && <div className="parcel-add-row">
           <button className="parcel-secondary-button" type="button" onClick={addParcelToSession} disabled={addDisabled}>
-            <Check size={16} /> Add Parcel
+            <Check size={16} /> {isCheckingParcel ? 'Checking...' : 'Add Parcel'}
           </button>
         </div>}
       </article>
 
-      {!mobile && <RegistrationParcelList parcels={sessionParcels} onRemove={removeSessionParcel} canFinish={canFinishWithRooms} onFinish={onFinish} />}
+      {!mobile && <RegistrationParcelList parcels={sessionParcels} onRemove={removeSessionParcel} canFinish={canFinish} onFinish={onFinish}
+        parcelIssue={parcelIssue} onCorrect={onCorrect} correctDisabled={hasParcelEntry || busy} />}
     </div>
     {mobile && <footer className="registration-step-actions registration-mobile-footer">
       <button className="parcel-secondary-button" type="button" disabled={addDisabled} onClick={addParcelToSession}>
-        <Check size={16} aria-hidden="true" />Add Parcel
+        <Check size={16} aria-hidden="true" />{isCheckingParcel ? 'Checking...' : 'Add Parcel'}
       </button>
       <button className="parcel-primary-button" type="button" disabled={reviewDisabled} onClick={onReview}>Review Parcels</button>
     </footer>}
   </section>;
 }
 
-export function RegistrationParcelList({ parcels, onRemove, canFinish, onFinish, onBack, headingRef }) {
+export function RegistrationParcelList({ parcels, onRemove, canFinish, onFinish, onBack, headingRef, parcelIssue, onCorrect, correctDisabled }) {
   return <aside className="session-panel">
         <header>
           <h2 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{parcels.length} {parcels.length === 1 ? 'parcel' : 'parcels'} added</h2>
@@ -257,18 +292,16 @@ export function RegistrationParcelList({ parcels, onRemove, canFinish, onFinish,
           ) : (
             parcels.map((parcel) => (
               <div className="session-parcel-item" key={parcel.localId}>
-                {parcel.photoPreviewUrl ? (
-                  <img src={parcel.photoPreviewUrl} alt="" />
-                ) : (
-                  <span className="no-photo-thumb">
-                    <Package size={18} />
-                  </span>
-                )}
+                <RegistrationParcelThumbnail parcel={parcel} />
                 <div>
                   <strong>
                     {parcel.unit.full_unit_code}
                   </strong>
                   <span>{parcel.tracking_number}</span>
+                  {parcelIssue?.localId === parcel.localId && <>
+                    <AuthFieldError message={parcelIssue.message} />
+                    <button type="button" className="parcel-secondary-button" disabled={correctDisabled} onClick={() => onCorrect(parcel)}>Edit Parcel</button>
+                  </>}
                 </div>
                 <button type="button" onClick={() => onRemove(parcel.localId)} aria-label="Remove parcel">
                   <X size={16} />
@@ -298,7 +331,7 @@ export function RegistrationParcelList({ parcels, onRemove, canFinish, onFinish,
 export function ParcelRegistrationCourierStep({
   headingRef, courierDropdownRef, phoneDropdownRef, selectedCourier, couriers, courierErrors = {},
   isCourierDropdownOpen, isLoadingCouriers, deliveryCountry, deliveryPhoneNumber,
-  onToggleCourier, onSelectCourier, onEditCourier, onAddCourier, onPhoneChange, onBack, onContinue
+  onToggleCourier, onSelectCourier, onEditCourier, onAddCourier, onPhoneChange, onBack, onContinue, continueDisabled
 }) {
   return <section className="courier-info-stage">
     <div className="parcel-stage-heading">
@@ -384,7 +417,7 @@ export function ParcelRegistrationCourierStep({
         <button className="plain-cancel-button" type="button" onClick={onBack}>
           <ArrowLeft className="registration-mobile-back-icon" size={16} aria-hidden="true" />Back
         </button>
-        <button className="parcel-primary-button" type="button" onClick={onContinue}>
+        <button className="parcel-primary-button" type="button" onClick={onContinue} disabled={continueDisabled}>
           Continue
         </button>
       </div>

@@ -97,8 +97,8 @@ export function CollectionVerificationParcel({ compact = false, parcel, sessionI
     </div></>}
     {compact && <CollectionEvidenceDetails parcel={parcel} samplePhoto={samplePhoto}>
         <p className="collection-evidence-needed">
-          <span className={matched ? 'complete' : ''} aria-label={matched ? 'Barcode scanned' : 'Barcode needed'}>{matched ? <Check size={16} aria-hidden="true" /> : <Barcode size={16} aria-hidden="true" />}Barcode needed</span>
-          <span className={parcel.photo_present ? 'complete' : ''} aria-label={parcel.photo_present ? 'Photo uploaded' : 'Photo needed'}>{parcel.photo_present ? <Check size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}Photo needed</span>
+          <span className={matched ? 'complete' : ''}>{matched ? <Check size={16} aria-hidden="true" /> : <Barcode size={16} aria-hidden="true" />}{matched ? 'Barcode verified' : 'Barcode needed'}</span>
+          <span className={parcel.photo_present && !photo ? 'complete' : ''}>{parcel.photo_present && !photo ? <Check size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}{photo ? 'Photo ready to upload' : parcel.photo_present ? 'Photo uploaded' : 'Photo needed'}</span>
         </p>
     </CollectionEvidenceDetails>}
     {mismatch && <p className="collection-inline-error" role="alert">Barcode does not match this parcel. Please check the parcel and try again.</p>}
@@ -115,7 +115,7 @@ export function CollectionVerificationParcel({ compact = false, parcel, sessionI
       {preview || storedPhoto ? <img src={preview || storedPhoto} alt={photo ? "Parcel photo preview, not yet uploaded" : "Uploaded parcel collection photo"} />
         : <>{photoError && <MissingPhoto />}<p className={photoError ? undefined : "sr-only"} role="status">{photoError || "Loading saved photo..."}</p></>}
       <div><strong>{photo ? "Review your photo" : "Collection photo uploaded"}</strong>
-        {(!compact || photo) && <p>{photo ? "Keep the parcel and shipping label clearly visible. JPG or PNG, up to 5 MB." : "Saved securely for this collection."}</p>}
+        {(!compact || photo) && <p>{photo ? "Keep the parcel and shipping label clearly visible. JPG, JPEG, PNG or WebP, up to 5 MB." : "Saved securely for this collection."}</p>}
         {photo && <><button type="button" className="primary" aria-busy={action === "photo"} disabled={disabled} onClick={() => acceptPhoto()}><Upload size={16} /> Use &amp; Upload Photo</button>
           <button type="button" disabled={disabled} onClick={() => setCameraOpen(true)}><Camera size={16} /> Retake</button>
           <button type="button" disabled={disabled} onClick={() => selectPhoto(null)} aria-label="Discard photo preview"><X size={17} /></button></>}
