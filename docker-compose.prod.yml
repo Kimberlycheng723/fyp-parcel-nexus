@@ -1,0 +1,94 @@
+# Production setup for a Linux server (VPS). Development keeps using docker-compose.yml.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build --wait
+#
+# With Parcel Lens:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.vision.yml up -d --build
+#
+# Settings marked "required" stop the setup with a clear message when missing from .env.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.prod
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env to your domain, e.g. parcels.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      # Caddy sits in front, so trust its forwarded client address for sign-in limits.
+      TRUST_PROXY: 1
+      DATABASE_URL: postgres://${POSTGRES_USER:-parcel_nexus_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-parcel_nexus}
+      FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in .env to the public address, e.g. https://parcels.example.com}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      EMAIL_ASSET_BASE_URL: ${EMAIL_ASSET_BASE_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env (openssl rand -hex 48)}
+      SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-}
+      SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-}
+      SEED_SUPER_ADMIN_FIRST_NAME: ${SEED_SUPER_ADMIN_FIRST_NAME:-}
+      SEED_SUPER_ADMIN_LAST_NAME: ${SEED_SUPER_ADMIN_LAST_NAME:-}
+      SEED_SUPER_ADMIN_PHONE: ${SEED_SUPER_ADMIN_PHONE:-}
+    # No published port: only the web container can reach the backend.
+    volumes:
+      - parcel_uploads:/app/uploads
+      - private_uploads:/app/private-uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health/db').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 6
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-parcel_nexus}
+      POSTGRES_USER: ${POSTGRES_USER:-parcel_nexus_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    # No published port: the database is reachable only from the backend.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-parcel_nexus_user} -d ${POSTGRES_DB:-parcel_nexus}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  parcel_uploads:
+  private_uploads:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,20 @@
+# Production backend: no auto-reload, no dev dependencies, runs as the unprivileged "node" user.
+FROM node:22.23.4-alpine
+
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY package*.json ./
+RUN npm ci --omit=dev
+
+COPY . .
+# Files copied from a Mac can be readable only by their owner (600); make them readable to the
+# "node" user. A plain chmod works on every Docker version, unlike letter modes in COPY --chmod.
+RUN chmod -R u=rwX,go=rX . \
+  && mkdir -p uploads/parcels uploads/disputes private-uploads/collections \
+  && chown -R node:node uploads private-uploads
+
+USER node
+EXPOSE 5000
+
+CMD ["sh", "-c", "node src/db/migrate.js && exec node src/server.js"]

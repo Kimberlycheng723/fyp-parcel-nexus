@@ -1,0 +1,29 @@
+# SITE_ADDRESS is the public domain (e.g. parcels.example.com). Caddy gets its HTTPS certificate
+# automatically, so ports 80 and 443 must reach this server and the domain must point to it.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Issue reports carry up to 3 photos of 5 MB each.
+	request_body {
+		max_size 25MB
+	}
+
+	@backend path /api/* /uploads/* /socket.io/*
+	handle @backend {
+		reverse_proxy backend:5000
+	}
+
+	handle {
+		root * /srv
+
+		# Built files have content hashes in their names, so browsers may keep them for a year.
+		# Everything else (pages, service worker, manifest) is checked again on every visit.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
+
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -5,3 +5,4 @@ uploads/*
 !uploads/.gitkeep
 !uploads/parcels/
 !uploads/parcels/.gitkeep
+private-uploads/collections/*

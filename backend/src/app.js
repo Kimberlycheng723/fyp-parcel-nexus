@@ -25,8 +25,18 @@ import userRoutes from "./routes/user.routes.js";
 
 const app = express();
 
+// Behind a reverse proxy (Nginx in production), trust its forwarded client address so
+// sign-in limits count each device separately. Left off when nothing sits in front.
+if (/^\d+$/.test(process.env.TRUST_PROXY || '')) app.set('trust proxy', Number(process.env.TRUST_PROXY));
+
+// Only Parcel Nexus's own pages may call the API from a browser. Requests without an
+// Origin (same-origin pages, health checks) are unaffected.
+const allowedOrigins = new Set((process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173')
+  .split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean));
+
 app.use(helmet());
 app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
   exposedHeaders: ["Content-Disposition"]
 }));
 // Apply the chatbot's smaller JSON limit before the shared parser consumes the body.
@@ -61,6 +71,9 @@ app.use((req, res) => {
 });
 
 app.use((error, req, res, next) => {
+  // Log enough to find the cause without writing request bodies (passwords, personal data).
+  console.error(`Unhandled error on ${req.method} ${req.originalUrl.split('?')[0]}:`, error);
+  if (res.headersSent) return next(error);
   res.status(500).json({
     message: "Internal server error"
   });

@@ -30,6 +30,7 @@ services:
       PORT: ${BACKEND_PORT:-5000}
       DATABASE_URL: postgres://${POSTGRES_USER:-parcel_nexus_user}:${POSTGRES_PASSWORD:-parcel_nexus_password}@postgres:5432/${POSTGRES_DB:-parcel_nexus}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       EMAIL_ASSET_BASE_URL: ${EMAIL_ASSET_BASE_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -43,8 +44,6 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace_with_a_long_random_access_secret}
-      JWT_RESET_SECRET: ${JWT_RESET_SECRET:-replace_with_a_long_random_reset_secret}
-      JWT_ACTIVATION_SECRET: ${JWT_ACTIVATION_SECRET:-replace_with_a_long_random_activation_secret}
       SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-superadmin@parcelnexus.local}
       SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-ChangeMe_StrongPassword123!}
       SEED_SUPER_ADMIN_FIRST_NAME: ${SEED_SUPER_ADMIN_FIRST_NAME:-System}

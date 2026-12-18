@@ -176,6 +176,42 @@ Docker Compose, apply changes with
 Review the provider's data terms before using real parcel data in a free-tier
 evaluation.
 
+## Production Deployment
+
+Development uses `docker-compose.yml`. A Linux server (Ubuntu VPS with Docker) uses `docker-compose.prod.yml`, which:
+
+- builds the frontend once and serves it with Caddy, which obtains and renews the HTTPS certificate automatically
+- runs the backend in production mode without auto-reload
+- keeps the backend and PostgreSQL off the public internet (only ports 80 and 443 are open)
+- stops with a clear message if a required setting is missing
+
+1. Point your domain's DNS record to the server, and allow ports 80 and 443 in its firewall.
+2. Copy the project and create `.env` on the server. Production also needs:
+
+   ```bash
+   SITE_ADDRESS=parcels.example.com
+   FRONTEND_URL=https://parcels.example.com
+   POSTGRES_PASSWORD=<openssl rand -hex 24>
+   JWT_ACCESS_SECRET=<openssl rand -hex 48>
+   ```
+
+   Use a hex password for PostgreSQL so it is safe inside the database URL.
+
+3. Start the stack. The backend applies pending migrations before accepting requests, and Caddy waits for the backend's database health check. On a new database, seed Super Admin after supplying the `SEED_SUPER_ADMIN_*` values in `.env`:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build --wait
+   docker compose -f docker-compose.prod.yml exec backend npm run db:seed:superadmin
+   ```
+
+   Add `-f docker-compose.vision.yml` after the production file to include Parcel Lens.
+
+   Deploy a committed release that includes both production Dockerfiles, the Caddyfile, the production Compose file, both lockfiles, and the new migration and source files. Building from Git does not include local, untracked files.
+
+Uploaded photos and the database are kept in Docker volumes, so rebuilding or restarting keeps them. Some providers block outgoing email port 587; use an SMTP service that offers port 2525 in that case.
+
+Before upgrading a live deployment, back up PostgreSQL and both upload volumes. Test restoring them together in a separate environment. Before inviting residents, verify activation and reset email delivery, browser push over public HTTPS, and a physical QR handover. Test Parcy and Parcel Lens on the target server if you enable them.
+
 ## Notes And Warnings
 
 - The local automated test suites are not included. Test commands in older

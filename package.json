@@ -12,6 +12,9 @@
     "backend",
     "frontend"
   ],
+  "overrides": {
+    "ws": "^8.23.0"
+  },
   "devDependencies": {
     "concurrently": "^9.1.2"
   }
