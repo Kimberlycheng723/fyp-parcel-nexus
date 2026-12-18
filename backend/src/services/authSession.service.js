@@ -12,12 +12,41 @@ const PHONE_BRANDS = [
   [/^Infinix/i, 'Infinix'], [/^TECNO/i, 'TECNO'], [/^moto/i, 'Motorola'], [/^Nokia/i, 'Nokia']
 ];
 
+// Samsung model codes for common Galaxy phones. The letters after the number only mark the
+// region (SM-S918B, SM-S918U), so the first part of the code is enough. Unlisted codes stay as sent.
+const SAMSUNG_MODELS = {
+  'SM-S938': 'Galaxy S25 Ultra', 'SM-S936': 'Galaxy S25+', 'SM-S931': 'Galaxy S25', 'SM-S937': 'Galaxy S25 Edge',
+  'SM-S928': 'Galaxy S24 Ultra', 'SM-S926': 'Galaxy S24+', 'SM-S921': 'Galaxy S24', 'SM-S721': 'Galaxy S24 FE',
+  'SM-S918': 'Galaxy S23 Ultra', 'SM-S916': 'Galaxy S23+', 'SM-S911': 'Galaxy S23', 'SM-S711': 'Galaxy S23 FE',
+  'SM-S908': 'Galaxy S22 Ultra', 'SM-S906': 'Galaxy S22+', 'SM-S901': 'Galaxy S22',
+  'SM-G998': 'Galaxy S21 Ultra', 'SM-G996': 'Galaxy S21+', 'SM-G991': 'Galaxy S21', 'SM-G990': 'Galaxy S21 FE',
+  'SM-F966': 'Galaxy Z Fold7', 'SM-F766': 'Galaxy Z Flip7',
+  'SM-F956': 'Galaxy Z Fold6', 'SM-F741': 'Galaxy Z Flip6', 'SM-F946': 'Galaxy Z Fold5', 'SM-F731': 'Galaxy Z Flip5',
+  'SM-F936': 'Galaxy Z Fold4', 'SM-F721': 'Galaxy Z Flip4',
+  'SM-A566': 'Galaxy A56', 'SM-A556': 'Galaxy A55', 'SM-A546': 'Galaxy A54', 'SM-A536': 'Galaxy A53',
+  'SM-A366': 'Galaxy A36', 'SM-A356': 'Galaxy A35', 'SM-A346': 'Galaxy A34', 'SM-A336': 'Galaxy A33',
+  'SM-A256': 'Galaxy A25', 'SM-A166': 'Galaxy A16', 'SM-A165': 'Galaxy A16', 'SM-A156': 'Galaxy A15', 'SM-A155': 'Galaxy A15'
+};
+
 export function describePhoneModel(model = '') {
   const code = String(model).replace(/[^\w .+()-]/g, '').trim().slice(0, 40);
   if (!code || code === 'K') return '';
+  const galaxy = SAMSUNG_MODELS[code.toUpperCase().slice(0, 7)];
+  if (galaxy) return `Samsung ${galaxy}`;
   const brand = PHONE_BRANDS.find(([pattern]) => pattern.test(code))?.[1];
   if (!brand) return code;
   return code.toLowerCase().startsWith(brand.toLowerCase()) ? code : `${brand} ${code}`;
+}
+
+// iPhones never tell websites their model, but the iOS version can be read. Since iOS 26, Safari
+// freezes the "iPhone OS 18_x" part, so Safari's own version (which matches iOS) is used instead.
+// Chrome, Firefox and Edge on iPhone still report the real iOS version.
+function appleOsVersion(ua) {
+  if (!/CriOS|FxiOS|EdgiOS/.test(ua)) {
+    const safari = /Version\/(\d+)/.exec(ua)?.[1];
+    if (safari) return safari;
+  }
+  return /(?:iPhone|CPU) OS (\d+)_/.exec(ua)?.[1] || '';
 }
 
 export function describeDevice(agent = '', model = '') {
@@ -25,9 +54,15 @@ export function describeDevice(agent = '', model = '') {
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /(?:Chrome|CriOS)\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   const os = /iPad/.test(ua) ? 'iPadOS' : /iPhone/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Macintosh|Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : null;
   const key = os ? `${browser} on ${os}` : 'Unknown browser';
-  const phone = os === 'Android' ? describePhoneModel(model) : '';
-  // key stays "Chrome on Android" so browsers trusted before this change are still recognised.
-  return { name: phone ? `${phone} · ${key}` : key, key, type: /iPad|Tablet/.test(ua) ? 'TABLET' : /iPhone|Android.*Mobile/.test(ua) ? 'PHONE' : 'COMPUTER' };
+  // Newer Chrome hides the model in its identity text ("Android 10; K"), so it comes from the header.
+  // Older Chrome and some other Android browsers still include it there ("Android 13; SM-S918B Build/...").
+  const uaModel = /Android [\d.]+; (?:SAMSUNG )?([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(ua)?.[1] || '';
+  const phone = os === 'Android' ? describePhoneModel(model || (/^(K|wv|Mobile)$/i.test(uaModel) ? '' : uaModel)) : '';
+  const appleVersion = os === 'iOS' || os === 'iPadOS' ? appleOsVersion(ua) : '';
+  const label = appleVersion ? `${key} ${appleVersion}` : key;
+  // key stays "Chrome on Android" / "Safari on iOS" so browsers trusted before this change are still recognised;
+  // only the shown name gains the phone model or iOS version.
+  return { name: phone ? `${phone} · ${label}` : label, key, type: /iPad|Tablet/.test(ua) ? 'TABLET' : /iPhone|Android.*Mobile/.test(ua) ? 'PHONE' : 'COMPUTER' };
 }
 
 // The user lock makes first-use registration and account-wide revocation atomic.
@@ -59,14 +94,18 @@ export async function listActiveSessions(userId, currentId) {
   return result.rows.map(row => ({ ...row, is_current: row.session_id === currentId }));
 }
 
-export async function revokeOwnSession(userId, sessionId, { forgetBrowser = false } = {}) {
+export async function revokeOwnSession(userId, sessionId, { forgetBrowser = false, currentSessionId = null } = {}) {
   if (forgetBrowser) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       await client.query('SELECT user_id FROM users WHERE user_id=$1 FOR UPDATE', [userId]);
       const revoked = await client.query('UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND session_id=$2 AND revoked_at IS NULL RETURNING recognized_browser_id', [userId, sessionId]);
-      if (revoked.rows[0]?.recognized_browser_id) await client.query('UPDATE recognized_browsers SET revoked_at=NOW() WHERE user_id=$1 AND recognized_browser_id=$2', [userId, revoked.rows[0].recognized_browser_id]);
+      const browserId = revoked.rows[0]?.recognized_browser_id;
+      // An old session from the browser in use now must not make that browser look new at its next sign-in.
+      const current = browserId && currentSessionId ? (await client.query(
+        'SELECT recognized_browser_id FROM auth_sessions WHERE user_id=$1 AND session_id=$2', [userId, currentSessionId])).rows[0] : null;
+      if (browserId && current?.recognized_browser_id !== browserId) await client.query('UPDATE recognized_browsers SET revoked_at=NOW() WHERE user_id=$1 AND recognized_browser_id=$2', [userId, browserId]);
       await client.query('COMMIT');
       return revoked.rowCount > 0;
     } catch (error) { await client.query('ROLLBACK'); throw error; }

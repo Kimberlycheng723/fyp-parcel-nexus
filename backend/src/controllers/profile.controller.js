@@ -163,7 +163,7 @@ export async function updateOwnProfile(req, res) {
 }
 
 export async function requestOwnEmailChange(req, res) {
-  const { email } = req.body;
+  const { email, currentPassword } = req.body;
 
   if (isBlank(email)) {
     return res.status(400).json({
@@ -173,10 +173,16 @@ export async function requestOwnEmailChange(req, res) {
 
   const result = await requestEmailChange({
     userId: req.user.user_id,
-    email
+    email,
+    currentPassword
   });
 
   if (result.error) {
+    if (result.error === "CURRENT_PASSWORD_REQUIRED" || result.error === "INVALID_CURRENT_PASSWORD") {
+      const message = result.error === "CURRENT_PASSWORD_REQUIRED"
+        ? "Enter your current password." : "Current password is incorrect.";
+      return res.status(400).json({ message, fieldErrors: { currentPassword: message } });
+    }
     const response = updateProfileErrorResponse(result);
     return res.status(response.status).json(response.body);
   }
@@ -230,6 +236,6 @@ export async function changePassword(req, res) {
   }
 
   return res.json({
-    message: "Password changed successfully. Please use the new password for your next login."
+    message: "Password changed successfully. Please use the new password the next time you sign in."
   });
 }

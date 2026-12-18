@@ -1,10 +1,14 @@
 import { formatParcelTableDateTime } from './parcelTableDateTime.js';
 
+// Stored names look like "Safari on iOS 26" or "Samsung Galaxy S23 Ultra · Chrome on Android".
+// Shown as "iPhone (iOS 26) · Safari" or "Samsung Galaxy S23 Ultra · Chrome".
 export function accountDeviceTitle(session) {
-  const match = /^(Chrome|Safari|Firefox|Edge|Browser) on (.+)$/.exec(session.device_name || '');
+  const match = /^(?:(.+) · )?(Chrome|Safari|Firefox|Edge|Browser) on (\S+)(?: (\d+))?$/.exec(session.device_name || '');
   if (!match) return session.device_name || 'Unknown browser';
+  const [, model, browser, os, version] = match;
   const devices = { Windows: 'Windows computer', macOS: 'Mac', iOS: 'iPhone', iPadOS: 'iPad', Android: session.device_type === 'TABLET' ? 'Android tablet' : 'Android phone', Linux: 'Linux computer' };
-  return `${devices[match[2]] || match[2]} · ${match[1]}`;
+  const device = model || devices[os] || os;
+  return `${version ? `${device} (${os} ${version})` : device} · ${browser}`;
 }
 
 export function accountDeviceActivity(session, now = Date.now()) {

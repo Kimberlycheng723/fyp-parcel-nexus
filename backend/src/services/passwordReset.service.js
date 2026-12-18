@@ -6,7 +6,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
 import { generateSecureToken, hashToken } from "../utils/token.js";
 import { revokeAllSessions } from './authSession.service.js';
 import { disconnectAuthSessions } from '../realtime/socket.js';
-import { deliverPersistedNotification, persistAccountSecurityNotice } from './notification.service.js';
+import { deliverNotificationsInBackground, persistAccountSecurityNotice } from './notification.service.js';
 
 const RESET_TOKEN_EXPIRY_MINUTES = 15;
 const FORGOT_PASSWORD_MESSAGE =
@@ -235,6 +235,6 @@ export async function resetPassword({ token, newPassword, device }) {
     client.release();
   }
   disconnectAuthSessions(resetUserId);
-  await deliverPersistedNotification(notice);
+  deliverNotificationsInBackground(notice, 'password reset');
   return { success: true };
 }

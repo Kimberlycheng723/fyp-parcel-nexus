@@ -289,10 +289,10 @@ export function sendPasswordResetLink(email) {
   });
 }
 
-export function requestProfileEmailChange(email) {
+export function requestProfileEmailChange(email, currentPassword) {
   return apiRequest("/profile/email-change/request", {
     method: "POST",
-    body: { email }
+    body: { email, currentPassword }
   });
 }
 

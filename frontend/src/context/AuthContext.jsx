@@ -9,11 +9,12 @@ import { acquireRealtimeSocket, pauseRealtimeSocket, releaseRealtimeSocket } fro
 import { assertCurrentAuthAccount, bindAuthAccount, browserAuthToken, publishBrowserAuth, readBrowserAuth,
   requestBrowserAuthToken, subscribeBrowserAuth } from '../services/authTabSync.js';
 import { AccountChangedDialog } from '../components/AccountChangedDialog.jsx';
+import { stopLocalBrowserPush } from '../services/browserPush.js';
 
 const AuthContext = createContext(null);
 const SESSION_NOTICE_KEY = "parcel_nexus_session_notice";
 const SESSION_EXPIRED_EVENT = "parcel-nexus-session-expired";
-export const SESSION_EXPIRED_MESSAGE = "You\u2019ve been logged out. Please log in again to continue.";
+export const SESSION_EXPIRED_MESSAGE = "You\u2019ve been signed out. Please sign in again to continue.";
 export const OTHER_TAB_SIGNED_OUT_MESSAGE = 'You were signed out in another tab.';
 
 function decodeJwtPayload(tokenValue) {
@@ -168,15 +169,26 @@ export function AuthProvider({ children }) {
   async function logout() {
     const referenceId = clearTraceSession();
     if (referenceId) void manageParcelTraceReference(referenceId, 'DELETE').catch(() => {});
+    await stopLocalBrowserPush().catch(() => {});
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
     try {
       await apiRequest("/auth/logout", {
-        method: "POST"
+        method: "POST", signal: controller.signal
       });
     } catch (error) {
       // Clear this browser even when the server cannot be reached.
+      if (error.status === 0 || error.name === 'AbortError') {
+        void stopLocalBrowserPush({ unsubscribe: true }).catch(() => {});
+      }
+    } finally {
+      window.clearTimeout(timeout);
     }
 
-    if (clearSession()) navigate("/login");
+    if (clearSession()) {
+      void stopLocalBrowserPush().catch(() => {});
+      navigate("/login");
+    }
   }
 
   useEffect(() => {

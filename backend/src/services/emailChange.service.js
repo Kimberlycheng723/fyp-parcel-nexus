@@ -7,7 +7,7 @@ import {
   sendEmailChangeVerificationEmail
 } from "./email.service.js";
 import { AUDIT_ACTIONS, recordAuditLog } from "./audit.service.js";
-import { deliverPersistedNotification, persistAccountSecurityNotice } from "./notification.service.js";
+import { deliverNotificationsInBackground, persistAccountSecurityNotice } from "./notification.service.js";
 
 // A self-service change is confirmed straight away by the person at the screen.
 // A change made by management may reach the resident later, so its link lasts longer.
@@ -122,10 +122,11 @@ export async function sendEmailChangeMessages({ request, rawToken, notifyCurrent
     verificationLink: buildEmailChangeVerificationLink(rawToken),
     source: request.source
   }));
-  const currentEmailNotice = notifyCurrentEmail
+  const currentEmailNotice = notifyCurrentEmail && (verification.sent || request.source === "MANAGEMENT")
     ? await safely(() => sendEmailChangeRequestedEmail({
       to: request.previous_email,
-      maskedNewEmail: maskedLoginEmail(request.new_email)
+      maskedNewEmail: maskedLoginEmail(request.new_email),
+      source: request.source
     }))
     : null;
   return { verification, currentEmailNotice };
@@ -197,6 +198,6 @@ export async function confirmEmailChangeRequest({ token }) {
   } finally {
     client.release();
   }
-  await deliverPersistedNotification(notice);
+  deliverNotificationsInBackground(notice, 'email changed');
   return { message: "Email address verified and updated successfully." };
 }

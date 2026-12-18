@@ -214,6 +214,11 @@
   min-width: 128px;
 }
 
+.profile-email-confirm-form .profile-field input { margin-top: 6px; }
+.profile-email-confirm-form .auth-field-error { margin-bottom: 0; color: var(--workspace-status-overdue); }
+.profile-email-confirm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
+.profile-email-confirm-actions button { min-width: 0; min-height: 42px; padding-inline: 10px; white-space: normal; }
+
 .coming-later {
   color: var(--workspace-dark-muted, #8a929b) !important;
   font-size: var(--font-size-secondary) !important;
@@ -253,7 +258,7 @@
   padding: 16px 18px;
 }
 
-.typed-preference-heading h3 {
+.typed-preference-heading :is(h3, h4) {
   margin: 1px 0 4px;
   color: var(--workspace-dark-ink, #17202a);
   font-size: var(--font-size-body);
@@ -392,6 +397,7 @@
 
 .toggle.on::after {
   left: 20px;
+  background: var(--switch-thumb-on);
 }
 
 .toggle:focus-visible {
@@ -588,9 +594,9 @@
 .account-settings-page .typed-preference-list { grid-column: 2; padding: 0; gap: 20px; }
 .account-settings-page .typed-preference-row { border: 0; border-radius: 0; background: transparent; }
 .account-settings-page .typed-preference-heading { padding: 0 0 8px; background: transparent; border: 0; }
-.account-settings-page .typed-preference-heading h3 { font-size: 14px; font-weight: 500; }
+.account-settings-page .typed-preference-heading :is(h3, h4) { font-size: 14px; font-weight: 500; }
 .account-settings-page .typed-preference-heading p { color: var(--workspace-muted); }
-.account-settings-page .preference-channel-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0; }
+.account-settings-page .preference-channel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0; }
 .account-settings-page .preference-channel { background: transparent; padding: 10px 0; border-bottom: 1px solid var(--workspace-border); }
 .account-settings-page .preference-channel > span { font-size: 12px; }
 .account-settings-page .preference-channel small { letter-spacing: 0; text-transform: none; font-weight: 400; }
@@ -600,7 +606,7 @@
 .account-settings-page .local-save-message { color: var(--workspace-status-collected); }
 .account-settings-page .local-save-message.error { color: var(--workspace-status-overdue); }
 .account-settings-page .save-preferences-button:not(:disabled) { background: var(--workspace-accent); border-color: var(--workspace-accent); }
-.account-settings-page .toggle::after { background: #fff; }
+.account-settings-page .toggle::after { background: var(--switch-thumb-on); }
 .account-theme-options { display: flex; gap: 12px; border: 0; padding: 0; margin: 0; }
 .account-theme-options legend { margin-bottom: 12px; font-size: 14px; }
 .account-theme-options label { display: flex; align-items: center; gap: 10px; min-width: 120px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--workspace-border); border-radius: 6px; font-size: 13px; cursor: pointer; }
@@ -608,7 +614,7 @@
 .account-theme-options .is-selected { background: var(--workspace-accent-soft); border-color: var(--workspace-accent); }
 .account-confirm-backdrop { z-index: 160; }
 .account-confirm-dialog { width: min(420px, calc(100vw - 32px)); padding: 24px; border-radius: 8px; border: 1px solid var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-ink); }
-.account-confirm-dialog h2 { font-size: 18px; font-weight: 600; margin: 16px 0 10px; }
+.account-confirm-dialog h2 { font-size: var(--font-size-heading-section); font-weight: 600; margin: 16px 0 10px; }
 .account-confirm-dialog p { color: var(--workspace-muted); font-size: 14px; line-height: 1.6; }
 .account-confirm-dialog > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 .account-error, .account-photo-section .account-error { color: var(--workspace-status-overdue, #b4233b); font-size: 13px; }
@@ -622,4 +628,52 @@
   .account-settings-page .preference-channel .toggle { grid-column: 1; grid-row: auto; }
   .account-profile-page .card-heading { flex-direction: row; }
   .account-profile-page .card-heading .secondary-button { width: auto; }
+}
+
+/* Shown when push is allowed for some notification types but this browser is not subscribed.
+   Same light-blue information style as the notices in Accounts. */
+.browser-push-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px 14px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--workspace-accent-soft);
+}
+
+.browser-push-notice > div { flex: 1; min-width: 0; }
+
+.browser-push-notice strong {
+  display: block;
+  color: var(--workspace-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.browser-push-notice p {
+  margin: 2px 0 0;
+  color: var(--workspace-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.browser-push-notice button { flex: 0 0 auto; }
+
+@media (max-width: 599px) {
+  .browser-push-notice { flex-wrap: wrap; }
+  .browser-push-notice button { width: 100%; justify-content: center; }
+}
+
+/* Notification preference groups (Parcels, Issues, Security). */
+.preference-group { display: grid; gap: inherit; min-width: 0; }
+.preference-group + .preference-group { margin-top: 12px; }
+.preference-group-title {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--workspace-border);
+  color: var(--workspace-ink);
+  font-size: 15px;
+  font-weight: 600;
 }

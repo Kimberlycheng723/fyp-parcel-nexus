@@ -6,6 +6,7 @@ import { apiRequest } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ProfilePhotoCropDialog } from './ProfilePhotoCropDialog.jsx';
 import { useProfilePhoto } from '../hooks/useProfilePhoto.js';
+import { isIssuePhoto, ISSUE_PHOTO_ACCEPT, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 
 export function ProfileAvatar({ profile, className = '', fallback }) {
   const { token, user } = useAuth();
@@ -67,7 +68,7 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
   }
   async function save(file) {
     if (busy || !file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) { setError('Choose a JPG or PNG photo smaller than 2 MB.'); return; }
+    if (!isIssuePhoto(file) || !file.size || file.size > 5 * 1024 * 1024) { setError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`); return; }
     setBusy(true); setError('');
     try {
       const body = new FormData(); body.append('photo', file);
@@ -82,11 +83,11 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
     <div className="account-photo-controls"><div className="profile-photo-preview"><ProfileAvatar profile={profile} className="account-avatar-large" />
       {panel && <button ref={editButton} type="button" className="profile-camera-button" aria-label="Edit profile photo" title="Edit profile photo" aria-haspopup={hasPhoto ? 'menu' : undefined} aria-expanded={hasPhoto ? menuOpen : undefined} aria-controls={hasPhoto ? menuId : undefined} disabled={busy} onClick={editPhoto}><Pencil size={17} aria-hidden="true" /></button>}
       </div>
-      <input ref={input} type="file" accept="image/jpeg,image/png" aria-label="Upload profile photo" hidden onChange={event => {
+      <input ref={input} type="file" accept={ISSUE_PHOTO_ACCEPT} aria-label="Upload profile photo" hidden onChange={event => {
         const file = event.target.files[0]; event.target.value = '';
         if (!file || busy) return;
         setError('');
-        if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) { setError('Choose a JPG or PNG photo smaller than 2 MB.'); return; }
+        if (!isIssuePhoto(file) || !file.size || file.size > 5 * 1024 * 1024) { setError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`); return; }
         setSelectedPhoto(file);
       }} />
       <div className="profile-photo-information">{panel && <div className="profile-photo-identity"><strong>{name}</strong><span>{profile.email}</span></div>}<button type="button" className="dispute-secondary-button profile-change-photo" aria-busy={busy} disabled={busy} onClick={() => input.current?.click()}>{!panel && <Pencil size={16} aria-hidden="true" />}{panel ? 'Change Photo' : 'Upload Photo'}</button></div>
@@ -102,8 +103,8 @@ export function ProfilePhoto({ profile, onUpdated, panel = false, overview = fal
         items[next]?.focus();
       }
     }}>
-      <button type="button" role="menuitem" onClick={() => { dismissMenu(); input.current?.click(); }}><ImagePlus size={16} aria-hidden="true" />Change photo</button>
-      <button type="button" role="menuitem" className="profile-photo-menu-remove" onClick={removePhoto}><Trash2 size={16} aria-hidden="true" />Remove photo</button>
+      <button type="button" role="menuitem" onClick={() => { dismissMenu(); input.current?.click(); }}><ImagePlus size={16} aria-hidden="true" />Change Photo</button>
+      <button type="button" role="menuitem" className="profile-photo-menu-remove" onClick={removePhoto}><Trash2 size={16} aria-hidden="true" />Remove Photo</button>
     </div>, menuHost)}
     {selectedPhoto && <ProfilePhotoCropDialog file={selectedPhoto} busy={busy} uploadError={error} onCancel={() => { setSelectedPhoto(null); setError(''); }} onSave={save} />}
   </section>;

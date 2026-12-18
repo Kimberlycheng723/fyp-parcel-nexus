@@ -12,7 +12,7 @@ import { comparePassword, hashPassword } from "../utils/password.js";
 import { validatePasswordStrength } from "../utils/passwordValidation.js";
 import { isValidEmail } from "../utils/userValidation.js";
 import { AUDIT_ACTIONS, recordAuditLog, recordAuditLogSafely } from "./audit.service.js";
-import { deliverPersistedNotification, persistAccountSecurityNotice } from './notification.service.js';
+import { deliverNotificationsInBackground, persistAccountSecurityNotice } from './notification.service.js';
 
 const PROFILE_COLUMNS = `
   u.user_id,
@@ -172,7 +172,11 @@ async function isEmailUsedByAnotherUser(email, userId, client = pool) {
   return Boolean(emailResult.rows[0]);
 }
 
-export async function requestEmailChange({ userId, email }) {
+export async function requestEmailChange({ userId, email, currentPassword }) {
+  if (typeof currentPassword !== "string" || !currentPassword.trim()) {
+    return { error: "CURRENT_PASSWORD_REQUIRED" };
+  }
+
   const currentProfile = await getProfileByUserId(userId);
 
   if (!currentProfile) {
@@ -200,6 +204,11 @@ export async function requestEmailChange({ userId, email }) {
       message: "This is already your registered email address.",
       unchanged: true
     };
+  }
+
+  const credentials = await pool.query("SELECT password_hash FROM users WHERE user_id = $1", [userId]);
+  if (!(await comparePassword(currentPassword, credentials.rows[0]?.password_hash))) {
+    return { error: "INVALID_CURRENT_PASSWORD" };
   }
 
   if (await isEmailUsedByAnotherUser(normalizedEmail, userId)) {
@@ -237,7 +246,7 @@ export async function requestEmailChange({ userId, email }) {
     client.release();
   }
 
-  const { verification } = await sendEmailChangeMessages(opened);
+  const { verification } = await sendEmailChangeMessages({ ...opened, notifyCurrentEmail: true });
   if (!verification.sent) {
     // Nothing reached the new address, so the request is withdrawn rather than left pending.
     await cancelOpenEmailChange(userId);
@@ -315,7 +324,7 @@ export async function changeOwnPassword({ userId, currentPassword, newPassword, 
   if (audit?.auditLog) {
     try {
       const notice = await persistAccountSecurityNotice({ recipientUserId: userId, type: 'PASSWORD_CHANGED', auditLog: audit.auditLog });
-      await deliverPersistedNotification(notice);
+      deliverNotificationsInBackground(notice, 'password changed');
     } catch {
       console.error('Unable to save password change notification.');
     }

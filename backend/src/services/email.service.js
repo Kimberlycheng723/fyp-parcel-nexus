@@ -174,11 +174,16 @@ export function sendEmailChangeVerificationEmail({ to, verificationLink, source 
     note: "This verification link expires in 30 minutes. Didn't ask for this change? No worries. Simply ignore this message, and your current email address will stay the same." });
 }
 
-// Sent to the current address when management requests a change, so the account holder can object.
-export function sendEmailChangeRequestedEmail({ to, maskedNewEmail }) {
+// This notice never contains a verification link.
+export function sendEmailChangeRequestedEmail({ to, maskedNewEmail, source }) {
   return sendAccountEmail({ to, title: 'Email change requested', asset: 'verify-email',
-    message: brand => `Your condominium management office has requested to change the sign-in email for your ${brand} account to ${maskedNewEmail}. Your current email address and password keep working until the new address is verified.`,
-    note: "Didn't ask for this change? Please contact your condominium management office." });
+    message: brand => {
+      const request = source === 'MANAGEMENT'
+        ? `Your condominium management office has requested to change the sign-in email for your ${brand} account to ${maskedNewEmail}.`
+        : `A change to the sign-in email for your ${brand} account was requested.`;
+      return `${request} Keep using your current email and password until the new address is verified.`;
+    },
+    note: "If you weren't expecting this change, contact your condominium management office immediately." });
 }
 
 export async function sendNotificationEmail({ to, name, title, message, group, actionPath, actionLabel, required }) {

@@ -2,21 +2,23 @@ import multer from 'multer';
 import { pool } from '../db/pool.js';
 import { getProfileByUserId } from '../services/profile.service.js';
 import { emitProfilePhotoChanged } from '../realtime/socket.js';
+import { COLLECTION_PHOTO_LIMIT, validateCollectionPhoto } from '../utils/collectionVerification.js';
+
+const INVALID_PHOTO_MESSAGE = 'Choose a valid JPG, JPEG, PNG or WebP photo up to 5 MB.';
 
 function photoChanged(profile) {
   emitProfilePhotoChanged(profile);
 }
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 0 } }).single('photo');
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: COLLECTION_PHOTO_LIMIT, files: 1, fields: 0 } }).single('photo');
 export function uploadProfilePhoto(req, res, next) {
-  upload(req, res, error => error ? res.status(400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'Choose a photo smaller than 2 MB.' : 'Upload one JPG or PNG photo.' }) : next());
+  upload(req, res, error => error ? res.status(400).json({ message: error.code === 'LIMIT_FILE_SIZE' ? 'Choose a photo up to 5 MB.' : INVALID_PHOTO_MESSAGE }) : next());
 }
 export async function saveProfilePhoto(req, res) {
-  const file = req.file, buffer = file?.buffer;
-  const png = buffer?.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
-  const jpg = buffer?.length >= 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255;
-  if (!buffer || !((file.mimetype === 'image/png' && png) || (file.mimetype === 'image/jpeg' && jpg))) return res.status(400).json({ message: 'Choose a valid JPG or PNG photo.' });
-  await pool.query('UPDATE users SET profile_photo=$2,profile_photo_type=$3,profile_photo_updated_at=clock_timestamp() WHERE user_id=$1', [req.user.user_id, buffer, png ? 'image/png' : 'image/jpeg']);
+  // Same checks as collection photos: real JPG, PNG or WebP content, up to 5 MB.
+  const photo = await validateCollectionPhoto(req.file);
+  if (photo.error) return res.status(400).json({ message: INVALID_PHOTO_MESSAGE });
+  await pool.query('UPDATE users SET profile_photo=$2,profile_photo_type=$3,profile_photo_updated_at=clock_timestamp() WHERE user_id=$1', [req.user.user_id, req.file.buffer, photo.mime]);
   const profile = await getProfileByUserId(req.user.user_id);
   photoChanged(profile);
   return res.json({ profile });

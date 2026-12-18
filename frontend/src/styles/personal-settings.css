@@ -111,7 +111,7 @@ html[data-workspace-theme="dark"] .profile-email-status.is-new { color: #94bdff;
 .email-verification-confetti i:nth-child(4) { --x: 76px; --y: 60px; --turn: -60deg; }
 .email-verification-confetti i:nth-child(5) { --x: -12px; --y: -84px; --turn: 75deg; background: #d7a43d; }
 .email-verification-confetti i:nth-child(6) { --x: 44px; --y: -78px; --turn: -160deg; background: #d076aa; }
-.email-verification-dialog h2 { margin: 0 0 10px; color: var(--workspace-ink); font: 600 20px/1.35 var(--font-body); }
+.email-verification-dialog h2 { margin: 0 0 10px; color: var(--workspace-ink); font: 600 var(--font-size-heading-section)/1.35 var(--font-body); }
 .email-verification-dialog p { margin: 0; color: var(--workspace-muted); font: 400 14px/1.7 var(--font-body); overflow-wrap: anywhere; }
 .email-verification-dialog strong { color: var(--workspace-ink); font-weight: 500; }
 @keyframes verification-envelope { from { opacity: 0; transform: translateY(12px) scale(.92); } to { opacity: 1; transform: none; } }
@@ -165,11 +165,9 @@ html[data-workspace-theme="dark"] .profile-email-status.is-new { color: #94bdff;
 .personal-settings-dialog .account-signout-everywhere { margin-top: 16px; color: var(--workspace-status-overdue); font-size: 13px; }
 .personal-settings-dialog #account-panel-notifications .settings-card { padding: 0; }
 .personal-settings-dialog .typed-preference-list { gap: 28px; padding: 0; }
-.push-device-setup { margin-top: 20px; }
-.push-device-status:empty { margin: 0; }
 .personal-settings-dialog .typed-preference-row { overflow: visible; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .personal-settings-dialog .typed-preference-heading { padding: 0 0 12px; border: 0; background: transparent; }
-.personal-settings-dialog .typed-preference-heading h3 { margin: 0 0 4px; color: var(--workspace-ink); font-size: 15px; font-weight: 600; }
+.personal-settings-dialog .typed-preference-heading :is(h3, h4) { margin: 0 0 4px; color: var(--workspace-ink); font-size: 15px; font-weight: 600; }
 .personal-settings-dialog .typed-preference-heading p { margin: 0; color: var(--workspace-muted); font-size: 13px; line-height: 1.6; }
 .personal-settings-dialog .preference-channel-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); }
 .personal-settings-dialog .preference-channel { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px; min-height: 60px; padding: 10px 0; border: 0; background: transparent; }
@@ -184,7 +182,7 @@ html[data-workspace-theme="dark"] .profile-email-status.is-new { color: #94bdff;
 .personal-settings-dialog .save-preferences-button { min-height: 40px; font: 500 13px/1.5 var(--font-body); }
 .personal-settings-dialog .local-save-message { font-size: 13px; }
 .personal-settings-dialog .password-modal { border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); box-shadow: none; }
-.personal-settings-dialog .password-modal h2 { font: 600 20px/1.4 var(--font-body); }
+.personal-settings-dialog .password-modal h2 { font: 600 var(--font-size-heading-section)/1.4 var(--font-body); }
 .personal-settings-dialog .password-email-copy > span { border-radius: 6px; background: var(--workspace-search); font-size: 13px; font-weight: 400; }
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .personal-settings-backdrop { padding: 0; background: var(--workspace-surface); }

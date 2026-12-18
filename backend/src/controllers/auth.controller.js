@@ -120,7 +120,7 @@ function passwordResetErrorResponse(result) {
 }
 
 export async function login(req, res) {
-  const { email, password, remember } = req.body;
+  const { email, password, remember } = req.body || {};
 
   if (isBlank(email) || isBlank(password)) {
     return res.status(400).json({
@@ -150,7 +150,7 @@ export async function login(req, res) {
     entityType: "AUTH_SESSION",
     entityId: result.user.user_id,
     entityReference: result.user.email,
-    description: `${result.user.role} account ${result.user.email} logged in.`,
+    description: `${result.user.role} account ${result.user.email} signed in.`,
     metadata: { account_role: result.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
 
@@ -177,12 +177,12 @@ export async function activate(req, res) {
   }
 
   return res.json({
-    message: "Account activated successfully. You can now log in."
+    message: "Account activated successfully. You can now sign in."
   });
 }
 
 export async function forgotPassword(req, res) {
-  const { email } = req.body;
+  const { email } = req.body || {};
 
   if (isBlank(email)) {
     return res.status(400).json({
@@ -192,7 +192,7 @@ export async function forgotPassword(req, res) {
 
   const result = await createPasswordResetToken({ email });
 
-  return res.json(result);
+  return res.json({ message: result.message });
 }
 
 export async function resetPasswordWithToken(req, res) {
@@ -212,7 +212,7 @@ export async function resetPasswordWithToken(req, res) {
   }
 
   return res.json({
-    message: "Password reset successfully. You can now log in with the new password."
+    message: "Password reset successfully. You can now sign in with the new password."
   });
 }
 
@@ -239,11 +239,11 @@ export async function logout(req, res) {
     entityType: "AUTH_SESSION",
     entityId: req.user.user_id,
     entityReference: req.user.email,
-    description: `${req.user.role} account ${req.user.email} logged out.`,
+    description: `${req.user.role} account ${req.user.email} signed out.`,
     metadata: { account_role: req.user.role, device: describeDevice(req.get('user-agent'), req.get('x-device-model')).name }
   });
   return res.json({
-    message: "Logout successful. Please remove the access token on the client."
+    message: "You have been signed out."
   });
 }
 
@@ -272,8 +272,8 @@ export async function logoutAll(req, res) {
 export async function logoutDevice(req, res) {
   const id = req.params.sessionId?.toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return res.status(400).json({ message: 'Choose a valid device session.' });
-  if (id === req.sessionId) return res.status(400).json({ message: 'Use Log out to sign out of this device.' });
-  if (!await revokeOwnSession(req.user.user_id, id, { forgetBrowser: true })) return res.status(404).json({ message: 'This device session is no longer active.' });
+  if (id === req.sessionId) return res.status(400).json({ message: 'Use Sign Out in the account menu to sign out of this device.' });
+  if (!await revokeOwnSession(req.user.user_id, id, { forgetBrowser: true, currentSessionId: req.sessionId })) return res.status(404).json({ message: 'This device session is no longer active.' });
   disconnectAuthSessions(req.user.user_id, id);
   await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.DEVICE_SIGNED_OUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
     description: 'Signed out another device.', metadata: { scope: 'One other device', session_count: 1, device_session_id: id, account_role: req.user.role } });
