@@ -195,13 +195,6 @@
   justify-content: center;
 }
 
-.dashboard-toast {
-  position: fixed;
-  top: 24px;
-  right: 28px;
-  z-index: 80;
-}
-
 .dashboard-modal-overlay {
   position: fixed;
   inset: 0;

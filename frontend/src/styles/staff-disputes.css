@@ -172,11 +172,6 @@
 .staff-dispute-card:focus-visible { border-color: var(--workspace-dark-border, #b9c8d5); box-shadow: 0 8px 20px rgba(20, 31, 43, 0.08); transform: translateY(-1px); outline: 0; }
 .staff-dispute-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--workspace-dark-muted, #87929e); font-size: var(--font-size-badge); font-weight: var(--weight-bold); }
 .staff-dispute-card-heading svg { flex: 0 0 auto; color: var(--workspace-dark-muted, #9aa4ae); }
-.staff-dispute-card-tags { display: flex; min-width: 0; align-items: center; gap: 6px; margin-top: 9px; }
-.staff-dispute-card-tags > span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; border-radius: 999px; background: var(--workspace-dark-soft, #edf2f7); color: var(--workspace-dark-muted, #516577); padding: 4px 7px; font-size: var(--font-size-badge); font-weight: var(--weight-bold); text-transform: uppercase; }
-.staff-dispute-card-tags .issue-stolen { background: var(--workspace-dark-soft, #fff0ef); color: #a33d37; }
-.staff-dispute-card-tags .issue-damaged { background: #fff5de; color: #8c6213; }
-.staff-dispute-card-tags .issue-wrong_recipient { background: var(--workspace-accent-soft); color: var(--workspace-nav-accent); }
 .staff-dispute-tracking { display: block; overflow: hidden; margin-top: 11px; color: var(--workspace-dark-ink, #1f2a35); font-family: var(--font-body); font-variant-numeric: tabular-nums; font-size: var(--font-size-label); text-overflow: ellipsis; white-space: nowrap; }
 .staff-dispute-card-details { display: grid; gap: 5px; margin: 11px 0 0; }
 .staff-dispute-card-details div { display: grid; min-width: 0; grid-template-columns: 52px minmax(0, 1fr); gap: 7px; }

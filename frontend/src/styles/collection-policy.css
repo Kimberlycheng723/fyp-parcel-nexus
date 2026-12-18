@@ -38,7 +38,7 @@
 .assistant-settings-switch { appearance: none; position: relative; width: 48px; height: 28px; flex-shrink: 0; margin: 0; border: 1px solid var(--workspace-border-hover); border-radius: 14px; background: var(--workspace-search); cursor: pointer; }
 .assistant-settings-switch::after { content: ''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; border-radius: 50%; background: var(--workspace-muted); }
 .assistant-settings-switch:checked { background: var(--workspace-accent); border-color: var(--workspace-accent); }
-.assistant-settings-switch:checked::after { left: 23px; background: var(--workspace-surface); }
+.assistant-settings-switch:checked::after { left: 23px; background: var(--switch-thumb-on); }
 .resident-assistant-settings footer { margin-top: 0; }
 .condominium-information-field { display: grid; grid-template-columns: minmax(0, min(25%, 230px)) minmax(0, 440px); gap: 22px; align-items: start; border-top: 1px solid var(--workspace-border); padding: 22px 0; font: var(--type-body); }
 .condominium-information-field label { display: block; }
@@ -55,6 +55,9 @@
 .settings-footer-meta-empty { position: absolute; }
 .settings-save-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .system-settings-form-footer svg { display: none; }
+/* Footer icons are hidden on desktop, except the tick on "Saved", which confirms the save like the other settings pages. */
+.system-settings-form-footer button[data-saved="true"] { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.system-settings-form-footer button[data-saved="true"] svg { display: block; flex: none; }
 @media (min-width: 600px) and (not ((max-height: 500px) and (hover: none) and (pointer: coarse))) {
   :is(.collection-policy-value, .condominium-information-field) input { font-size: var(--font-size-control); }
   .collection-policy-reminders > .collection-policy-row:first-child { padding-block-start: 0; }

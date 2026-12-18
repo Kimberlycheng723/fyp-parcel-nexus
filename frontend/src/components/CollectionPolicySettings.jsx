@@ -1,9 +1,10 @@
 import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 import { LoadingSkeleton } from './Spinner.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Info, RefreshCw, X } from 'lucide-react';
+import { Check, Info, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
 import '../styles/collection-policy.css';
+import { useSaveFeedback } from '../hooks/useSaveFeedback.js';
 
 const labels = ['First reminder', 'Second reminder', 'Third reminder'];
 const defaultDays = [0, 3, 7];
@@ -15,11 +16,11 @@ export function CollectionPolicySettings() {
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const saveFeedback = useSaveFeedback();
   const pending = useRef(false);
   const dirty = Boolean(policy && JSON.stringify(form) !== JSON.stringify(editable(policy)));
   async function load(signal) {
-    setLoading(true); setError(''); setConflict(false); setSaved(false);
+    setLoading(true); setError(''); setConflict(false); saveFeedback.clearSaved();
     try {
       const result = await apiRequest('/collection-policy', { signal });
       if (!signal?.aborted) { setPolicy(result.policy); setForm(editable(result.policy)); }
@@ -32,7 +33,7 @@ export function CollectionPolicySettings() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
-  function change(next) { setForm(next); setError(''); setSaved(false); }
+  function change(next) { setForm(next); setError(''); saveFeedback.clearSaved(); }
   const wholeDays = (day, min = 0) => /^\d+$/.test(day) && Number(day) >= min && Number(day) <= 365;
   const collectionValid = form && wholeDays(form.collection_days, 1);
   const reminderErrors = form?.reminder_days.map((day, index, days) => {
@@ -50,7 +51,7 @@ export function CollectionPolicySettings() {
       const result = await apiRequest('/collection-policy', { method: 'PUT', body: {
         collection_days: Number(form.collection_days), reminder_days: form.reminder_days.map(day => day === null ? null : Number(day)), version: policy.version
       } });
-      setPolicy(result.policy); setForm(editable(result.policy)); setConflict(false); setSaved(true);
+      setPolicy(result.policy); setForm(editable(result.policy)); setConflict(false); saveFeedback.markSaved();
     } catch (failure) { setError(failure.message); setConflict(failure.status === 409); }
     finally { pending.current = false; setSaving(false); }
   }
@@ -87,10 +88,10 @@ export function CollectionPolicySettings() {
         <footer className="system-settings-form-footer">
           <span className={!policy.updated_by ? 'settings-footer-meta-empty' : undefined}>
             {policy.updated_by && `Last updated: ${formatParcelTableDateTime(policy.updated_at)} by ${policy.updated_by_name || 'Admin'}`}
-            <span className="settings-save-status" role="status">{saved ? 'Changes saved.' : ''}</span>
+            <span className="settings-save-status" role="status">{saveFeedback.saved ? 'Changes saved.' : ''}</span>
           </span>
-          <div><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => { setForm(editable(policy)); setError(''); }}><X size={16} aria-hidden="true" />Cancel</button>
-            <button className="dark-action-button" data-unsaved-save type="submit" aria-busy={saving} disabled={!dirty || !valid || saving}><Check size={16} aria-hidden="true" />Save Changes</button></div></footer>
+          <div><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => { setForm(editable(policy)); setError(''); }}>Cancel</button>
+            <button className="dark-action-button" data-unsaved-save data-saved={saveFeedback.saved} type="submit" aria-busy={saving} disabled={!dirty || !valid || saving}>{saveFeedback.saved ? <><Check size={16} aria-hidden="true" />Saved</> : 'Save Changes'}</button></div></footer>
       </form>
     </>}
   </section>;

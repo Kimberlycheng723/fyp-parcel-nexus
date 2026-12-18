@@ -41,7 +41,6 @@
   --workspace-selection: #b2d2fb;
   --workspace-ink: #22262d;
   --workspace-muted: #626874;
-  --workspace-search-placeholder: #9ca3af;
   --workspace-filter-border: #9aa9b8;
   --workspace-status-registered: var(--workspace-nav-accent);
   --workspace-status-collected: #24734e;
@@ -90,7 +89,6 @@
   --workspace-chat-own-surface: #22334d;
   --workspace-ink: #f0efed;
   --workspace-muted: #b4bcc9;
-  --workspace-search-placeholder: var(--workspace-muted);
   --workspace-filter-border: var(--workspace-muted);
   --workspace-status-collected: #8bd2ad;
   --workspace-status-collected-soft: #23392e;
@@ -188,13 +186,6 @@
 :root[data-workspace-palette=bright-blue] .guard-illustrated-action { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell :is(.trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input, textarea) { caret-color: var(--workspace-ink); }
-:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface)
-  :is(input[type="search"], input[role="searchbox"], input[aria-autocomplete="list"],
-    .parcel-management-search input, .trace-search-input input, .unit-search-field input,
-    .unit-edit-field input)::placeholder {
-  color: var(--workspace-search-placeholder);
-  opacity: 1;
-}
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) ::selection { background: var(--workspace-selection); color: var(--workspace-ink); }
 
 /* Only the status group bars use Audit Trail's blue group treatment. */
@@ -230,14 +221,18 @@
 }
 :is(.ops-consolidated, .guard-dashboard-page) .ops-unresolved-overdue { background: var(--alert-dot); }
 
-/* The area revealed when scrolling past the top or bottom (overscroll bounce) matches the page, not the light grey body. */
-:root[data-workspace-palette=bright-blue]:has(.parcel-workspace-shell),
-:root[data-workspace-palette=bright-blue]:has(.parcel-workspace-shell) body,
+/* The area revealed when scrolling past the top or bottom (overscroll bounce) matches the page, not the light grey body.
+   Includes the full-screen layouts (registration, collection verification, collection QR), which have no workspace shell. */
+:root[data-workspace-palette=bright-blue]:has(:is(.parcel-workspace-shell, .parcel-registration-shell, .guard-verify-shell, .resident-collection-shell)),
+:root[data-workspace-palette=bright-blue]:has(:is(.parcel-workspace-shell, .parcel-registration-shell, .guard-verify-shell, .resident-collection-shell)) body,
 :root[data-workspace-palette=bright-blue]:has(.pn-landing),
 :root[data-workspace-palette=bright-blue]:has(.pn-landing) body { background: #ffffff; }
-:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.parcel-workspace-shell):not(:has(.resident-issue-edit-page)),
-:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.parcel-workspace-shell):not(:has(.resident-issue-edit-page)) body { background: #18191c; }
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(:is(.parcel-workspace-shell, .parcel-registration-shell, .guard-verify-shell, .resident-collection-shell)):not(:has(.resident-issue-edit-page)),
+:root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(:is(.parcel-workspace-shell, .parcel-registration-shell, .guard-verify-shell, .resident-collection-shell)):not(:has(.resident-issue-edit-page)) body { background: #18191c; }
 :root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.pn-landing),
 :root[data-workspace-palette=bright-blue][data-workspace-theme=dark]:has(.pn-landing) body { background: #23252a; }
 :root[data-workspace-palette=bright-blue]:has(.resident-issue-edit-page),
 :root[data-workspace-palette=bright-blue]:has(.resident-issue-edit-page) body { background: var(--workspace-page-surface); }
+/* Collection verification is a black camera screen in both themes, so its overscroll area is black too. */
+:root[data-workspace-palette=bright-blue]:has(.guard-verify-shell),
+:root[data-workspace-palette=bright-blue]:has(.guard-verify-shell) body { background: #111111; }

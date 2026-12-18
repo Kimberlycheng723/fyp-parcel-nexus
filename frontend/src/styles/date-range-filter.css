@@ -45,7 +45,7 @@
 .date-range-mobile-edit { margin-top: 6px; color: var(--workspace-nav-accent); }
 .single-date-trigger { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); font: var(--type-composer); text-align: start; }
 .single-date-trigger > svg { flex-shrink: 0; color: var(--workspace-muted); }
-.single-date-trigger > .is-placeholder { color: var(--workspace-muted); }
+.single-date-trigger > .is-placeholder { color: var(--placeholder-color); }
 .single-date-trigger[aria-invalid=true] { border-color: var(--alert-ink); }
 .single-date-trigger:disabled { background: var(--workspace-search); color: var(--workspace-muted); }
 .single-date-picker .date-range-calendar header { margin-bottom: 6px; }

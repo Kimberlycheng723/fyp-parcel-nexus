@@ -655,7 +655,6 @@
 }
 
 .account-modal-field input::placeholder {
-  color: var(--workspace-dark-muted, #7f8791);
   font-size: var(--font-size-secondary);
 }
 

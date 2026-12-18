@@ -99,6 +99,13 @@
     border-radius: 3px;
     background: transparent;
   }
+  :root[data-workspace-theme=dark] .resident-dashboard-page :is(.resident-list-table, .resident-mobile-select-all)
+  input[type=checkbox]:indeterminate {
+    appearance: none;
+    border: 1px solid var(--workspace-accent);
+    border-radius: 3px;
+    background: linear-gradient(#fff, #fff) center / 11px 3px no-repeat var(--workspace-accent);
+  }
 }
 .resident-attention-room-art { width: 34px; height: 36px; flex-shrink: 0; background: url('../assets/registration-room-dark-cutout.png') center / 245% auto no-repeat; }
 .resident-attention-summary-title { margin: 0; color: var(--workspace-ink); font: var(--weight-bold) 28px/1.2 var(--font-body); overflow-wrap: anywhere; }
@@ -428,18 +435,18 @@
 .resident-room-picker-cancel { display: block; margin: 16px 0 0 auto; padding: 8px 14px; border: 0; background: transparent; color: var(--workspace-ink); font: inherit; }
 .resident-room-picker button:disabled { opacity: .6; cursor: default; }
 .issue-handler-confirm.resident-room-conflict-dialog { position: relative; width: min(600px, 100%); padding: 42px 28px 24px; border-radius: 8px; }
-.resident-room-conflict-dialog h2 { display: block; padding-right: 22px; font-size: 22px; line-height: 1.35; font-weight: 650; }
+.resident-room-conflict-dialog h2 { display: block; padding-right: 22px; font-size: var(--font-size-heading-section); line-height: 1.35; font-weight: 650; }
 .issue-handler-confirm.resident-room-conflict-dialog > p { margin: 18px 0 34px; font-size: 14px; line-height: 1.65; }
 .resident-room-conflict-close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--workspace-muted); }
 .resident-room-conflict-confirm { display: block; width: 100%; min-height: 40px; padding: 8px 16px; border: 1px solid var(--workspace-accent); border-radius: 8px; background: var(--workspace-accent); color: var(--workspace-on-accent, #fff); font: inherit; font-size: 15px; font-weight: 600; }
 .resident-room-conflict-confirm:hover { background: var(--workspace-accent-hover); border-color: var(--workspace-accent-hover); }
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .issue-handler-confirm.resident-room-conflict-dialog { padding: 40px 22px 22px; }
-  .resident-room-conflict-dialog h2 { font-size: 21px; }
+  .resident-room-conflict-dialog h2 { font-size: var(--font-size-heading-section); }
   .issue-handler-confirm.resident-room-conflict-dialog > p { font-size: 15px; margin-bottom: 26px; }
 }
 .issue-handler-confirm.resident-room-choice-dialog { width: min(580px, 100%); padding: 28px; border-radius: 8px; }
-.resident-room-choice-dialog h2 { font-size: 22px; font-weight: 650; line-height: 1.3; }
+.resident-room-choice-dialog h2 { font-size: var(--font-size-heading-section); font-weight: 650; line-height: 1.3; }
 .issue-handler-confirm.resident-room-choice-dialog > p { margin: 10px 0 16px; font-size: 14px; line-height: 1.6; }
 .resident-room-choice-dialog .resident-room-picker-actions { gap: 10px; margin-top: 0; }
 .resident-room-choice-dialog .resident-room-picker-actions button { justify-content: flex-start; gap: 16px; min-height: 76px; padding: 14px 18px; border: 1px solid var(--workspace-border); border-radius: 8px; text-align: left; font-size: 17px; line-height: 1.4; }
@@ -470,7 +477,7 @@
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   .issue-handler-confirm:is(.resident-room-choice-dialog, .resident-room-conflict-dialog) { height: min(390px, calc(100dvh - 40px)); padding: 22px 18px; }
   .resident-room-conflict-dialog .resident-room-conflict-close { top: 16px; right: 12px; }
-  .resident-room-choice-dialog h2 { font-size: 21px; }
+  .resident-room-choice-dialog h2 { font-size: var(--font-size-heading-section); }
   .resident-room-choice-dialog .resident-room-picker-actions button { gap: 12px; padding: 12px; font-size: 15px; }
   .resident-room-choice-art { width: 36px; height: 40px; }
   .resident-room-choice-indicator { width: 23px; height: 23px; }

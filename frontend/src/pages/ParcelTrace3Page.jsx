@@ -293,9 +293,9 @@ function ParcelTraceSearch({ user, owner, onExpired }) {
       if (!controller.signal.aborted) setDetailsError(failure.message || 'Unable to load parcel details.');
     }
   }
-  return <ProtectedLayout profile={user} pageHeading={false}><main className="parcel-trace-page trace-focused-layout trace-similar">
+  return <ProtectedLayout profile={user} pageHeading={false}><section className="parcel-trace-page trace-focused-layout trace-similar" aria-labelledby="parcel-lens-title">
     <header className="workspace-page-heading trace-photo-search-header">
-      <h1>Parcel Lens</h1>
+      <h1 id="parcel-lens-title">Parcel Lens</h1>
     </header>
     <div className="trace-finder-filters" role="group" aria-label="Photo search filters">
       <MobileFilterToggle {...mobileFilters.toggle} standalone />
@@ -413,5 +413,5 @@ function ParcelTraceSearch({ user, owner, onExpired }) {
         ...current, index: Math.max(0, Math.min(current.photos.length - 1, current.index + step)),
       }))} />}
     {details && <ParcelDetailsDialog parcel={details} onClose={() => setDetails(null)} />}
-  </main></ProtectedLayout>;
+  </section></ProtectedLayout>;
 }

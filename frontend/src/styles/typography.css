@@ -77,6 +77,11 @@ table.system-compact-table { font-variant-numeric: tabular-nums; }
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
   :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: var(--font-size-body); }
 }
+/* iPhone and iPad zoom the whole page in when a field under 16px is focused, which makes
+   everything suddenly big. On touch screens every typing field is at least 16px, wherever it is. */
+@media (hover: none) and (pointer: coarse) {
+  :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea) { font-size: max(16px, 1em) !important; }
+}
 @media (max-width: 1023px) {
   .parcel-workspace-shell.workspace-rail-collapsed .nav-item { font-size: var(--font-size-control); }
 }

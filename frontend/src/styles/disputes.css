@@ -445,8 +445,7 @@
 .issue-type-trigger:disabled { opacity: .6; cursor: default; }
 .issue-type-copy { display: grid; min-width: 0; gap: 4px; }
 .issue-type-title { color: var(--workspace-dark-ink, #202a34); font-size: var(--font-size-secondary); font-weight: var(--weight-bold); line-height: 1.5; overflow-wrap: anywhere; }
-.issue-type-title.is-placeholder { color: #9ca3af; font-weight: var(--weight-regular); }
-:root[data-workspace-theme="dark"] .issue-type-title.is-placeholder { color: var(--workspace-muted); }
+.issue-type-title.is-placeholder { color: var(--placeholder-color); font-weight: var(--weight-regular); }
 .issue-type-options {
   position: absolute;
   z-index: 20;
@@ -683,7 +682,7 @@
 .issue-courier-select { position: relative; }
 .raise-dispute-form :is(.issue-courier-trigger, .single-date-trigger) { height: 52px; min-height: 52px; padding: 8px 13px; gap: 10px; }
 .issue-courier-name { flex: 1; min-width: 0; color: var(--workspace-ink); font-size: var(--font-size-control); font-weight: var(--weight-regular); line-height: 1.5; overflow-wrap: anywhere; }
-.issue-courier-name.is-placeholder { color: var(--workspace-muted); }
+.issue-courier-name.is-placeholder { color: var(--placeholder-color); }
 .issue-courier-other { background: var(--workspace-accent-soft); color: var(--workspace-sidebar-focus); }
 .issue-success-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100svh - 32px); padding: 32px; border: 1px solid var(--workspace-border); border-radius: 8px; background: var(--workspace-surface); color: var(--workspace-ink); text-align: center; overflow-y: auto; }
 .issue-success-dialog::backdrop { background: rgb(8 16 28 / 50%); }
@@ -765,7 +764,7 @@
   cursor: default;
 }
 .raise-dispute-form :is(.issue-courier-trigger:disabled, .issue-courier-custom-control.is-disabled) .issue-parcel-courier { filter: grayscale(1); opacity: .65; }
-.raise-dispute-form .issue-courier-trigger:disabled .issue-courier-name { color: var(--workspace-dark-muted, #5f6c79); }
+.raise-dispute-form .issue-courier-trigger:disabled .issue-courier-name:not(.is-placeholder) { color: var(--workspace-dark-muted, #5f6c79); }
 .dispute-evidence-dropzone.is-disabled + .dispute-evidence-previews { filter: grayscale(1); opacity: .65; }
 .raise-dispute-form .raise-dispute-actions { justify-content: flex-end; margin-top: 32px; }
 .raise-dispute-form :is(input, textarea):focus-visible { outline: 2px solid var(--workspace-sidebar-focus); outline-offset: 2px; box-shadow: none; }
@@ -1374,7 +1373,6 @@ html:has(.resident-issue-edit-page) { overscroll-behavior-y: none; }
 }
 
 .dispute-withdraw-art { display: block; width: 104px; max-width: 100%; margin-inline: auto; aspect-ratio: 31 / 29; object-fit: contain; mix-blend-mode: multiply; }
-:root[data-workspace-theme=dark] .dispute-withdraw-art { filter: invert(1); mix-blend-mode: screen; }
 .dispute-delete-modal h2 { margin-top: 14px; }
 .dispute-delete-modal > p { margin: 9px 0 0; color: var(--workspace-dark-muted, #697582); font-size: var(--font-size-label); line-height: 1.55; }
 

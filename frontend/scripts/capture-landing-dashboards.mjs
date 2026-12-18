@@ -27,6 +27,15 @@ const featurePreviews = [
 ];
 const demoNow = new Date('2026-12-11T06:15:00Z');
 const expires = new Date(demoNow.getTime() + 120000).toISOString();
+const notices = [
+  ['PARCEL_ARRIVAL', '2 parcels ready for collection', 'Your parcels from J&T Express are ready to collect at Parcel Room A.', 12, false],
+  ['DISPUTE_UPDATED', 'New reply on DEMO-ISS-001', 'Management replied to your missing parcel report.', 64, false],
+  ['PARCEL_COLLECTED', 'Parcel collection confirmed', 'You collected your Ninja Van parcel from Parcel Room A.', 1440, true],
+  ['PARCEL_OVERDUE', 'A parcel is awaiting collection', 'Your DHL parcel is still waiting at Parcel Room A.', 1540, true],
+].map(([type, title, message, minutes, is_read], index) => ({
+  notification_id: `demo-notice-${index}`, type, title, message, is_read,
+  created_at: new Date(demoNow.getTime() - minutes * 60000).toISOString(),
+}));
 const collection = { collection_id: 'demo-collection', token: 'DEMO', expires_at: expires, parcels: parcels.slice(0, 1) };
 const verification = { session_id: '11111111-1111-4111-8111-111111111111', guard_id: 'demo-guard', collection_id: collection.collection_id, unit_reference: 'A-12-08',
   expires_at: expires, status: 'AWAITING_VERIFICATION', parcels: collection.parcels.map(parcel => ({ ...parcel, barcode_status: 'PENDING', photo_present: false })) };
@@ -34,8 +43,9 @@ const verification = { session_id: '11111111-1111-4111-8111-111111111111', guard
 try {
   const requested = process.argv.slice(process.argv.indexOf('--features') + 1);
   const previews = process.argv.includes('--features') ? featurePreviews.filter(([, , feature]) => !requested.length || requested.includes(feature))
-    .map(([role, route, feature, selector]) => [role, feature === 'issue' ? 1400 : 1024, feature === 'issue' ? 1040 : 760, false, route, feature, selector])
-    : process.argv.includes('--register') ? [['GUARD', 1100, 760, true]] : [['GUARD', 1280, 800], ['RESIDENT', 390, 844]];
+    .map(([role, route, feature, selector]) => [role, feature === 'assistant' ? 390 : feature === 'issue' ? 1400 : ['notifications', 'settings'].includes(feature) ? 1440 : 1024,
+      feature === 'assistant' ? 844 : feature === 'issue' ? 1040 : ['notifications', 'settings'].includes(feature) ? 900 : 760, false, route, feature, selector])
+    : process.argv.includes('--register') ? [['GUARD', 1440, 900, true]] : [['GUARD', 1280, 800], ['RESIDENT', 390, 844]];
   for (const [role, width, height, register, route, feature, selector] of previews) {
     const residenceName = register || feature ? 'Demo Condominium' : 'Demo Property';
     const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: 'reduce' });
@@ -66,8 +76,11 @@ try {
       if (path === '/api/issues/draft') return reply({ draft: null, version: 0 });
       if (path === '/api/issues/eligible-parcels') return reply({ parcels, pagination: { total_pages: 1 } });
       if (feature === 'issue' && path === '/api/resident/parcels/demo-parcel-1') return reply({ parcel: parcels[0] });
-      if (path === '/api/condominium-information/settings') return reply({ information: { name: 'Demo Condominium', management_email: 'management@example.invalid', version: 1 } });
-      if (path === '/api/notifications') return reply({ notifications: [{ notification_id: 'demo-notice', title: 'Parcel ready for collection', message: 'Your J&T Express parcel is ready at Parcel Room A.', created_at: demoNow.toISOString(), is_read: false }] });
+      if (path === '/api/condominium-information/settings') return reply({ information: { name: 'Demo Condominium', management_email: 'management@example.invalid', version: 1,
+        updated_by: 'demo-admin', updated_by_name: 'Demo Admin', updated_at: demoNow.toISOString() } });
+      if (path === '/api/notifications/unread-count') return reply({ unread_count: 2 });
+      if (path === '/api/notifications') return reply({ notifications: notices, counts: { all: 4, unread: 2, parcels: 3, disputes: 1, security: 0 },
+        pagination: { page: 1, total: notices.length, total_pages: 1, limit: 10 } });
       if (path === '/api/resident/collection-verifications/active') return reply({ verification_sessions: feature === 'proof' ? [{ ...verification, status: 'COMPLETED' }] : [] });
       if (path === '/api/guard/collection-verifications/active') return reply({ verification_sessions: feature === 'verification' ? [verification] : [] });
       if (path === `/api/collection-verifications/${verification.session_id}`) return reply({ verification_session: { ...verification, status: feature === 'proof' ? 'COMPLETED' : verification.status } });
@@ -80,7 +93,10 @@ try {
       if (path === '/api/dashboard/admin/operations') return reply({ rooms: [room], parcel_summary: { received_today: 18, collected_today: 11, awaiting_collection: 45, overdue: 3 },
         disputes: { unresolved_total: issues.length, action_items: issues }, as_of: demoNow.toISOString() });
       if (path === '/api/parcel-rooms/active') return reply({ parcel_rooms: [room] });
-      if (path === '/api/couriers') return reply({ couriers: [{ courier_id: 'demo-jt', courier_name: 'J&T Express', courier_code: 'J&T' }] });
+      if (path === '/api/couriers') return reply({ couriers: [{ courier_id: 'demo-jt', courier_name: 'J&T Express', courier_code: 'J&T', status: 'ACTIVE' }] });
+      if (path === '/api/parcel-registration/draft') return reply({ draft: null, version: 0 });
+      if (path === '/api/parcel-registration/parcel-check') return reply({ available: true });
+      if (path === '/api/parcel-registration/photos') return reply({ parcel_photo_url: photoPath });
       if (path === '/api/units/search') return reply({ units: [{ unit_id: 'demo-unit', full_unit_code: 'A-12-08', resident_status: 'ACTIVE' }] });
       if (path === '/api/dashboard/guard') return reply({
         rooms: [room], parcel_summary: { received_today: 18, collected_today: 11, awaiting_collection: 45, overdue: 3 },
@@ -95,6 +111,7 @@ try {
       return reply({ items: [], unread_count: 0, verification_sessions: [] });
     });
     const page = await context.newPage();
+    page.setDefaultTimeout(10000);
     await page.clock.setFixedTime(demoNow);
     if (feature) {
       page.setDefaultTimeout(6000);
@@ -118,7 +135,10 @@ try {
         await context.close();
         continue;
       }
-      if (feature === 'assistant') await page.getByRole('button', { name: 'Open AI Assistant' }).click();
+      if (feature === 'assistant') {
+        await page.getByRole('button', { name: 'Open Parcy' }).click();
+        await page.locator('.chatbot-welcome-robot canvas[data-ready=true]').waitFor();
+      }
       if (feature === 'verification') await page.locator('.guard-collection-dock button').filter({ hasText: 'A-12-08' }).first().click();
       if (feature === 'pickup') {
         await page.locator('.collection-qr-image').waitFor();
@@ -137,10 +157,20 @@ try {
       const target = page.locator(selector).last();
       await target.waitFor();
       await page.waitForLoadState('networkidle');
+      if (feature === 'settings') await page.getByRole('textbox', { name: /management email/i }).waitFor();
+      if (feature === 'notifications') await page.getByText(notices[0].title, { exact: true }).waitFor();
       if (feature === 'reports') await page.getByRole('img', { name: 'Parcel volume trend' }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const path = fileURLToPath(new URL(`../public/landing/features/${feature}.jpg`, import.meta.url));
-      await target.screenshot({ path, quality: 86, animations: 'disabled' });
+      if (['settings', 'notifications'].includes(feature)) {
+        await page.screenshot({ path, quality: 90, animations: 'disabled' });
+      } else if (feature === 'assistant') {
+        const box = await target.locator('.chatbot-question-box').boundingBox();
+        await page.screenshot({ path, clip: { x: 0, y: 0, width, height: Math.ceil(box.y + box.height + 16) },
+          quality: 90, animations: 'disabled' });
+      } else {
+        await target.screenshot({ path, quality: 86, animations: 'disabled' });
+      }
       console.log(feature);
       await context.close();
       continue;
@@ -156,18 +186,25 @@ try {
       await page.getByPlaceholder(/Search by unit number/).fill('A-12-08');
       await page.getByRole('button', { name: /^A-12-08/ }).click();
       await page.getByPlaceholder(/Scan or enter tracking number/).fill('DEMO-JT-001');
-      await page.evaluate(() => { document.activeElement?.blur(); return document.fonts.ready; });
+      await page.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('../public/landing/demo-parcel-photo.jpg', import.meta.url)));
+      await page.getByRole('button', { name: 'Add Parcel', exact: true }).click();
+      await page.getByRole('heading', { name: '1 parcel added' }).waitFor();
+      await page.evaluate(async () => {
+        document.activeElement?.blur();
+        await document.fonts.ready;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
       await page.screenshot({ path: fileURLToPath(new URL('../public/landing/features/register.jpg', import.meta.url)), type: 'jpeg', quality: 90, animations: 'disabled' });
       await context.close();
       continue;
     }
     await page.goto(base + '/dashboard');
     await page.getByText(residenceName, { exact: true }).first().waitFor();
-    await page.getByText(new RegExp(`Good Afternoon, ${user.first_name}`)).first().waitFor();
+    await page.locator('.dashboard-greeting-copy').waitFor();
     if (role === 'GUARD') {
       await page.locator('.ops-parcel-metrics[aria-busy=false]').waitFor();
-      await page.waitForFunction(() => document.querySelectorAll('.guard-quick-action-art[data-ready=true]').length === 2);
-      await page.getByText('Missing Parcel', { exact: true }).first().waitFor();
+      await page.waitForFunction(() => document.querySelector('.guard-quick-action-art[data-ready=true]'));
+      await page.locator('.guard-issues-panel tbody tr').first().waitFor();
     } else {
       await page.getByText(parcels[0].tracking_number, { exact: true }).first().waitFor();
       await page.getByAltText(`Parcel ${parcels[0].tracking_number}`, { exact: true }).first().evaluate(img => img.decode());

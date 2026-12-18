@@ -19,7 +19,7 @@
   background: var(--workspace-dark-surface, #fff);
   color: var(--workspace-dark-ink, #141b24);
 }
-.account-changed-dialog h2 { margin: 0; font: 600 20px/1.4 var(--font-body); overflow-wrap: anywhere; }
+.account-changed-dialog h2 { margin: 0; font: 600 var(--font-size-heading-section)/1.4 var(--font-body); overflow-wrap: anywhere; }
 .account-changed-dialog > p { margin: 12px 0 0; font-size: 14px; color: var(--workspace-dark-muted, #65717f); }
 .account-changed-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
 .account-changed-actions button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; padding: 10px 16px; }
@@ -97,7 +97,6 @@
   object-fit: contain;
   mix-blend-mode: multiply;
 }
-:root[data-workspace-theme=dark] .logout-confirm-art { filter: invert(1); mix-blend-mode: screen; }
 
 .logout-confirm-modal h2 {
   margin: 18px 0 0;

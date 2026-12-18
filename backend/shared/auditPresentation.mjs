@@ -9,6 +9,10 @@ const mytClockWithSeconds = new Intl.DateTimeFormat('en-GB', { ...clockOptions, 
 export function auditLabel(value) {
   if (!value) return "Not available";
   if (value === "Unit Reassigned") return "Parcel Unit Changed";
+  if (value === "AI Assistant Settings Updated") return "Parcy Settings Updated";
+  // Stored action names stay as recorded; they are shown with the app's Sign In / Sign Out wording.
+  const signInLabels = { "Login": "Signed In", "Login Successful": "Signed In", "Login Failed": "Sign-in Failed", "Logout": "Signed Out", "Logged Out": "Signed Out" };
+  if (signInLabels[value]) return signInLabels[value];
   const label = !String(value).includes('_') && value !== String(value).toUpperCase()
     ? String(value)[0].toUpperCase() + String(value).slice(1)
     : String(value).toLowerCase().split('_').map(word => word[0]?.toUpperCase() + word.slice(1)).join(' ');
@@ -93,6 +97,7 @@ export function assignmentRoom(metadata, nameKey, idKey) {
 }
 
 export function auditEntityReference(log) {
+  if (log.entity_reference === 'Resident AI Assistant') return 'Parcy';
   if (log.entity_type !== "PARCEL_ROOM") return log.entity_reference || log.entity_id || "Not available";
   const reference = recordedRoomName(log.entity_reference);
   return reference !== "Room name not recorded" ? reference : recordedRoomName(log.metadata?.name);
@@ -248,7 +253,7 @@ export function auditSummary(log) {
         : reminderChanged ? 'Reminder schedule updated' : reference;
     }
     case 'AI Assistant Settings Updated':
-      return changeSummary('Status', change('enabled', value => typeof value === 'boolean' ? displayValue(value, 'enabled') : ''), 'Resident AI assistant');
+      return changeSummary('Status', change('enabled', value => typeof value === 'boolean' ? displayValue(value, 'enabled') : ''), 'Parcy');
     case 'Condominium Information Updated': {
       const name = change('name');
       const emailChanged = Object.hasOwn(changes, 'management_email');

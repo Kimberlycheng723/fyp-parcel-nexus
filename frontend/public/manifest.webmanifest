@@ -11,16 +11,22 @@
   "theme_color": "#081d33",
   "icons": [
     {
-      "src": "/parcel-nexus-logo-192.png?v=orange",
+      "src": "/parcel-nexus-home-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/parcel-nexus-logo-512.png?v=orange",
+      "src": "/parcel-nexus-home-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/parcel-nexus-home-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

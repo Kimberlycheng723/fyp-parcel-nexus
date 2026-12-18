@@ -161,7 +161,7 @@ export function auditActionDetailRows(log) {
     case 'Courier Company Updated': changed({ courier_name: 'company name', courier_code: 'courier code', contact_number: 'contact number', badge_color: 'badge colour', is_active: 'active' }); break;
     case 'Collection Policy Updated':
       change('collection_days', 'collection period', value => isRecorded(value) ? `${value} days` : 'Not set'); change('reminder_days', 'reminder schedule'); break;
-    case 'AI Assistant Settings Updated': change('enabled', 'Resident AI Assistant setting', value => displayValue(value, 'enabled'), true); break;
+    case 'Parcy Settings Updated': change('enabled', 'Parcy access', value => displayValue(value, 'enabled'), true); break;
     case 'Condominium Information Updated': changed({ name: 'name', management_email: 'management email' }); break;
     case 'Data Exported':
       add('Dataset', m.dataset); add('Format', m.format); add('Filename', m.filename);

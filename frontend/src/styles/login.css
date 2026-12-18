@@ -548,9 +548,6 @@
 .login-redesign .pr-auth .pr-intro, .login-redesign .pr-auth .pr-remember, .login-redesign .pr-auth footer {
   color: var(--form-muted);
 }
-.login-redesign .pr-auth .pr-field input::placeholder {
-  color: #68758c;
-}
 .login-redesign {
   --form-muted: #52627e;
   --form-wash-pearl: #f7ece9;
@@ -1039,7 +1036,6 @@
   box-shadow: 0 0 0 4px #2547ce15;
 }
 .login-redesign .pr-field input::placeholder {
-  color: #7c889e;
   font-size: var(--font-size-lead);
 }
 .login-redesign .pr-password-input input {

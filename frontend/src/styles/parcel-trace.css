@@ -14,7 +14,6 @@
 .parcel-trace-page input, .parcel-trace-page textarea { caret-color: var(--navy); }
 .parcel-trace-page button:disabled { opacity: .55; }
 .parcel-trace-page input:not([type=checkbox]), .parcel-trace-page select, .parcel-trace-page textarea { min-width: 0; width: 100%; background: var(--workspace-dark-surface, #fff); border: 1px solid var(--workspace-dark-border, #cbd1d8); border-radius: 6px; padding: 10px 12px; font: inherit; font-size: var(--font-size-secondary); color: var(--ink); }
-.parcel-trace-page input::placeholder, .parcel-trace-page textarea::placeholder { color: var(--muted); }
 .trace-section { padding: 26px 0; border-top: 1px solid var(--line); }
 .trace-section h2 { margin: 0 0 12px; font: var(--type-section); }
 .trace-section-heading { display: flex; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 14px; }

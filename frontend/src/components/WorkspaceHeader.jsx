@@ -107,7 +107,7 @@ export function WorkspaceHeader({
           <button type="button" role="menuitem" className="danger" onClick={() => {
             setIsProfileMenuOpen(false);
             onLogout?.();
-          }}><LogOut size={17} aria-hidden="true" /> Log out</button>
+          }}><LogOut size={17} aria-hidden="true" /> Sign Out</button>
         </div>}
       </div>
     </div>

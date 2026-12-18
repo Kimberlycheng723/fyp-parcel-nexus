@@ -36,7 +36,7 @@
 .issue-staff-collaboration .staff-conversation-form > .issue-message-editor { display: block; position: relative; margin: 0; background: var(--workspace-surface); border-radius: 8px; font: var(--type-composer); }
 .issue-message-highlight { box-sizing: border-box; position: absolute; top: 1px; left: 1px; overflow: hidden; padding: 10px 11px 56px; color: var(--workspace-ink); pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .workspace-theme-surface .issue-staff-collaboration .issue-message-editor textarea { display: block; position: relative; width: 100%; margin: 0; padding: 10px 11px 56px; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--workspace-ink); font: inherit; overflow-wrap: anywhere; }
-.workspace-theme-surface .issue-staff-composer textarea::placeholder { color: var(--workspace-muted); -webkit-text-fill-color: var(--workspace-muted); opacity: 1; }
+.workspace-theme-surface .issue-staff-composer textarea::placeholder { -webkit-text-fill-color: var(--placeholder-color); }
 .workspace-theme-surface .issue-staff-collaboration .issue-message-editor :is(textarea, .issue-message-highlight) { font: inherit; }
 .issue-message-editor textarea::selection { background: rgb(88 152 233 / 28%); }
 .issue-message-editor:has(textarea:disabled) .issue-message-highlight { opacity: .65; }
@@ -137,7 +137,9 @@
 .issue-chat-bubble.is-unread-mention.has-photo .issue-chat-sender-content > p { background: var(--workspace-accent-soft); }
 .issue-chat-bubble.has-photo p::after { display: none; }
 .issue-chat-bubble .issue-chat-photo { position: relative; overflow: hidden; margin: 0; border-radius: 8px; }
-.issue-chat-photo::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, #0009); pointer-events: none; }
+.issue-chat-photos { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+.issue-chat-bubble.own .issue-chat-photos { justify-items: end; }
+.issue-chat-photo:has(.issue-chat-photo-time)::after { content: ''; position: absolute; inset: auto 0 0; height: 44px; background: linear-gradient(transparent, #0009); pointer-events: none; }
 .issue-chat-bubble .issue-chat-photo-time { z-index: 1; inset: auto 8px 6px auto; color: #fff; line-height: 1.4; text-shadow: 0 1px 2px #0008; }
 .issue-chat-bubble.with-sender { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 8px; padding: 0; background: transparent; }
 .issue-chat-sender-avatar { grid-column: 1; grid-row: 1 / 3; align-self: start; }

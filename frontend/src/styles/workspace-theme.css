@@ -17,6 +17,7 @@
 /* Scoped to signed-in surfaces; public authentication pages keep their design. */
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) {
   color-scheme: dark;
+  --placeholder-color: var(--workspace-muted);
   --workspace-canvas: #151515;
   --workspace-surface: #212121;
   --workspace-header: #1b1b1b;
@@ -72,7 +73,6 @@
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
 :root[data-workspace-theme=dark] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active, .chatbot-suggestions button svg) { color: var(--workspace-nav-accent); }
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) input { color-scheme: dark; }
-:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input, textarea)::placeholder { color: var(--workspace-muted); opacity: 1; }
 :root[data-workspace-theme=dark] .analytics-chart svg circle { fill: var(--workspace-surface); }
 :root[data-workspace-theme=dark] :is(.ops-attention-icon.amber, .ops-attention-item.amber .ops-attention-keyword) { color: #f0c36c; }
 :root[data-workspace-theme=dark] .ops-attention-icon.amber { background: #443821; }
@@ -90,3 +90,60 @@
 
 /* Theme switch: no colour fades, so nothing flashes grey between light and dark. */
 :root[data-theme-switching] *, :root[data-theme-switching] *::before, :root[data-theme-switching] *::after { transition: none !important; }
+
+
+/* Dark mode: blue text made for light mode (#2563eb) is about 3:1 on the dark surfaces, so text
+   that uses the accent colour switches to the light accent. Backgrounds and borders keep the strong blue. */
+:root[data-workspace-theme=dark] .accounts-data-table .account-name-cell > span,
+:root[data-workspace-theme=dark] .accounts-tabs button.active,
+:root[data-workspace-theme=dark] .icon-only-button:hover,
+:root[data-workspace-theme=dark] .profile-loading,
+:root[data-workspace-theme=dark] .workspace-page-heading-actions > .audit-export-mobile,
+:root[data-workspace-theme=dark] .collection-tracking-entry .collection-scan-action,
+:root[data-workspace-theme=dark] .collection-selected-parcels button,
+:root[data-workspace-theme=dark] .collection-verification-parcel button,
+:root[data-workspace-theme=dark] .collection-verification-footer button,
+:root[data-workspace-theme=dark] .collection-verification-closed button,
+:root[data-workspace-theme=dark] .collection-message button,
+:root[data-workspace-theme=dark] .parcel-workspace-shell .compact-table-footer :is(button.active, button[aria-current=page], .audit-current-page, nav > strong),
+:root[data-workspace-theme=dark] .dashboard-period-toggle button:not(.active):hover,
+:root[data-workspace-theme=dark] .dashboard-report-type span,
+:root[data-workspace-theme=dark] .dashboard-report-preview strong,
+:root[data-workspace-theme=dark] .dashboard-kpi-value-row strong,
+:root[data-workspace-theme=dark] .dashboard-card-heading > span,
+:root[data-workspace-theme=dark] .dashboard-card-action,
+:root[data-workspace-theme=dark] .dashboard-donut-center strong,
+:root[data-workspace-theme=dark] .dashboard-system-card.navy span,
+:root[data-workspace-theme=dark] .dashboard-system-card strong,
+:root[data-workspace-theme=dark] .dashboard-activity-icon,
+:root[data-workspace-theme=dark] .guard-summary-value-row strong,
+:root[data-workspace-theme=dark] .guard-dispute-button,
+:root[data-workspace-theme=dark] .resident-summary-card strong,
+:root[data-workspace-theme=dark] .resident-tabs button.active,
+:root[data-workspace-theme=dark] .resident-parcel-detail-link,
+:root[data-workspace-theme=dark] .issue-parcel-search-state button,
+:root[data-workspace-theme=dark] .issue-parcel-more,
+:root[data-workspace-theme=dark] .resident-dispute-card > .resident-issue-update,
+:root[data-workspace-theme=dark] .center-screen,
+:root[data-workspace-theme=dark] .collection-page-header > button,
+:root[data-workspace-theme=dark] .verify-page-header > button,
+:root[data-workspace-theme=dark] .collection-layout-unframed .collection-countdown strong,
+:root[data-workspace-theme=dark] .collection-parcel-list-heading,
+:root[data-workspace-theme=dark] .collection-parcel-icon,
+:root[data-workspace-theme=dark] .collection-countdown strong,
+:root[data-workspace-theme=dark] .collection-page-actions button,
+:root[data-workspace-theme=dark] .collection-empty-page button,
+:root[data-workspace-theme=dark] .verify-result-card > button,
+:root[data-workspace-theme=dark] .collection-empty-page,
+:root[data-workspace-theme=dark] .verify-camera-actions button,
+:root[data-workspace-theme=dark] .verify-camera-actions span,
+:root[data-workspace-theme=dark] .verify-result-card > strong,
+:root[data-workspace-theme=dark] .parcel-row-actions button:hover,
+:root[data-workspace-theme=dark] .parcel-step-pill.active,
+:root[data-workspace-theme=dark] .summary-actions > span,
+:root[data-workspace-theme=dark] .trace-link,
+:root[data-workspace-theme=dark] .trace-photo-dialog header button,
+:root[data-workspace-theme=dark] .trace-photo-stage button > span,
+:root[data-workspace-theme=dark] body .parcel-workspace-shell .mobile-filter-toggle:is([aria-expanded="true"], [data-active="true"]),
+:root[data-workspace-theme=dark] body .parcel-workspace-shell .mobile-filter-toggle.is-forced:is([aria-expanded="true"], [data-active="true"]),
+:root[data-workspace-theme=dark] .parcel-workspace-shell :is(.dispute-tabs button.active, .notification-tabs button.active) { color: var(--workspace-nav-accent); }

@@ -36,7 +36,7 @@
   .parcel-record-fields .parcel-detail-row > label em, .parcel-record-fields .parcel-field-label em,
   .parcel-collection-correction em, .chatbot-message small, .resident-chatbot-panel .chatbot-error,
   .collection-session-deadline.expired, .collection-verification-closed > svg, .collection-barcode-camera > p,
-  .staff-dispute-card-tags .issue-stolen, .admin-case-more p
+  .admin-case-more p
 ) {
   color: var(--alert-ink);
 }

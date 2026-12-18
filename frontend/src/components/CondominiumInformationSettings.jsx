@@ -1,10 +1,11 @@
 import { formatParcelTableDateTime } from '../utils/parcelTableDateTime.js';
 import { LoadingSkeleton } from './Spinner.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, RefreshCw, X } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../services/api.js';
 import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
 import { SettingsConfirmDialog } from './SettingsConfirmDialog.jsx';
+import { useSaveFeedback } from '../hooks/useSaveFeedback.js';
 
 const editable = information => ({ name: information.name, management_email: information.management_email });
 const fields = [
@@ -19,11 +20,11 @@ export function CondominiumInformationSettings() {
   const [error, setError] = useState(''), [fieldErrors, setFieldErrors] = useState({});
   const [conflict, setConflict] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
-  const [saved, setSaved] = useState(false);
+  const saveFeedback = useSaveFeedback();
   const pending = useRef(false);
   const dirty = Boolean(information && JSON.stringify(form) !== JSON.stringify(editable(information)));
   async function load(signal) {
-    setLoading(true); setError(''); setConflict(false); setFieldErrors({}); setSaved(false);
+    setLoading(true); setError(''); setConflict(false); setFieldErrors({}); saveFeedback.clearSaved();
     try {
       const result = await apiRequest('/condominium-information/settings', { signal });
       if (!signal?.aborted) { setInformation(result.information); setForm(editable(result.information)); updateInformation(result.information); }
@@ -37,7 +38,7 @@ export function CondominiumInformationSettings() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   function change(field, value) {
-    setSaved(false);
+    saveFeedback.clearSaved();
     setForm(current => ({ ...current, [field]: value }));
     setFieldErrors(current => ({ ...current, [field]: undefined }));
   }
@@ -61,7 +62,7 @@ export function CondominiumInformationSettings() {
       const result = await apiRequest('/condominium-information', { method: 'PUT', body: payload });
       setInformation(result.information); setForm(editable(result.information)); updateInformation(result.information);
       setConflict(false);
-      setSaved(true);
+      saveFeedback.markSaved();
     } catch (failure) { setError(failure.message); setFieldErrors(failure.fieldErrors || {}); setConflict(failure.status === 409); }
     finally { pending.current = false; setSaving(false); }
   }
@@ -84,10 +85,10 @@ export function CondominiumInformationSettings() {
       })}
       {error && <p className="collection-inline-error" role="alert">{error}</p>}
       {conflict && <button className="secondary-button" type="button" onClick={() => load()}><RefreshCw size={16} />Reload Latest Information</button>}
-      <footer className="system-settings-form-footer"><span>{information.updated_by ? `Last updated: ${formatParcelTableDateTime(information.updated_at)} by ${information.updated_by_name || 'Admin'}` : 'Default information'}<span className="settings-save-status" role="status">{saved ? 'Changes saved.' : ''}</span></span>
+      <footer className="system-settings-form-footer"><span>{information.updated_by ? `Last updated: ${formatParcelTableDateTime(information.updated_at)} by ${information.updated_by_name || 'Admin'}` : 'Default information'}<span className="settings-save-status" role="status">{saveFeedback.saved ? 'Changes saved.' : ''}</span></span>
         <div className="property-settings-actions"><button className="secondary-button" type="button" disabled={!dirty || saving} onClick={() => {
           setForm(editable(information)); setError(''); setFieldErrors({}); setConflict(false);
-        }}><X size={16} aria-hidden="true" />Cancel</button><button className="dark-action-button" data-unsaved-save type="submit" aria-busy={saving} disabled={!dirty || saving}><Check size={16} aria-hidden="true" />Save Changes</button></div>
+        }}>Cancel</button><button className="dark-action-button" data-unsaved-save data-saved={saveFeedback.saved} type="submit" aria-busy={saving} disabled={!dirty || saving}>{saveFeedback.saved ? <><Check size={16} aria-hidden="true" />Saved</> : 'Save Changes'}</button></div>
       </footer>
     </form>}
     {confirmation && <SettingsConfirmDialog title="Confirm management email" confirmLabel="Save Changes"

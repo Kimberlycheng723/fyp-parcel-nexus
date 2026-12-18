@@ -142,6 +142,7 @@ dialog.parcel-delete-confirm-dialog { position: fixed; inset: 0; margin: auto; h
 .parcel-record-fields .parcel-detail-value small { color: var(--workspace-dark-muted, #626973); font-size: var(--font-size-label); line-height: 1.5; }
 .parcel-record-fields .parcel-detail-value :is(span, strong) { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: var(--weight-regular); }
 .parcel-record-fields .parcel-modal-select strong { flex: 1; }
+.parcel-record-fields .parcel-modal-select > .is-placeholder { color: var(--placeholder-color); }
 .parcel-record-fields .parcel-modal-select > svg { flex-shrink: 0; }
 .parcel-modal-select > svg { pointer-events: none; }
 .parcel-modal-dropdown:is(.room, .status) button strong { flex: 1; }

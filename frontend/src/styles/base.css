@@ -12,6 +12,8 @@
   --blue-soft: #dff1ff;
   --danger: #d93025;
   --success: #1f8f45;
+  --placeholder-color: #9ca3af;
+  --switch-thumb-on: #fff;
 }
 
 * {
@@ -59,4 +61,8 @@ svg,
 video,
 canvas {
   max-width: 100%;
+}
+:is(input, textarea)::placeholder {
+  color: var(--placeholder-color);
+  opacity: 1;
 }

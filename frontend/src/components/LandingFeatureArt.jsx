@@ -19,11 +19,11 @@ const demoCells = 'M130 68h7v7h-7z M147 68h5v12h-5z M132 84h10v5h-10z M146 87h12
 
 // Real screens with demo data for each feature card.
 const screens = {
-  'feature-notifications': ['notifications', 'Resident notifications list on a phone with parcel and issue updates'],
+  'feature-notifications': ['notifications', 'Resident notifications list with parcel and issue updates'],
   'feature-pickup': ['pickup', 'Resident QR pickup pass on a phone with its expiry countdown'],
   'feature-proof': ['proof', 'Resident collection screen with each parcel’s photo and barcode checks'],
   'feature-issue': ['issue', 'Report an issue form with the issue type, parcel and description'],
-  'feature-assistant': ['assistant', 'AI Assistant panel with suggested questions'],
+  'feature-assistant': ['assistant', 'Parcy on mobile, with the robot above four quick questions'],
   'register-details': ['register', 'Register New Parcel screen with parcel room, courier and parcel details'],
   'feature-verification': ['verification', 'Guard collection verification with barcode scanning and verified parcels'],
   'feature-lens': ['lens', 'Parcel Lens with options to take or upload a photo'],
@@ -39,12 +39,13 @@ const screens = {
 export function LandingFeatureArt({ preview }) {
   if (screens[preview]) {
     const [file, alt] = screens[preview];
-    return <img className="pn-feature-shot" src={`/landing/features/${file}.jpg`} alt={alt} width="1440" height="900" loading="lazy" />;
+    return <img className={`pn-feature-shot${file === 'assistant' ? ' pn-feature-shot-portrait' : ''}`}
+      src={`/landing/features/${file}.jpg`} alt={alt} width="1440" height="900" loading="lazy" />;
   }
   if (preview === 'feature-issue') return <img className="pn-feature-issue-view"
     src="/landing/issue-report-demo.jpg" alt="Demo missing-parcel report showing the parcel details and description" loading="lazy" />;
   if (preview === 'feature-assistant') return <img className="pn-feature-robot"
-    src="/landing/assistant-robot.png" alt="Parcel Nexus AI Assistant robot" width="336" height="336" loading="lazy" />;
+    src="/landing/assistant-robot.png" alt="Parcel Nexus Parcy robot" width="336" height="336" loading="lazy" />;
   if (preview === 'feature-notifications') return <div className="pn-feature-notice" aria-hidden="true">
     <DemoParcelNotice title="Parcel ready for collection" detail="Ready at Parcel Room A." />
   </div>;

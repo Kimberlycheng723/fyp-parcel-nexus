@@ -102,7 +102,7 @@ function FilterDropdown({ id, icon: Icon, label, ariaLabel = label.replace(':', 
       }}>
       {Icon && <Icon size={15} aria-hidden="true" />}
       {label && <span className="parcel-filter-context">{label}</span>}
-      <strong>{selectedLabel}</strong>
+      <strong className={selected ? undefined : 'is-placeholder'}>{selectedLabel}</strong>
       <ChevronDown size={14} aria-hidden="true" />
     </button>}
     {open && <div ref={menu} className={`parcel-filter-menu${inline ? ' is-inline' : ''}`} id={search ? undefined : menuId}
@@ -115,7 +115,7 @@ function FilterDropdown({ id, icon: Icon, label, ariaLabel = label.replace(':', 
         {visible.map(optionButton)}
       </div>
       {search && (search.loading ? <p role="status">Loading staff...</p> : search.error
-        ? <button type="button" onClick={search.onRetry}>Retry loading staff</button>
+        ? <button type="button" onClick={search.onRetry}>Retry Loading Staff</button>
         : !visible.length && <p role="status">No matching staff</p>)}
     </div>}
   </div>;

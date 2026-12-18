@@ -22,15 +22,19 @@
   height: 120px;
 }
 
-/* Match the parcel box's neutral grey shading without painting a backdrop. */
+/* Share the same neutral grey treatment for empty states and confirmation artwork. */
 :root[data-workspace-theme=dark] .illustrated-empty-state > :is(
   .parcel-empty-art, .ops-unresolved-empty-art, .issue-chat-empty-art, img
 ) { mix-blend-mode: normal; }
+:root[data-workspace-theme=dark] :is(
+  .logout-confirm-art, .parcel-delete-confirm-art, .registration-confirm-art, .dispute-withdraw-art
+),
 :root[data-workspace-theme=dark] .illustrated-empty-state > img,
 :root[data-workspace-theme=dark] .illustrated-empty-state > :is(
   .parcel-empty-art, .ops-unresolved-empty-art, .issue-chat-empty-art
 ) > img {
-  filter: url('../assets/dashboard/parcel-empty-dark-filter.svg#parcel-empty-dark');
+  filter: url('#parcel-empty-dark');
+  mix-blend-mode: normal;
 }
 
 .illustrated-empty-state > .illustrated-empty-title {

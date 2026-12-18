@@ -242,6 +242,7 @@
   text-align: left;
   font-weight: var(--weight-regular);
 }
+.parcel-filter-trigger .is-placeholder { color: var(--placeholder-color); }
 .parcel-filter-trigger svg { flex: 0 0 auto; color: var(--workspace-dark-muted, #68727e); }
 
 .parcel-filter-trigger.open,
@@ -1001,7 +1002,6 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
 
 .parcel-modal-select small {
   flex: 1;
-  color: var(--workspace-dark-muted, #8a929b);
 }
 
 .parcel-modal-dropdown {
@@ -1147,7 +1147,6 @@ dialog.parcel-details-dialog.parcel-side-panel[open] { display: flex; flex-direc
   object-fit: contain;
   mix-blend-mode: multiply;
 }
-:root[data-workspace-theme=dark] .parcel-delete-confirm-art { filter: invert(1); mix-blend-mode: screen; }
 
 .parcel-confirm-modal h2 {
   margin: 14px 0 10px;

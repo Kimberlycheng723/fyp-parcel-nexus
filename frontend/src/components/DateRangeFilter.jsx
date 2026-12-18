@@ -53,7 +53,7 @@ export function DateRangeFilter({ options, value, customValue, from, to, max, on
       options={selectedOptions} value={value} openFilter={setOpenFilter ? openFilter : local} setOpenFilter={setOpen}
       onChange={choice => choice === customValue ? openCalendar() : onPreset(choice)} />
     {mobile && value === customValue && <button type="button" className="date-range-mobile-edit" onClick={openCalendar}
-      aria-expanded={open} aria-controls={open ? id : undefined}>Change date range</button>}
+      aria-expanded={open} aria-controls={open ? id : undefined}>Change Date Range</button>}
     {open && <div className="date-range-calendar" id={id} ref={panel} role="group" tabIndex={-1} aria-label="Choose a date range"
       onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }}>
       <CalendarMonth month={month} onMonthChange={setMonth} max={max}
