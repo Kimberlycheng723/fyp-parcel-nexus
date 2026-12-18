@@ -19,24 +19,24 @@ export function IssueResidentAvatar({ disputeId, person, showPhoto = true }) {
   return <span className="shared-staff-avatar" aria-hidden="true">{url && failed !== url ? <img src={url} alt="" onError={() => setFailed(url)} /> : person.avatar_initial || residentAvatarInitial(person.email)}</span>;
 }
 
-function MessagePhoto({ disputeId, messageId, createdAt, timeLabel }) {
+function MessagePhoto({ disputeId, messageId, position, createdAt, timeLabel }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
   const [zoom, setZoom] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl;
-    getDisputeMessagePhoto(disputeId, messageId, { signal: controller.signal }).then(({ blob }) => {
+    getDisputeMessagePhoto(disputeId, messageId, { position, signal: controller.signal }).then(({ blob }) => {
       if (!controller.signal.aborted) { objectUrl = URL.createObjectURL(blob); setUrl(objectUrl); }
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [disputeId, messageId]);
+  }, [disputeId, messageId, position]);
 
   return error ? <span className="issue-chat-photo-status"><MissingPhoto /> Photo unavailable</span>
     : url ? <>
-      <button className="issue-chat-photo" type="button" aria-label="Open message photo" onClick={() => setZoom(true)}>
+      <button className="issue-chat-photo" type="button" aria-label={`Open message photo ${position}`} onClick={() => setZoom(true)}>
         <img src={url} alt="Attached photo" onError={() => setError(true)} />
-        <time className="issue-chat-photo-time" dateTime={createdAt}>{timeLabel}</time>
+        {timeLabel && <time className="issue-chat-photo-time" dateTime={createdAt}>{timeLabel}</time>}
       </button>
       {zoom && <PhotoZoom src={url} title="Message photo" onClose={() => setZoom(false)} />}
     </> : <span className="sr-only issue-chat-photo-status" role="status">Loading photo...</span>;
@@ -66,8 +66,12 @@ export function IssueChatMessages({ disputeId, messages, viewerId, residentId, t
       const timeLabel = formatMalaysiaDate(item.created_at, TIME_OPTIONS);
       const sender = item.sender.name || (item.sender.role === 'STAFF' ? 'Staff' : resident ? 'Resident' : item.sender.role);
       const withSender = !own && showSenderNames;
+      const photoCount = item.has_photo ? item.photo_count || 1 : 0;
       const body = <>
-        {item.has_photo && <MessagePhoto disputeId={disputeId} messageId={item.message_id} createdAt={item.created_at} timeLabel={timeLabel} />}
+        {photoCount > 0 && <div className="issue-chat-photos">{Array.from({ length: photoCount }, (_, index) =>
+          <MessagePhoto key={index} disputeId={disputeId} messageId={item.message_id} position={index + 1}
+            createdAt={item.created_at} timeLabel={index === photoCount - 1 ? timeLabel : undefined} />
+        )}</div>}
         {(!item.has_photo || item.message?.trim()) && <p data-time={item.has_photo ? undefined : timeLabel}>
           <span>{renderBody ? renderBody(item) : item.message}</span>
           {!item.has_photo && <time dateTime={item.created_at}>{timeLabel}</time>}

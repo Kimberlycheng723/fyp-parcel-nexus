@@ -1,5 +1,5 @@
 import {
-  createOverdueNotification,
+  createOverdueNotifications,
   findOverdueNotificationCandidates
 } from "./notification.service.js";
 
@@ -21,8 +21,16 @@ export async function runOverdueNotificationSweep() {
     const candidates = await findOverdueNotificationCandidates();
     let createdCount = 0;
 
+    // One reminder per resident per exact reminder round.
+    const groups = new Map();
     for (const candidate of candidates) {
-      const result = await createOverdueNotification(candidate);
+      const key = `${candidate.recipient_user_id}:${candidate.reminder_number}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(candidate);
+    }
+
+    for (const group of groups.values()) {
+      const result = await createOverdueNotifications(group);
 
       if (result.created) {
         createdCount += 1;

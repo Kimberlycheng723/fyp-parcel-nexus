@@ -18,9 +18,8 @@ const storage = multer.diskStorage({
     callback(null, PARCEL_UPLOAD_DIR);
   },
   filename(req, file, callback) {
-    const extension = path.extname(file.originalname || "").toLowerCase();
-    const safeExtension = extension === ".jpeg" ? ".jpg" : extension;
-    callback(null, `${Date.now()}-${crypto.randomUUID()}${safeExtension}`);
+    const extension = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype];
+    callback(null, `${Date.now()}-${crypto.randomUUID()}${extension}`);
   }
 });
 
@@ -89,8 +88,8 @@ export const disputeEvidenceUpload = multer({
 export const disputeMessagePhotoUpload = multer({
   storage: disputeEvidenceStorage,
   fileFilter: filterDisputeImage,
-  limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1, fields: 3, fieldSize: 16 * 1024, parts: 5 }
-}).array('photo', 1);
+  limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 3, fields: 3, fieldSize: 16 * 1024, parts: 7 }
+}).array('photo', 3);
 
 function hasValidImageSignature(buffer, mimeType) {
   if (mimeType === 'image/webp') {
@@ -114,9 +113,7 @@ function hasValidImageSignature(buffer, mimeType) {
   return false;
 }
 
-export async function validateDisputeEvidenceContent(req, res, next) {
-  const files = Array.isArray(req.files) ? req.files : [];
-
+async function validateImageContents(files, res, next) {
   try {
     for (const file of files) {
       const handle = await fs.promises.open(file.path, "r");
@@ -142,6 +139,14 @@ export async function validateDisputeEvidenceContent(req, res, next) {
     await removeUploadedFiles(files);
     return next(error);
   }
+}
+
+export function validateDisputeEvidenceContent(req, res, next) {
+  return validateImageContents(Array.isArray(req.files) ? req.files : [], res, next);
+}
+
+export function validateParcelPhotoContent(req, res, next) {
+  return validateImageContents(req.file ? [req.file] : [], res, next);
 }
 
 export async function removeUploadedFiles(files = []) {
@@ -179,7 +184,7 @@ export async function handleUploadError(error, req, res, next) {
   if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE") {
     return res.status(400).json({
       message: req.route?.path === '/:disputeId/messages'
-        ? 'You can attach one photo per message.'
+        ? 'You can attach up to 3 photos per message.'
         : 'An issue can include a maximum of 3 evidence images.'
     });
   }

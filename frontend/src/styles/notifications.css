@@ -1,20 +1,34 @@
-.resident-realtime-toast {
+.toast-card.resident-realtime-toast {
   position: fixed;
   top: 20px;
   right: 22px;
   z-index: 90;
   width: min(380px, calc(100vw - 32px));
-  animation: notificationToastIn 220ms ease-out both;
+  box-shadow: 0 3px 6px rgb(0 0 0 / 8%), 0 8px 22px rgb(0 0 0 / 12%);
+  animation: notificationToastIn 260ms cubic-bezier(.16, 1, .3, 1);
+  transition: translate 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.toast-card.resident-realtime-toast:focus-within {
+  box-shadow: 0 4px 8px rgb(0 0 0 / 10%), 0 12px 28px rgb(0 0 0 / 18%);
+}
+
+@media (hover: hover) {
+  .toast-card.resident-realtime-toast:hover {
+    translate: 0 -3px;
+    box-shadow: 0 4px 8px rgb(0 0 0 / 10%), 0 12px 28px rgb(0 0 0 / 18%);
+  }
+  .toast-card.resident-realtime-toast:active { translate: none; }
 }
 
 @keyframes notificationToastIn {
   from {
-    opacity: 0;
-    transform: translateY(-8px);
+    opacity: .4;
+    transform: translateY(-8px) scale(.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -272,7 +286,7 @@
 }
 
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {
-  .resident-realtime-toast {
+  .toast-card.resident-realtime-toast {
     top: 72px;
     right: 14px;
     width: calc(100vw - 28px);
@@ -318,7 +332,6 @@
     padding: 12px 4px;
   }
 
-  .notification-row.unread { background: var(--workspace-surface); }
   .notification-copy { grid-area: 1 / 2; }
   .notification-title-line { align-items: flex-start; }
   .notification-title-line strong { overflow-wrap: anywhere; line-height: 1.35; }
@@ -343,9 +356,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .resident-realtime-toast {
+  .toast-card.resident-realtime-toast {
     animation: none;
+    transition: box-shadow 160ms ease-out;
   }
+  .toast-card.resident-realtime-toast:hover { translate: none; }
 }
 
 @media (max-width: 599px), (max-height: 500px) and (hover: none) and (pointer: coarse) {

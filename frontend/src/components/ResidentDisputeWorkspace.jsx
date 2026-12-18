@@ -256,7 +256,7 @@ export function ResidentDisputeConversation({ disputeId, resolved: initiallyReso
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
-  const [photo, setPhoto] = useState(null);
+  const [photos, setPhotos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
@@ -300,7 +300,7 @@ export function ResidentDisputeConversation({ disputeId, resolved: initiallyReso
   }, [disputeId, initiallyResolved]);
 
   const trimmedDraft = draft.trim();
-  const canSend = Boolean(trimmedDraft || photo) && !isSending && !resolved;
+  const canSend = Boolean(trimmedDraft || photos.length) && !isSending && !resolved;
 
   async function submitMessage(event) {
     event.preventDefault();
@@ -308,10 +308,10 @@ export function ResidentDisputeConversation({ disputeId, resolved: initiallyReso
     setIsSending(true);
     setError("");
     try {
-      const data = await sendDisputeMessage(disputeId, trimmedDraft, { photo });
+      const data = await sendDisputeMessage(disputeId, trimmedDraft, { photos });
       setMessages(current => mergeIssueChatMessages(current, [data.dispute_message]));
       setDraft("");
-      setPhoto(null);
+      setPhotos([]);
     } catch (requestError) {
       setError(requestError.message || "Unable to send this message.");
     } finally {
@@ -342,9 +342,9 @@ export function ResidentDisputeConversation({ disputeId, resolved: initiallyReso
       {error && <div className="dispute-message error" role="alert"><AlertCircle size={16} /><span>{error}</span></div>}
       {!resolved && (
         <form className="dispute-conversation-form" onSubmit={submitMessage}>
-          <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={isSending} />
+          <IssueChatAttachment preview photos={photos} onChange={setPhotos} disabled={isSending} />
           <div className="resident-chat-composer-row">
-            <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={isSending} />
+            <IssueChatAttachment icon={Plus} photos={photos} onChange={setPhotos} disabled={isSending} />
             <textarea value={draft} maxLength={MAX_MESSAGE} rows={1} aria-label="Message" placeholder="Write a message..." readOnly={isSending} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} />
             <button className="issue-chat-send" type="submit" aria-label={isSending ? 'Sending message' : 'Send message'} title="Send message" disabled={!canSend}><SendHorizontal size={21} aria-hidden="true" /></button>
           </div>

@@ -5,9 +5,23 @@ import { GuidedParcelCamera } from './GuidedParcelCamera.jsx';
 import { isIssuePhoto, ISSUE_PHOTO_ACCEPT, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_PHOTOS = 3;
 
-export function IssueChatAttachment({ photo, onChange, disabled, preview = false, icon: Icon = Paperclip }) {
+function PhotoDraft({ photo, onRemove, disabled }) {
   const [url, setUrl] = useState('');
+  useEffect(() => {
+    const next = URL.createObjectURL(photo);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [photo]);
+  return <div className="issue-chat-photo-draft">
+    {url && <img src={url} alt="Photo to send" />}
+    <span>{photo.name}</span>
+    <button type="button" aria-label={`Remove ${photo.name}`} title="Remove attached photo" disabled={disabled} onClick={onRemove}><X size={16} /></button>
+  </div>;
+}
+
+export function IssueChatAttachment({ photos, onChange, disabled, preview = false, icon: Icon = Paperclip }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -17,27 +31,24 @@ export function IssueChatAttachment({ photo, onChange, disabled, preview = false
   const id = useId();
 
   useEffect(() => {
-    if (!photo || !preview) { setUrl(''); return; }
-    const next = URL.createObjectURL(photo);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [photo, preview]);
-
-  useEffect(() => {
     if (!open) return;
     const dismiss = event => { if (!root.current?.contains(event.target)) setOpen(false); };
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [open]);
 
-  function select(file) {
-    if (!file) return;
-    if (!isIssuePhoto(file) || !file.size || file.size > MAX_BYTES) {
-      setError(`Choose a ${PHOTO_FORMATS} photo up to 5 MB.`);
+  function select(files) {
+    if (!files.length) return;
+    if (photos.length + files.length > MAX_PHOTOS) {
+      setError(`You can attach up to ${MAX_PHOTOS} photos per message.`);
+      return;
+    }
+    if (files.some(file => !isIssuePhoto(file) || !file.size || file.size > MAX_BYTES)) {
+      setError(`Choose ${PHOTO_FORMATS} photos up to 5 MB each.`);
       return;
     }
     setError('');
-    onChange(file);
+    onChange(current => [...current, ...files]);
   }
 
   function gallery() {
@@ -46,28 +57,27 @@ export function IssueChatAttachment({ photo, onChange, disabled, preview = false
     input.current?.click();
   }
 
-  if (preview) return photo && <div className="issue-chat-photo-draft">
-    {url && <img src={url} alt="Photo to send" />}
-    <span>{photo.name}</span>
-    <button type="button" aria-label="Remove attached photo" title="Remove attached photo" disabled={disabled} onClick={() => onChange(null)}><X size={16} /></button>
-  </div>;
+  if (preview) return photos.map((photo, index) => <PhotoDraft key={index} photo={photo} disabled={disabled}
+    onRemove={() => onChange(current => current.filter((_, i) => i !== index))} />);
+
+  const atLimit = photos.length >= MAX_PHOTOS;
 
   return <div ref={root} className="issue-chat-attachment"
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => {
       if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
     }}>
-    <input ref={input} hidden type="file" accept={ISSUE_PHOTO_ACCEPT} aria-label="Choose chat photo"
-      onChange={event => { select(event.target.files?.[0]); event.target.value = ''; }} />
-    <button ref={trigger} className="issue-chat-attach-trigger" type="button" title="Attach photo" aria-label="Attach photo"
-      aria-expanded={open && !disabled} aria-controls={open && !disabled ? id : undefined} disabled={disabled}
+    <input ref={input} hidden type="file" multiple accept={ISSUE_PHOTO_ACCEPT} aria-label="Choose chat photos"
+      onChange={event => { select(Array.from(event.target.files || [])); event.target.value = ''; }} />
+    <button ref={trigger} className="issue-chat-attach-trigger" type="button" title={atLimit ? '3 photos attached' : 'Attach photos'} aria-label="Attach photos"
+      aria-expanded={open && !disabled && !atLimit} aria-controls={open && !disabled && !atLimit ? id : undefined} disabled={disabled || atLimit}
       onClick={() => { setError(''); setOpen(value => !value); }}><Icon size={20} aria-hidden="true" /></button>
-    {open && !disabled && <div className="issue-chat-photo-options" id={id}>
-      <button type="button" onClick={gallery}><ImagePlus size={16} aria-hidden="true" /> Choose from gallery</button>
-      <button type="button" onClick={() => { setOpen(false); trigger.current?.focus(); setCamera(true); }}><Camera size={16} aria-hidden="true" /> Take photo</button>
+    {open && !disabled && !atLimit && <div className="issue-chat-photo-options" id={id}>
+      <button type="button" onClick={gallery}><ImagePlus size={16} aria-hidden="true" /> Choose from Gallery</button>
+      <button type="button" onClick={() => { setOpen(false); trigger.current?.focus(); setCamera(true); }}><Camera size={16} aria-hidden="true" /> Take Photo</button>
     </div>}
     {error && <p className="issue-chat-photo-error" role="alert">{error}</p>}
     {camera && createPortal(<GuidedParcelCamera generalPhoto onClose={() => setCamera(false)}
-      onUse={file => { select(file); setCamera(false); }} onUpload={gallery} />, document.body)}
+      onUse={file => { if (file) select([file]); setCamera(false); }} onUpload={gallery} />, document.body)}
   </div>;
 }

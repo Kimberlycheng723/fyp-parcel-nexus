@@ -5,11 +5,16 @@ import { sendBrowserPush } from "./webPush.service.js";
 import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 import { mytDate, mytTime, parcelDescription, pickupDeadline, residentNotificationMessage } from '../utils/notificationCopy.js';
 import { notificationEmailPresentation, REQUIRED_EMAIL_TYPES } from '../utils/notificationEmail.js';
+import { isTransientEmailError, retryNotificationDelivery } from '../utils/notificationRetry.js';
 
 const SECURITY_NOTICE_TYPES = ['PASSWORD_CHANGED', 'PASSWORD_RESET_COMPLETED', 'ACCOUNT_EMAIL_CHANGED'];
+// Password notices always arrive in-app and by email; they are not preferences anyone can change.
+const FIXED_EMAIL_ONLY_TYPES = ['PASSWORD_CHANGED', 'PASSWORD_RESET_COMPLETED'];
 const PARCEL_NOTICE_TYPES = ['PARCEL_COLLECTED', 'COLLECTION_REVERSED', 'PARCEL_REMOVED'];
 const PARCEL_ACTIVITY_SQL = "type IN ('PARCEL_ARRIVAL', 'PARCEL_OVERDUE', 'PARCEL_UNIT_CHANGED', 'PARCEL_ROOM_CHANGED', 'PARCEL_COLLECTED', 'COLLECTION_REVERSED', 'PARCEL_REMOVED')";
 const STAFF_NOTIFICATION_TYPES = Object.freeze(['DISPUTE_UPDATED', 'NEW_DEVICE_SIGN_IN', ...SECURITY_NOTICE_TYPES]);
+// Sign-in and password events shown under the Security tab.
+const SECURITY_ACTIVITY_SQL = `type IN (${['NEW_DEVICE_SIGN_IN', ...SECURITY_NOTICE_TYPES].map(type => `'${type}'`).join(', ')})`;
 
 export const NOTIFICATION_TYPES = Object.freeze([
   "PARCEL_ARRIVAL",
@@ -40,7 +45,7 @@ const ROLE_NOTIFICATION_POLICY = Object.freeze({
     optionalChannels: Object.freeze(["email_enabled", "browser_push_enabled"])
   }),
   SUPER_ADMIN: Object.freeze({
-    notificationTypes: STAFF_NOTIFICATION_TYPES,
+    notificationTypes: Object.freeze(['NEW_DEVICE_SIGN_IN', ...SECURITY_NOTICE_TYPES]),
     optionalChannels: Object.freeze(["email_enabled", "browser_push_enabled"])
   })
 });
@@ -84,6 +89,9 @@ function toSafeNotification(row, recipientRole) {
     is_read: Boolean(row.is_read),
     read_at: row.read_at,
     created_at: row.created_at,
+    ...(row.type === 'PARCEL_ARRIVAL' ? { parcel_count: row.group_keys?.length || 1 } : {}),
+    ...(row.type === 'PARCEL_OVERDUE' ? { parcel_count: row.group_keys?.length || 1 } : {}),
+    ...(row.thread_count > 1 ? { thread_count: row.thread_count } : {}),
     ...(row.type === 'NEW_DEVICE_SIGN_IN' ? { action_url: ACTIVE_SESSIONS_PATH } : {})
   };
 }
@@ -97,7 +105,7 @@ function toSafePreference(row) {
     notification_type: row.notification_type,
     in_app_enabled: true,
     email_enabled: REQUIRED_EMAIL_TYPES.has(row.notification_type) || Boolean(row.email_enabled),
-    browser_push_enabled: Boolean(row.browser_push_enabled)
+    browser_push_enabled: row.notification_type !== 'PASSWORD_RESET_COMPLETED' && Boolean(row.browser_push_enabled)
   };
 }
 
@@ -130,7 +138,6 @@ async function ensurePreferenceRows(recipient, client = pool) {
         notification_type,
         in_app_enabled,
         email_enabled,
-        whatsapp_enabled,
         browser_push_enabled
       )
       SELECT
@@ -138,12 +145,11 @@ async function ensurePreferenceRows(recipient, client = pool) {
         notification_type,
         TRUE,
         TRUE,
-        FALSE,
         notification_type = ANY($3::text[])
       FROM UNNEST($2::text[]) AS notification_type
       ON CONFLICT (user_id, notification_type) DO NOTHING
     `,
-    [recipient.user_id, policy.notificationTypes, ['NEW_DEVICE_SIGN_IN', 'PASSWORD_RESET_COMPLETED', 'ACCOUNT_EMAIL_CHANGED']]
+    [recipient.user_id, policy.notificationTypes.filter(type => !FIXED_EMAIL_ONLY_TYPES.includes(type)), ['PARCEL_ARRIVAL', 'NEW_DEVICE_SIGN_IN', 'ACCOUNT_EMAIL_CHANGED']]
   );
 }
 
@@ -156,7 +162,6 @@ async function getPreferenceRows(recipient, client = pool) {
         notification_type,
         in_app_enabled,
         email_enabled,
-        whatsapp_enabled,
         browser_push_enabled
       FROM notification_preferences
       WHERE user_id = $1 AND notification_type = ANY($2::text[])
@@ -168,7 +173,7 @@ async function getPreferenceRows(recipient, client = pool) {
         ELSE 5
       END
     `,
-    [recipient.user_id, getRoleNotificationPolicy(recipient.role).notificationTypes]
+    [recipient.user_id, getRoleNotificationPolicy(recipient.role).notificationTypes.filter(type => !FIXED_EMAIL_ONLY_TYPES.includes(type))]
   );
 
   return result.rows;
@@ -178,7 +183,7 @@ async function deliverInApp(envelope) {
   emitToUser(
     envelope.recipient.user_id,
     "notification:created",
-    envelope.notification,
+    envelope.threadUpdate ? { ...envelope.notification, updated: true } : envelope.notification,
     envelope.deliveryContext?.excludedSessionId
   );
 
@@ -195,11 +200,11 @@ async function deliverEmail(envelope) {
     addresses.add(previousEmail);
   }
   // Send separately so the previous inbox never receives the new address in headers or body.
-  const results = await Promise.allSettled([...addresses].map(to => sendNotificationEmail({
+  const results = await Promise.allSettled([...addresses].map(to => retryNotificationDelivery(() => sendNotificationEmail({
     to, name: [recipient.first_name, recipient.last_name].filter(Boolean).join(' '),
     title: notification.title, message: notification.message,
     ...notificationEmailPresentation(notification, pushVariant, recipient.role)
-  })));
+  }), isTransientEmailError)));
   for (const result of results) {
     if (result.status === 'rejected') {
       const code = result.reason?.code;
@@ -254,7 +259,10 @@ export async function persistNotification({
   relatedDisputeId = null,
   deduplicationKey = null,
   previousEmail = null,
-  pushVariant = null
+  pushVariant = null,
+  groupKeys = [],
+  threadKey = null,
+  threadCopy = null
 }) {
   if (!NOTIFICATION_TYPE_SET.has(type)) {
     throw new Error(`Unsupported notification type: ${type}`);
@@ -280,7 +288,41 @@ export async function persistNotification({
   }
 
   const preferences = await getPreferenceRows(recipient, client);
-  const preference = preferences.find((item) => item.notification_type === type);
+  const preference = FIXED_EMAIL_ONLY_TYPES.includes(type)
+    ? { notification_type: type, email_enabled: true, browser_push_enabled: false }
+    : preferences.find((item) => item.notification_type === type);
+
+  // A thread (replies or mentions on one issue) keeps one unread notification per person:
+  // a new message updates it and moves it to the top instead of adding another.
+  if (threadKey && threadCopy) {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`notification-thread:${recipient.user_id}:${threadKey}`]);
+    const existing = (await client.query(
+      `SELECT notification_id, thread_count FROM notifications
+       WHERE recipient_user_id = $1 AND thread_key = $2 AND is_read = FALSE
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [recipient.user_id, threadKey]
+    )).rows[0];
+    if (existing) {
+      const count = existing.thread_count + 1;
+      const copy = threadCopy(count);
+      const updated = await client.query(
+        `UPDATE notifications SET thread_count = $2, title = $3, message = $4, created_at = NOW()
+         WHERE notification_id = $1
+         RETURNING notification_id, type, title, message, related_parcel_id, related_dispute_id, is_read, read_at, created_at, thread_count`,
+        [existing.notification_id, count, normalizeText(copy.title, MAX_NOTIFICATION_TITLE_LENGTH),
+          normalizeText(copy.message, MAX_NOTIFICATION_MESSAGE_LENGTH)]
+      );
+      return {
+        notification: toSafeNotification(updated.rows[0], recipient.role),
+        recipient,
+        preferences: toSafePreference(preference),
+        previousEmail,
+        pushVariant,
+        threadUpdate: true
+      };
+    }
+  }
+
   const insertResult = await client.query(
     `
       INSERT INTO notifications (
@@ -290,9 +332,11 @@ export async function persistNotification({
         message,
         related_parcel_id,
         related_dispute_id,
-        deduplication_key
+        deduplication_key,
+        group_keys,
+        thread_key
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9)
       ON CONFLICT (deduplication_key)
         WHERE deduplication_key IS NOT NULL
         DO NOTHING
@@ -305,6 +349,8 @@ export async function persistNotification({
         related_dispute_id,
         is_read,
         read_at,
+        group_keys,
+        thread_count,
         created_at
     `,
     [
@@ -314,7 +360,9 @@ export async function persistNotification({
       normalizedMessage,
       relatedParcelId,
       relatedDisputeId,
-      deduplicationKey
+      deduplicationKey,
+      groupKeys,
+      threadKey
     ]
   );
 
@@ -331,13 +379,24 @@ export async function persistNotification({
   };
 }
 
+// The notice is already saved and shown in-app; sending email and push can take seconds
+// (and retries), so the user's action replies first and delivery finishes in the background.
+export function deliverNotificationsInBackground(envelopes, context = 'notification') {
+  const list = (Array.isArray(envelopes) ? envelopes : [envelopes]).filter(Boolean);
+  if (!list.length) return;
+  void Promise.all(list.map(envelope => deliverPersistedNotification(envelope)))
+    .catch(error => console.error(`Unable to deliver ${context} notifications.`, error));
+}
+
 export async function deliverPersistedNotification(envelope) {
   if (!envelope?.notification || !envelope?.recipient) {
     return [];
   }
 
+  // An updated thread was already emailed when it was created; email again only after it is read.
   const enabledAdapters = CHANNEL_ADAPTERS.filter(
     (adapter) => envelope.preferences?.[adapter.preference] === true
+      && !(envelope.threadUpdate && adapter.channel === "EMAIL")
   );
 
   const results = await Promise.all(
@@ -361,43 +420,66 @@ export async function deliverPersistedNotification(envelope) {
   return results;
 }
 
-export async function persistParcelArrivalNotification({
-  client,
-  parcelId,
-  unitId,
-  trackingNumber,
-  courierName,
-  parcelRoomName = null,
-  collectionDeadline = null,
-  deduplicationKey = `parcel-arrival:${parcelId}`
-}) {
-  const residentResult = await client.query(
+function trackingList(items, limit = 5) {
+  const shown = items.slice(0, limit).map((item) => item.trackingNumber).join(', ');
+  return items.length > limit ? `${shown} and ${items.length - limit} more` : shown;
+}
+
+function roomList(items) {
+  const rooms = [...new Set(items.map((item) => item.parcelRoomName?.trim()).filter(Boolean))];
+  return rooms.length <= 1 ? (rooms[0] || '') : `${rooms.slice(0, -1).join(', ')} and ${rooms.at(-1)}`;
+}
+
+// One arrival notice per resident per registration batch: a single parcel keeps its own
+// notice, several become "3 parcels ready for collection".
+export async function persistParcelArrivalBatchNotifications({ client, courierName, parcels }) {
+  if (!parcels.length) return [];
+  const { rows } = await client.query(
     `
-      SELECT resident.user_id
+      SELECT p.parcel_id, p.resident_user_id
       FROM parcels p JOIN users resident ON resident.user_id = p.resident_user_id
-      WHERE p.parcel_id = $2 AND p.unit_id = $1 AND p.deleted_at IS NULL
+      WHERE p.parcel_id = ANY($1::uuid[]) AND p.deleted_at IS NULL
         AND resident.role = 'RESIDENT'
         AND resident.status <> 'DEACTIVATED'
-      LIMIT 1
     `,
-    [unitId, parcelId]
+    [parcels.map((parcel) => parcel.parcelId)]
   );
-  const resident = residentResult.rows[0];
-
-  if (!resident) {
-    return null;
+  const residentByParcel = new Map(rows.map((row) => [row.parcel_id, row.resident_user_id]));
+  const byResident = new Map();
+  for (const parcel of parcels) {
+    const residentId = residentByParcel.get(parcel.parcelId);
+    if (!residentId) continue;
+    if (!byResident.has(residentId)) byResident.set(residentId, []);
+    byResident.get(residentId).push(parcel);
   }
-  const roomName = typeof parcelRoomName === "string" ? parcelRoomName.trim() : "";
 
-  return persistNotification({
-    client,
-    recipientUserId: resident.user_id,
-    type: "PARCEL_ARRIVAL",
-    title: "Parcel ready for collection",
-    message: `Your ${parcelDescription(courierName, trackingNumber)} is ready to collect${roomName ? ` at ${roomName}` : ""}.${pickupDeadline(collectionDeadline)}`,
-    relatedParcelId: parcelId,
-    deduplicationKey
-  });
+  const envelopes = [];
+  for (const [recipientUserId, items] of byResident) {
+    const [first] = items;
+    const room = roomList(items);
+    const envelope = items.length === 1
+      ? await persistNotification({
+        client,
+        recipientUserId,
+        type: "PARCEL_ARRIVAL",
+        title: "Parcel ready for collection",
+        message: `Your ${parcelDescription(courierName, first.trackingNumber)} is ready to collect${room ? ` at ${room}` : ""}.${pickupDeadline(first.collectionDeadline)}`,
+        relatedParcelId: first.parcelId,
+        deduplicationKey: `parcel-arrival:${first.parcelId}`
+      })
+      : await persistNotification({
+        client,
+        recipientUserId,
+        type: "PARCEL_ARRIVAL",
+        title: `${items.length} parcels ready for collection`,
+        message: `${items.length} parcels${courierName ? ` from ${courierName}` : ''} are ready to collect${room ? ` at ${room}` : ''}: ${trackingList(items)}.${mytDate(first.collectionDeadline) ? ` Please collect them by ${mytDate(first.collectionDeadline)}.` : ''}`,
+        pushVariant: 'PARCELS_ARRIVED',
+        deduplicationKey: `parcel-arrival:${first.parcelId}`,
+        groupKeys: items.map((item) => `parcel-arrival:${item.parcelId}`)
+      });
+    if (envelope) envelopes.push(envelope);
+  }
+  return envelopes;
 }
 
 export async function persistParcelUnitChangeNotifications({ client, previous, parcel, auditId }) {
@@ -484,16 +566,17 @@ export async function listNotifications({ requester, filters = {} }) {
 
   const unreadOnly = unreadFilter === true || unreadFilter === "true";
   const category = filters.category;
-  if (category !== undefined && !['parcels', 'disputes'].includes(category)) return { error: 'INVALID_NOTIFICATION_CATEGORY' };
+  if (category !== undefined && !['parcels', 'disputes', 'security'].includes(category)) return { error: 'INVALID_NOTIFICATION_CATEGORY' };
   if (unreadOnly && category) return { error: 'INVALID_NOTIFICATION_CATEGORY' };
   const params = [requester.user_id];
-  const whereClauses = ["recipient_user_id = $1", "type <> 'PARCEL_COMMUNITY_ALERT'"];
+  const whereClauses = ["recipient_user_id = $1"];
 
   if (unreadOnly) {
     whereClauses.push("is_read = FALSE");
   }
   if (category === 'parcels') whereClauses.push(PARCEL_ACTIVITY_SQL);
   if (category === 'disputes') whereClauses.push("type = 'DISPUTE_UPDATED'");
+  if (category === 'security') whereClauses.push(SECURITY_ACTIVITY_SQL);
 
   params.push(limit, offset);
   const result = await pool.query(
@@ -508,6 +591,8 @@ export async function listNotifications({ requester, filters = {} }) {
         is_read,
         read_at,
         created_at,
+        group_keys,
+        thread_count,
         COUNT(*) OVER() AS total_count
       FROM notifications
       WHERE ${whereClauses.join(" AND ")}
@@ -522,15 +607,15 @@ export async function listNotifications({ requester, filters = {} }) {
         COUNT(*)::int AS all_count,
         COUNT(*) FILTER (WHERE is_read = FALSE)::int AS unread_count,
         COUNT(*) FILTER (WHERE ${PARCEL_ACTIVITY_SQL})::int AS parcel_count,
-        COUNT(*) FILTER (WHERE type = 'DISPUTE_UPDATED')::int AS dispute_count
+        COUNT(*) FILTER (WHERE type = 'DISPUTE_UPDATED')::int AS dispute_count,
+        COUNT(*) FILTER (WHERE ${SECURITY_ACTIVITY_SQL})::int AS security_count
       FROM notifications
       WHERE recipient_user_id = $1
-        AND type <> 'PARCEL_COMMUNITY_ALERT'
     `,
     [requester.user_id]
   );
   const counts = countsResult.rows[0] || {};
-  const total = Number(result.rows[0]?.total_count ?? counts[unreadOnly ? 'unread_count' : category === 'parcels' ? 'parcel_count' : category === 'disputes' ? 'dispute_count' : 'all_count'] ?? 0);
+  const total = Number(result.rows[0]?.total_count ?? counts[unreadOnly ? 'unread_count' : category === 'parcels' ? 'parcel_count' : category === 'disputes' ? 'dispute_count' : category === 'security' ? 'security_count' : 'all_count'] ?? 0);
 
   return {
     notifications: result.rows.map(row => toSafeNotification(row, requester.role)),
@@ -538,7 +623,8 @@ export async function listNotifications({ requester, filters = {} }) {
       all: Number(counts.all_count || 0),
       unread: Number(counts.unread_count || 0),
       parcels: Number(counts.parcel_count || 0),
-      disputes: Number(counts.dispute_count || 0)
+      disputes: Number(counts.dispute_count || 0),
+      security: Number(counts.security_count || 0)
     },
     pagination: {
       page,
@@ -559,7 +645,6 @@ export async function getUnreadNotificationCount({ requester }) {
       SELECT COUNT(*)::int AS unread_count
       FROM notifications
       WHERE recipient_user_id = $1
-        AND type <> 'PARCEL_COMMUNITY_ALERT'
         AND is_read = FALSE
     `,
     [requester.user_id]
@@ -587,7 +672,6 @@ export async function markNotificationRead({ requester, notificationId }) {
         read_at = COALESCE(read_at, NOW())
       WHERE notification_id = $1
         AND recipient_user_id = $2
-        AND type <> 'PARCEL_COMMUNITY_ALERT'
       RETURNING
         notification_id,
         type,
@@ -597,6 +681,8 @@ export async function markNotificationRead({ requester, notificationId }) {
         related_dispute_id,
         is_read,
         read_at,
+        group_keys,
+        thread_count,
         created_at
     `,
     [notificationId, requester.user_id]
@@ -623,7 +709,6 @@ export async function markAllNotificationsRead({ requester }) {
         is_read = TRUE,
         read_at = NOW()
       WHERE recipient_user_id = $1
-        AND type <> 'PARCEL_COMMUNITY_ALERT'
         AND is_read = FALSE
       RETURNING notification_id
     `,
@@ -684,7 +769,7 @@ function normalizePreferenceUpdates(input, role) {
       return { error: "INVALID_NOTIFICATION_TYPE" };
     }
 
-    if (!policy.notificationTypes.includes(type)) {
+    if (!policy.notificationTypes.includes(type) || FIXED_EMAIL_ONLY_TYPES.includes(type)) {
       return { error: "INVALID_NOTIFICATION_TYPE_FOR_ROLE" };
     }
 
@@ -700,13 +785,11 @@ function normalizePreferenceUpdates(input, role) {
 
     const optionalChannels = [
       "email_enabled",
-      "whatsapp_enabled",
       "browser_push_enabled"
     ];
     const update = {
       notification_type: type,
       email_enabled: null,
-      whatsapp_enabled: null,
       browser_push_enabled: null
     };
     let hasUpdate = false;
@@ -771,14 +854,12 @@ export async function updateNotificationPreferences({ requester, input }) {
           SET
             in_app_enabled = TRUE,
             email_enabled = COALESCE($1::boolean, email_enabled),
-            whatsapp_enabled = COALESCE($2::boolean, whatsapp_enabled),
-            browser_push_enabled = COALESCE($3::boolean, browser_push_enabled)
-          WHERE user_id = $4
-            AND notification_type = $5
+            browser_push_enabled = COALESCE($2::boolean, browser_push_enabled)
+          WHERE user_id = $3
+            AND notification_type = $4
         `,
         [
           preference.email_enabled,
-          preference.whatsapp_enabled,
           preference.browser_push_enabled,
           requester.user_id,
           preference.notification_type
@@ -828,6 +909,8 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
           FROM notifications existing_notification
             WHERE existing_notification.deduplication_key = 'parcel-overdue:' || p.parcel_id::text || ':' || (EXTRACT(EPOCH FROM p.collection_deadline)*1000)::bigint::text
               || CASE WHEN reminder.ordinality=1 THEN '' ELSE ':reminder-' || reminder.ordinality::text END
+            OR existing_notification.group_keys @> ARRAY['parcel-overdue:' || p.parcel_id::text || ':' || (EXTRACT(EPOCH FROM p.collection_deadline)*1000)::bigint::text
+              || CASE WHEN reminder.ordinality=1 THEN '' ELSE ':reminder-' || reminder.ordinality::text END]
             OR (reminder.ordinality=1 AND existing_notification.deduplication_key = 'parcel-overdue:' || p.parcel_id::text
               AND existing_notification.recipient_user_id=resident.user_id
               AND existing_notification.created_at>=p.collection_deadline
@@ -845,35 +928,56 @@ export async function findOverdueNotificationCandidates({ limit = 100 } = {}) {
   return result.rows;
 }
 
-export async function createOverdueNotification(candidate) {
+// One reminder per resident per round. Each parcel is re-checked under a lock, so a parcel
+// collected, removed or reassigned since the sweep started is left out.
+export async function createOverdueNotifications(candidates) {
+  if (!candidates.length) return { created: false };
   const client = await pool.connect();
   let envelope;
   try {
     await client.query('BEGIN');
-    // Serialize with collection, deletion and reassignment before persisting a reminder.
-    const { rows } = await client.query(`SELECT p.tracking_number, c.courier_name, room.name AS parcel_room_name
-      FROM parcels p JOIN courier_companies c ON c.courier_id=p.courier_id
-      LEFT JOIN parcel_rooms room ON room.id=p.parcel_room_id
-      WHERE p.parcel_id=$1 AND resident_user_id=$2 AND p.status='PENDING_COLLECTION' AND p.deleted_at IS NULL
-        AND collection_deadline=$3::timestamptz
-        AND overdue_reminder_days->($4::int-1) <> 'null'::jsonb
-        AND (overdue_reminder_days->>($4::int-1))::int=$5
-        AND collection_deadline + $5::int * INTERVAL '1 day' <= clock_timestamp()
-      FOR UPDATE OF p`, [candidate.parcel_id, candidate.recipient_user_id, candidate.collection_deadline,
-      candidate.reminder_number, candidate.reminder_days]);
-    if (rows.length) {
-      const parcel = `Your ${parcelDescription(rows[0].courier_name, rows[0].tracking_number)}`;
-      const room = rows[0].parcel_room_name;
-      const later = Number(candidate.reminder_number) > 1;
-      envelope = await persistNotification({
-        client, recipientUserId: candidate.recipient_user_id, type: 'PARCEL_OVERDUE',
-        title: later ? 'Parcel still awaiting collection' : 'Parcel overdue',
-        message: later
-          ? `${parcel} is still waiting${room ? ` at ${room}` : ''}. Please collect it as soon as you can.`
-          : `${parcel} was due for collection on ${mytDate(candidate.collection_deadline)}. Please collect it${room ? ` from ${room}` : ''} as soon as possible.`,
-        pushVariant: later ? 'LATER_OVERDUE' : null,
-        relatedParcelId: candidate.parcel_id, deduplicationKey: candidate.deduplication_key
-      });
+    const due = [];
+    for (const candidate of candidates) {
+      const { rows } = await client.query(`SELECT p.tracking_number, c.courier_name, room.name AS parcel_room_name
+        FROM parcels p JOIN courier_companies c ON c.courier_id=p.courier_id
+        LEFT JOIN parcel_rooms room ON room.id=p.parcel_room_id
+        WHERE p.parcel_id=$1 AND resident_user_id=$2 AND p.status='PENDING_COLLECTION' AND p.deleted_at IS NULL
+          AND collection_deadline=$3::timestamptz
+          AND overdue_reminder_days->($4::int-1) <> 'null'::jsonb
+          AND (overdue_reminder_days->>($4::int-1))::int=$5
+          AND collection_deadline + $5::int * INTERVAL '1 day' <= clock_timestamp()
+        FOR UPDATE OF p`, [candidate.parcel_id, candidate.recipient_user_id, candidate.collection_deadline,
+        candidate.reminder_number, candidate.reminder_days]);
+      if (rows.length) due.push({ ...candidate, ...rows[0] });
+    }
+    if (due.length) {
+      const [first] = due;
+      const later = Number(first.reminder_number) > 1;
+      const items = due.map((item) => ({ trackingNumber: item.tracking_number, parcelRoomName: item.parcel_room_name }));
+      const room = roomList(items);
+      if (due.length === 1) {
+        const parcel = `Your ${parcelDescription(first.courier_name, first.tracking_number)}`;
+        envelope = await persistNotification({
+          client, recipientUserId: first.recipient_user_id, type: 'PARCEL_OVERDUE',
+          title: later ? 'Parcel still awaiting collection' : 'Parcel overdue',
+          message: later
+            ? `${parcel} is still waiting${room ? ` at ${room}` : ''}. Please collect it as soon as you can.`
+            : `${parcel} was due for collection on ${mytDate(first.collection_deadline)}. Please collect it${room ? ` from ${room}` : ''} as soon as possible.`,
+          pushVariant: later ? 'LATER_OVERDUE' : null,
+          relatedParcelId: first.parcel_id, deduplicationKey: first.deduplication_key
+        });
+      } else {
+        envelope = await persistNotification({
+          client, recipientUserId: first.recipient_user_id, type: 'PARCEL_OVERDUE',
+          title: later ? `${due.length} parcels still awaiting collection` : `${due.length} parcels overdue`,
+          message: later
+            ? `${due.length} of your parcels are still waiting${room ? ` at ${room}` : ''}: ${trackingList(items)}. Please collect them as soon as you can.`
+            : `${due.length} of your parcels are past their collection deadline: ${trackingList(items)}. Please collect them${room ? ` from ${room}` : ''} as soon as possible.`,
+          pushVariant: later ? 'LATER_PARCELS_OVERDUE' : 'PARCELS_OVERDUE',
+          deduplicationKey: first.deduplication_key,
+          groupKeys: due.map((item) => item.deduplication_key)
+        });
+      }
     }
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK'); throw error; }

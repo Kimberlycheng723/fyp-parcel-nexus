@@ -3,6 +3,7 @@ import webPush from "web-push";
 import { pool } from "../db/pool.js";
 import { ACTIVE_SESSIONS_PATH } from '../utils/securityAlerts.js';
 import { browserNotificationCopy } from '../utils/notificationCopy.js';
+import { isTransientPushError, retryNotificationDelivery } from '../utils/notificationRetry.js';
 
 let configuredSignature = "";
 
@@ -54,6 +55,15 @@ async function deactivateSubscription(pushSubscriptionId) {
   );
 }
 
+// Opening the push marks its notification read once the app loads.
+function withReadMarker(path, notificationId) {
+  if (!notificationId) return path;
+  const [base, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set('read_notification', notificationId);
+  return `${base}?${params}`;
+}
+
 export function getWebPushPublicConfiguration() {
   const configuration = configureWebPush();
 
@@ -76,17 +86,21 @@ export async function sendBrowserPush({ userId, notification, subscriptionIds, p
     };
   }
 
+  // Only browsers where this account is still signed in. Session expiry alone does not stop
+  // push; signing out, signing out remotely and account-wide sign-outs do.
   const subscriptionsResult = await pool.query(
     `
       SELECT
-        push_subscription_id,
-        endpoint,
-        p256dh_key,
-        auth_key
-      FROM push_subscriptions
-      WHERE user_id = $1
-        AND is_active = TRUE
-        ${targetIds ? 'AND push_subscription_id = ANY($2::uuid[])' : ''}
+        ps.push_subscription_id,
+        ps.endpoint,
+        ps.p256dh_key,
+        ps.auth_key
+      FROM push_subscriptions ps
+      JOIN auth_sessions s ON s.session_id = ps.session_id AND s.user_id = ps.user_id AND s.revoked_at IS NULL
+      JOIN users u ON u.user_id = ps.user_id AND u.session_version = s.account_version
+      WHERE ps.user_id = $1
+        AND ps.is_active = TRUE
+        ${targetIds ? 'AND ps.push_subscription_id = ANY($2::uuid[])' : ''}
     `,
     targetIds ? [userId, targetIds] : [userId]
   );
@@ -108,15 +122,16 @@ export async function sendBrowserPush({ userId, notification, subscriptionIds, p
     const id = notification.related_dispute_id;
     url = !id ? '/issues' : role === 'RESIDENT' ? `/issues/${id}` : `/issues?dispute_id=${id}`;
     actionLabel = 'Open issue';
-  } else if (notification.type === 'PASSWORD_CHANGED') { url = '/dashboard?account_settings=security'; actionLabel = 'Open security'; }
+  } else if (['PASSWORD_CHANGED', 'PASSWORD_RESET_COMPLETED', 'ACCOUNT_EMAIL_CHANGED'].includes(notification.type)) { url = '/dashboard?account_settings=security'; actionLabel = 'Open security'; }
   else if (notification.related_parcel_id) {
     url = `/dashboard?parcel_id=${encodeURIComponent(notification.related_parcel_id)}`;
     actionLabel = 'View parcel';
   }
+  else if (['PARCEL_ARRIVAL', 'PARCEL_OVERDUE'].includes(notification.type)) { actionLabel = 'View parcels'; }
   const payload = JSON.stringify({
-    ...browserNotificationCopy(notification.type, pushVariant),
+    ...browserNotificationCopy(notification.type, pushVariant, notification),
     data: {
-      url,
+      url: withReadMarker(url, notification.notification_id),
       action_label: actionLabel,
       notification_id: notification.notification_id,
       type: notification.type,
@@ -129,21 +144,27 @@ export async function sendBrowserPush({ userId, notification, subscriptionIds, p
   await Promise.all(
     subscriptionsResult.rows.map(async (row) => {
       try {
-        await webPush.sendNotification(
-          {
-            endpoint: row.endpoint,
-            keys: {
-              p256dh: row.p256dh_key,
-              auth: row.auth_key
-            }
-          },
-          payload,
-          {
-            TTL: 86400,
-            urgency: "normal"
-          }
-        );
-        deliveredCount += 1;
+        await retryNotificationDelivery(async () => {
+          // Each attempt must still belong to a signed-in account on this browser.
+          const active = await pool.query(`SELECT ps.endpoint, ps.p256dh_key, ps.auth_key FROM push_subscriptions ps
+            JOIN auth_sessions s ON s.session_id=ps.session_id AND s.user_id=ps.user_id AND s.revoked_at IS NULL
+            JOIN users u ON u.user_id=ps.user_id AND u.session_version=s.account_version AND u.status='ACTIVE'
+            JOIN notification_preferences np ON np.user_id=ps.user_id AND np.notification_type=$3 AND np.browser_push_enabled
+            JOIN notifications n ON n.notification_id=$4 AND n.recipient_user_id=ps.user_id
+            WHERE ps.push_subscription_id=$1 AND ps.user_id=$2 AND ps.is_active AND n.thread_count=$5`,
+          [row.push_subscription_id, userId, notification.type, notification.notification_id, notification.thread_count || 1]);
+          if (!active.rowCount) return false;
+          const subscription = active.rows[0];
+          await webPush.sendNotification(
+            {
+              endpoint: subscription.endpoint,
+              keys: { p256dh: subscription.p256dh_key, auth: subscription.auth_key }
+            },
+            payload,
+            { TTL: 86400, urgency: 'normal', timeout: 8000 }
+          );
+          deliveredCount += 1;
+        }, isTransientPushError);
       } catch (error) {
         if (isPermanentSubscriptionError(error)) {
           await deactivateSubscription(row.push_subscription_id);

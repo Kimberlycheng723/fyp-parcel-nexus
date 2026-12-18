@@ -321,8 +321,9 @@ export function getUnreadNotificationCount() {
   return apiRequest("/notifications/unread-count");
 }
 
-export function markNotificationRead(notificationId) {
+export function markNotificationRead(notificationId, options = {}) {
   return apiRequest(`/notifications/${notificationId}/read`, {
+    ...options,
     method: "PATCH"
   });
 }
@@ -352,6 +353,13 @@ export function saveBrowserPushSubscription(subscription) {
   return apiRequest("/push-subscriptions", {
     method: "POST",
     body: { subscription }
+  });
+}
+
+export function resumeBrowserPushSubscription(endpoint) {
+  return apiRequest("/push-subscriptions/resume", {
+    method: "POST",
+    body: { endpoint }
   });
 }
 
@@ -515,15 +523,16 @@ export function markDisputeMessagesRead(disputeId, messageIds, { scope, ...optio
   return apiRequest(`/issues/${disputeId}/messages/read`, { ...options, method: 'POST', body: { message_ids: messageIds, ...(scope && { scope }) } });
 }
 
-export function getDisputeMessagePhoto(disputeId, messageId, options = {}) {
-  return apiDownload(`/issues/${encodeURIComponent(disputeId)}/messages/${encodeURIComponent(messageId)}/photo`, options);
+export function getDisputeMessagePhoto(disputeId, messageId, { position = 1, ...options } = {}) {
+  const suffix = position === 1 ? '' : `/${position}`;
+  return apiDownload(`/issues/${encodeURIComponent(disputeId)}/messages/${encodeURIComponent(messageId)}/photo${suffix}`, options);
 }
 
-export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [], photo } = {}, options = {}) {
+export function sendDisputeMessage(disputeId, message, { internal = false, mentionUserIds = [], photos = [] } = {}, options = {}) {
   let body = { message, ...(internal ? { internal, mention_user_ids: mentionUserIds } : {}) };
-  if (photo) {
+  if (photos.length) {
     body = new FormData();
-    body.append('photo', photo);
+    for (const photo of photos) body.append('photo', photo);
     body.append('message', message);
     if (internal) {
       body.append('internal', 'true');

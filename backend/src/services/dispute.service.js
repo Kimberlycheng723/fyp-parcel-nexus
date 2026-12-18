@@ -229,7 +229,9 @@ async function persistRecipientNotifications({
   copy,
   pushVariant,
   eventKey,
-  staffOnly = false
+  staffOnly = false,
+  threadKey = null,
+  threadCopy = null
 }) {
   const envelopes = [];
   if (staffOnly) {
@@ -248,7 +250,9 @@ async function persistRecipientNotifications({
       pushVariant,
       relatedParcelId: dispute.parcel_id,
       relatedDisputeId: dispute.dispute_id,
-      deduplicationKey: `dispute:${dispute.dispute_id}:${eventKey}:${recipientUserId}`
+      deduplicationKey: `dispute:${dispute.dispute_id}:${eventKey}:${recipientUserId}`,
+      threadKey,
+      threadCopy
     });
 
     if (envelope) {
@@ -330,7 +334,7 @@ export async function getIssueReportResidentPhoto({ requester, userId }) {
   const { rows: [photo] } = await pool.query(`SELECT u.profile_photo, u.profile_photo_type
     FROM users u INNER JOIN units unit ON unit.unit_id = u.unit_id
     WHERE u.user_id = $1 AND u.role = 'RESIDENT' AND u.status = 'ACTIVE'`, [userId]);
-  if (!photo?.profile_photo || !['image/jpeg', 'image/png'].includes(photo.profile_photo_type)) return { error: 'REPORT_RECIPIENT_PHOTO_NOT_FOUND' };
+  if (!photo?.profile_photo || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.profile_photo_type)) return { error: 'REPORT_RECIPIENT_PHOTO_NOT_FOUND' };
   return { photo };
 }
 
@@ -1171,7 +1175,7 @@ function toSafeDisputeMessage(row, { hideStaffIdentity = false, residentUnit } =
     message_id: row.message_id,
     message: row.message,
     created_at: row.created_at,
-    ...(row.photo_filename && { has_photo: true }),
+    ...(row.photo_filename && { has_photo: true, photo_count: 1 + Number(row.extra_photo_count || 0) }),
     ...(row.is_resolution ? { message_type: 'RESOLUTION' } : {}),
     ...(row.is_internal ? { is_internal: true, mentions: row.mentions || [] } : {}),
     ...(row.unread_mention === true && { unread_mention: true }),
@@ -1238,6 +1242,7 @@ export async function listDisputeMessages({ requester, disputeId, filters = {} }
         dm.message_id,
         dm.message,
         dm.photo_filename,
+        (SELECT count(*) FROM dispute_message_photos p WHERE p.message_id = dm.message_id) AS extra_photo_count,
         dm.is_internal,
         dm.is_resolution,
         ${internal ? `EXISTS (SELECT 1 FROM dispute_message_mentions mm
@@ -1424,21 +1429,23 @@ export async function getDisputeParticipantPhoto({ requester, disputeId, userId 
   return result.rows[0] ? { photo: result.rows[0] } : { error: 'MESSAGE_PHOTO_NOT_FOUND' };
 }
 
-export async function getDisputeMessagePhotoFile({ requester, disputeId, messageId }) {
-  if (!isUuid(disputeId) || !isUuid(messageId)) return { error: 'MESSAGE_PHOTO_NOT_FOUND' };
+export async function getDisputeMessagePhotoFile({ requester, disputeId, messageId, position = 1 }) {
+  if (!isUuid(disputeId) || !isUuid(messageId) || ![1, 2, 3].includes(position)) return { error: 'MESSAGE_PHOTO_NOT_FOUND' };
   const resident = requester?.role === 'RESIDENT';
   if (!resident && !STAFF_ROLES.has(requester?.role)) return { error: 'MESSAGE_PHOTO_NOT_FOUND' };
   const result = await pool.query(`
-    SELECT dm.photo_filename, dm.photo_mime_type
+    SELECT CASE WHEN $5 = 1 THEN dm.photo_filename ELSE p.photo_filename END AS photo_filename,
+           CASE WHEN $5 = 1 THEN dm.photo_mime_type ELSE p.photo_mime_type END AS photo_mime_type
     FROM dispute_messages dm JOIN disputes d ON d.dispute_id = dm.dispute_id
+    LEFT JOIN dispute_message_photos p ON p.message_id = dm.message_id AND p.position = $5
     WHERE d.dispute_id = $1 AND dm.message_id = $2 AND d.deleted_at IS NULL
-      AND dm.photo_filename IS NOT NULL
+      AND (($5 = 1 AND dm.photo_filename IS NOT NULL) OR p.photo_filename IS NOT NULL)
       AND ($3::boolean OR (d.resident_user_id = $4::uuid AND NOT dm.is_internal))`,
-  [disputeId, messageId, !resident, requester.user_id]);
+  [disputeId, messageId, !resident, requester.user_id, position]);
   return result.rows[0] ? { photo: result.rows[0] } : { error: 'MESSAGE_PHOTO_NOT_FOUND' };
 }
 
-export async function createDisputeMessage({ requester, disputeId, message = '', photo, internal = false, mentionUserIds = [] }) {
+export async function createDisputeMessage({ requester, disputeId, message = '', photos = [], internal = false, mentionUserIds = [] }) {
   if (typeof internal !== 'boolean' || !Array.isArray(mentionUserIds) || mentionUserIds.length > 10
     || mentionUserIds.some(id => typeof id !== 'string' || !isUuid(id))) return { error: 'INVALID_MENTIONS' };
   const mentions = [...new Set(mentionUserIds.map(id => id.toLowerCase()))];
@@ -1446,7 +1453,8 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
   if (mentions.length && (!internal || mentions.includes(requester.user_id))) return { error: 'INVALID_MENTIONS' };
   if (!isUuid(disputeId)) return { error: "INVALID_DISPUTE_ID" };
   const normalizedMessage = normalizeText(message, MAX_DISPUTE_MESSAGE_LENGTH + 1);
-  if (typeof message !== 'string' || (!normalizedMessage && !photo) || normalizedMessage.length > MAX_DISPUTE_MESSAGE_LENGTH) {
+  if (!Array.isArray(photos) || photos.length > 3 || typeof message !== 'string'
+    || (!normalizedMessage && !photos.length) || normalizedMessage.length > MAX_DISPUTE_MESSAGE_LENGTH) {
     return { error: "INVALID_MESSAGE" };
   }
 
@@ -1499,9 +1507,13 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
         VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING message_id, message, created_at, sender_user_id, is_internal, photo_filename
       `,
-      [disputeId, requester.user_id, normalizedMessage, internal, photo?.filename ?? null, photo?.mimetype ?? null]
+      [disputeId, requester.user_id, normalizedMessage, internal, photos[0]?.filename ?? null, photos[0]?.mimetype ?? null]
     );
     const inserted = insertResult.rows[0];
+    for (const [index, photo] of photos.slice(1).entries()) {
+      await client.query(`INSERT INTO dispute_message_photos (message_id, position, photo_filename, photo_mime_type)
+        VALUES ($1, $2, $3, $4)`, [inserted.message_id, index + 2, photo.filename, photo.mimetype]);
+    }
     const senderResult = await client.query(
       `SELECT first_name, last_name, role, email AS sender_email, profile_photo_updated_at FROM users WHERE user_id = $1`,
       [requester.user_id]
@@ -1526,7 +1538,14 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
           ? { title: `New resident reply on ${dispute.dispute_reference}`, message: `The resident replied to issue ${dispute.dispute_reference}.` }
           : { title: `New reply on ${dispute.dispute_reference}`, message: residentIssueReplyMessage(dispute.dispute_reference) },
         pushVariant: requester.role === 'RESIDENT' ? 'ISSUE_RESIDENT_REPLY' : 'ISSUE_STAFF_REPLY',
-        eventKey: `message-${inserted.message_id}`
+        eventKey: `message-${inserted.message_id}`,
+        // Replies on one issue share a single unread notification per person.
+        threadKey: `issue-replies:${dispute.dispute_id}`,
+        threadCopy: count => requester.role === 'RESIDENT'
+          ? { title: `${count} new resident replies on ${dispute.dispute_reference}`,
+            message: `The resident sent ${count} new replies on issue ${dispute.dispute_reference}.` }
+          : { title: `${count} new replies on ${dispute.dispute_reference}`,
+            message: `The management team sent ${count} new replies on your issue ${dispute.dispute_reference}.` }
       });
     }
     if (internal) {
@@ -1537,7 +1556,10 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
         copy: { title: `You were mentioned on ${dispute.dispute_reference}`,
           message: `${senderName} mentioned you in an internal note on issue ${dispute.dispute_reference}.` },
         pushVariant: 'ISSUE_MENTION',
-        eventKey: `message-${inserted.message_id}`, staffOnly: true
+        eventKey: `message-${inserted.message_id}`, staffOnly: true,
+        threadKey: `issue-mentions:${dispute.dispute_id}`,
+        threadCopy: count => ({ title: `Mentioned ${count} times on ${dispute.dispute_reference}`,
+          message: `You were mentioned ${count} times in internal notes on issue ${dispute.dispute_reference}.` })
       });
     }
 
@@ -1568,6 +1590,7 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
       message: "Message sent successfully.",
       dispute_message: toSafeDisputeMessage({
         ...inserted,
+        extra_photo_count: Math.max(0, photos.length - 1),
         ...senderResult.rows[0],
         mentions: mentioned.map(person => ({ user_id: person.user_id, name: displayName(person.first_name, person.last_name), role: person.role })),
         sender_role: senderResult.rows[0]?.role

@@ -6,6 +6,7 @@ import {
   markNotificationRead as markNotificationReadService,
   updateNotificationPreferences
 } from "../services/notification.service.js";
+import { emitToUser } from "../realtime/socket.js";
 
 function notificationErrorResponse(error) {
   const responses = {
@@ -62,6 +63,9 @@ export async function markNotificationRead(req, res) {
     requester: req.user,
     notificationId: req.params.notificationId
   });
+  // Every open tab and device updates its badge and list. Tabs in one browser share a
+  // session, so the session is not excluded.
+  if (!result.error) emitToUser(req.user.user_id, "notification:read", { notification_id: result.notification.notification_id });
 
   return sendResult(res, result);
 }
@@ -70,6 +74,7 @@ export async function markAllNotificationsRead(req, res) {
   const result = await markAllNotificationsReadService({
     requester: req.user
   });
+  if (!result.error && result.updated_count > 0) emitToUser(req.user.user_id, "notification:read", { all: true });
 
   return sendResult(res, result);
 }

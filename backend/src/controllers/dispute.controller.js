@@ -85,7 +85,7 @@ const ERROR_RESPONSES = Object.freeze({
   ISSUE_CATEGORY_CHANGE_NOT_ALLOWED: [400, "You cannot change this issue to the selected category."],
   INVALID_REPORTED_PARCEL: [400, 'Tracking number and courier must be text of up to 120 characters. Enter a valid delivery date or leave it blank.'],
   INVALID_DESCRIPTION: [400, "Description is required and must be at most 4000 characters."],
-  EVIDENCE_LIMIT: [400, "A issue can include a maximum of 3 evidence images."],
+  EVIDENCE_LIMIT: [400, "An issue can include a maximum of 3 evidence images."],
   INVALID_EVIDENCE_SELECTION: [400, "The selected evidence files are invalid."],
   DISPUTE_NOT_OPEN: [409, "Only a submitted issue can be edited or deleted."],
   INVALID_MESSAGE: [400, "Enter a message of up to 2000 characters or attach a photo."],
@@ -321,7 +321,7 @@ export async function createDisputeMessageRecord(req, res) {
   try {
     result = await createDisputeMessage({
       requester: req.user, disputeId: req.params.disputeId, message: body.message,
-      internal, mentionUserIds, photo: files[0]
+      internal, mentionUserIds, photos: files
     });
   } finally {
     if (!result || result.error) await removeUploadedFiles(files);
@@ -340,7 +340,8 @@ export async function getIssueParticipantPhoto(req, res) {
 export async function getDisputeMessagePhoto(req, res, next) {
   res.setHeader('Cache-Control', 'private, no-store');
   const result = await getDisputeMessagePhotoFile({
-    requester: req.user, disputeId: req.params.disputeId, messageId: req.params.messageId
+    requester: req.user, disputeId: req.params.disputeId, messageId: req.params.messageId,
+    position: Number(req.params.position ?? 1)
   });
   if (result.error) return sendResult(res, result);
   const { photo_filename: filename, photo_mime_type: mime } = result.photo;

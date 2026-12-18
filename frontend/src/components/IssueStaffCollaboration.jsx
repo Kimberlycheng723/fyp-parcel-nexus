@@ -43,12 +43,12 @@ export function IssueStaffCollaboration({ dispute, onActivity, onMentionsRead, s
   const [staffLoading, setStaffLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState('');
-  const [photo, setPhoto] = useState(null);
+  const [photos, setPhotos] = useState([]);
   const [mentions, setMentions] = useState([]);
   const [search, setSearch] = useState(null);
   const [active, setActive] = useState(0);
   const closed = dispute.status === 'RESOLVED';
-  const canSend = Boolean(draft.trim() || photo) && !closed && !sending;
+  const canSend = Boolean(draft.trim() || photos.length) && !closed && !sending;
   useChatTextarea(textarea, draft, isActive && !closed);
   useChatScroll(root, messages, isActive, user.user_id);
   const acknowledgeMentions = useCallback(ids => {
@@ -156,10 +156,10 @@ export function IssueStaffCollaboration({ dispute, onActivity, onMentionsRead, s
     if (busy.current || !canSend || getAccessToken() !== token) return;
     busy.current = true; setSending(true); setError(''); setSearch(null);
     try {
-      const result = await sendDisputeMessage(dispute.dispute_id, draft.trim(), { internal: true, mentionUserIds: mentions.map(person => person.user_id), photo }, { accessToken: token });
+      const result = await sendDisputeMessage(dispute.dispute_id, draft.trim(), { internal: true, mentionUserIds: mentions.map(person => person.user_id), photos }, { accessToken: token });
       if (getAccessToken() !== token) return;
       setMessages(current => mergeIssueChatMessages(current, [result.dispute_message]));
-      setDraft(''); setPhoto(null); setMentions([]); setSearch(null); onActivity?.();
+      setDraft(''); setPhotos([]); setMentions([]); setSearch(null); onActivity?.();
     } catch (requestError) { setError(requestError.message || 'Unable to send staff message.'); }
     finally { busy.current = false; setSending(false); }
   }
@@ -173,10 +173,10 @@ export function IssueStaffCollaboration({ dispute, onActivity, onMentionsRead, s
     </div>
     {error && <div className="dispute-message error" role="alert"><AlertCircle size={16} /><span>{error}</span><button type="button" onClick={() => void load()}>Reload</button></div>}
     {closed ? <p className="staff-conversation-readonly"><Info size={13} aria-hidden="true" /><span>This issue is closed. Internal Notes are read-only.</span></p> : <form className="staff-conversation-form" onSubmit={submit}>
-      <span id={`${id}-visibility`} className={photo ? 'sr-only' : 'issue-notes-visibility'}><LockKeyhole size={13} aria-hidden="true" />This chat is only visible to staff</span>
-      <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={sending} />
+      <span id={`${id}-visibility`} className={photos.length ? 'sr-only' : 'issue-notes-visibility'}><LockKeyhole size={13} aria-hidden="true" />This chat is only visible to staff</span>
+      <IssueChatAttachment preview photos={photos} onChange={setPhotos} disabled={sending} />
       <div className="issue-message-editor issue-chat-input issue-staff-composer">
-      <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={sending} />
+      <IssueChatAttachment icon={Plus} photos={photos} onChange={setPhotos} disabled={sending} />
       <div className="issue-message-text">
       <div ref={highlight} className="issue-message-highlight" aria-hidden="true"><MentionText text={draft} mentions={mentions} />{'\u200b'}</div>
       <textarea ref={textarea} aria-label="Staff-only message" rows={1} maxLength={2000} value={draft} readOnly={sending}

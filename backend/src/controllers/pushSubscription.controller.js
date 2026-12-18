@@ -1,5 +1,6 @@
 import {
   deactivatePushSubscription,
+  resumePushSubscription,
   savePushSubscription
 } from "../services/pushSubscription.service.js";
 import { getWebPushPublicConfiguration } from "../services/webPush.service.js";
@@ -37,6 +38,7 @@ export async function getVapidPublicKey(req, res) {
 export async function subscribeBrowserPush(req, res) {
   const result = await savePushSubscription({
     requester: req.user,
+    sessionId: req.sessionId,
     input: req.body
   });
 
@@ -46,6 +48,16 @@ export async function subscribeBrowserPush(req, res) {
 export async function unsubscribeBrowserPush(req, res) {
   const result = await deactivatePushSubscription({
     requester: req.user,
+    endpoint: req.body?.endpoint
+  });
+
+  return sendResult(res, result);
+}
+
+export async function resumeBrowserPush(req, res) {
+  const result = await resumePushSubscription({
+    requester: req.user,
+    sessionId: req.sessionId,
     endpoint: req.body?.endpoint
   });
 

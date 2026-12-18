@@ -115,6 +115,7 @@ router.post('/:disputeId/messages/read', requireRole('ADMIN', 'GUARD', 'RESIDENT
 router.post("/:disputeId/messages", disputeMessagePhotoUpload, handleUploadError,
   asyncHandler(validateDisputeEvidenceContent), asyncHandler(createDisputeMessageRecord));
 router.get('/:disputeId/messages/:messageId/photo', asyncHandler(getDisputeMessagePhoto));
+router.get('/:disputeId/messages/:messageId/photo/:position', asyncHandler(getDisputeMessagePhoto));
 router.get('/:disputeId/participants/:userId/photo', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueParticipantPhoto));
 router.get("/:disputeId/evidence/:evidenceId", asyncHandler(getDisputeEvidence));
 router.get("/:disputeId", asyncHandler(getDisputeRecord));

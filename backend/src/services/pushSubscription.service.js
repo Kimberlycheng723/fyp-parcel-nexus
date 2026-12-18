@@ -57,7 +57,7 @@ function normalizeSubscription(input) {
   };
 }
 
-export async function savePushSubscription({ requester, input }) {
+export async function savePushSubscription({ requester, sessionId, input }) {
   if (!isAuthenticatedNotificationUser(requester)) {
     return { error: "PUSH_SUBSCRIPTION_FORBIDDEN" };
   }
@@ -77,17 +77,19 @@ export async function savePushSubscription({ requester, input }) {
         endpoint,
         p256dh_key,
         auth_key,
-        is_active
+        is_active,
+        session_id
       )
-      VALUES ($1, $2, $3, $4, TRUE)
+      VALUES ($1, $2, $3, $4, TRUE, $5)
       ON CONFLICT (endpoint)
       DO UPDATE SET
         user_id = EXCLUDED.user_id,
         p256dh_key = EXCLUDED.p256dh_key,
         auth_key = EXCLUDED.auth_key,
-        is_active = TRUE
+        is_active = TRUE,
+        session_id = EXCLUDED.session_id
     `,
-    [requester.user_id, endpoint, p256dhKey, authKey]
+    [requester.user_id, endpoint, p256dhKey, authKey, sessionId || null]
   );
 
   return { subscribed: true };
@@ -115,4 +117,39 @@ export async function deactivatePushSubscription({ requester, endpoint }) {
   );
 
   return { subscribed: false };
+}
+
+// Called when an account opens Parcel Nexus. A subscription this account made in this browser
+// moves to the current session; one left behind by another account is switched off.
+export async function resumePushSubscription({ requester, sessionId, endpoint }) {
+  if (!isAuthenticatedNotificationUser(requester) || !sessionId) {
+    return { error: "PUSH_SUBSCRIPTION_FORBIDDEN" };
+  }
+
+  const normalizedEndpoint = typeof endpoint === "string" ? endpoint.trim() : "";
+
+  if (!normalizedEndpoint || normalizedEndpoint.length > MAX_ENDPOINT_LENGTH) {
+    return { error: "PUSH_ENDPOINT_REQUIRED" };
+  }
+
+  const resumed = await pool.query(
+    `
+      UPDATE push_subscriptions
+      SET session_id = $3, is_active = TRUE
+      WHERE endpoint = $1 AND user_id = $2
+      RETURNING push_subscription_id
+    `,
+    [normalizedEndpoint, requester.user_id, sessionId]
+  );
+
+  if (resumed.rowCount > 0) {
+    return { resumed: true };
+  }
+
+  await pool.query(
+    "UPDATE push_subscriptions SET is_active = FALSE, session_id = NULL WHERE endpoint = $1",
+    [normalizedEndpoint]
+  );
+
+  return { resumed: false };
 }

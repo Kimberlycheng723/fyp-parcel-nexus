@@ -1,5 +1,8 @@
 const pushCopy = {
   PARCEL_ARRIVAL: ['Parcel ready for collection', 'Open Parcels for pickup details.'],
+  PARCELS_ARRIVED: ['Parcels ready for collection', 'Open Parcels for pickup details.'],
+  PARCELS_OVERDUE: ['Parcels overdue', 'Please collect your parcels as soon as possible.'],
+  LATER_PARCELS_OVERDUE: ['Parcels still awaiting collection', 'Your parcels are still waiting for pickup.'],
   PARCEL_OVERDUE: ['Parcel overdue', 'Please collect your parcel as soon as possible.'],
   LATER_OVERDUE: ['Parcel still awaiting collection', 'Your parcel is still waiting for pickup.'],
   PARCEL_UNIT_CHANGED: ['Parcel assigned to your unit', 'Open Parcels for pickup details.'],
@@ -28,10 +31,18 @@ const pushCopy = {
   ACCOUNT_EMAIL_CHANGED: ['Account email changed', 'If you didn’t make this change, contact management.']
 };
 
-export function browserNotificationCopy(type, variant) {
+export function browserNotificationCopy(type, variant, { parcel_count: parcelCount, thread_count: threadCount } = {}) {
   const [title, body] = (variant && Object.hasOwn(pushCopy, variant) && pushCopy[variant])
     || (Object.hasOwn(pushCopy, type) && pushCopy[type])
     || ['Parcel Nexus', 'You have a new notification.'];
+  const count = Number(parcelCount), replies = Number(threadCount);
+  if (Number.isSafeInteger(count) && count > 1 && ['PARCEL_ARRIVAL', 'PARCEL_OVERDUE'].includes(type)) {
+    return { title: `${count} ${title.charAt(0).toLowerCase()}${title.slice(1)}`, body };
+  }
+  if (Number.isSafeInteger(replies) && replies > 1) {
+    const grouped = { ISSUE_STAFF_REPLY: `${replies} new replies on your issue`, ISSUE_RESIDENT_REPLY: `${replies} new resident replies`, ISSUE_MENTION: `You were mentioned ${replies} times` };
+    if (grouped[variant]) return { title: grouped[variant], body };
+  }
   return { title, body };
 }
 
@@ -44,9 +55,10 @@ export function mytDate(value) {
 
 export function mytTime(value) {
   if (!value || Number.isNaN(new Date(value).getTime())) return '';
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit', hour12: true
-  }).format(new Date(value)).replace(/\s+/g, ' ');
+  // 24-hour, like the rest of the app (14:30).
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).format(new Date(value));
 }
 
 export function parcelDescription(courier, trackingNumber) {

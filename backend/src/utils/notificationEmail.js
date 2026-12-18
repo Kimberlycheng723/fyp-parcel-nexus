@@ -28,6 +28,7 @@ export function notificationEmailPresentation({ type, related_parcel_id: parcelI
   }[type] || 'parcel';
   return {
     group,
-    ...(parcelId ? { actionPath: `/dashboard?parcel_id=${encodeURIComponent(parcelId)}`, actionLabel: 'View parcel' } : {})
+    ...(parcelId ? { actionPath: `/dashboard?parcel_id=${encodeURIComponent(parcelId)}`, actionLabel: 'View parcel' }
+      : ['parcel', 'reminder'].includes(group) ? { actionPath: '/dashboard', actionLabel: 'View parcels' } : {})
   };
 }

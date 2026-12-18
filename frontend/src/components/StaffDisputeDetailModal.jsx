@@ -44,7 +44,7 @@ function StaffConversation({ dispute, onActivity, onMessagesRead, active = true,
   const loaded = useRef(false);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
-  const [photo, setPhoto] = useState(null);
+  const [photos, setPhotos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ function StaffConversation({ dispute, onActivity, onMessagesRead, active = true,
     : dispute.status === 'OPEN' ? 'Start the review before replying to the resident.'
     : !isIssueHandler(dispute, user.user_id) ? 'Guards must be assigned to this issue to reply to the resident.' : '';
   const canReply = !resolved && !replyNotice;
-  const canSend = Boolean(draft.trim() || photo) && canReply && !isSending;
+  const canSend = Boolean(draft.trim() || photos.length) && canReply && !isSending;
   useChatTextarea(textarea, draft, active && canReply);
   useChatScroll(root, messages, active, user?.user_id);
   useIssueMessageReads({ root, disputeId: dispute.dispute_id, userId: user?.user_id, token, active, messages, onMessagesRead });
@@ -102,10 +102,10 @@ function StaffConversation({ dispute, onActivity, onMessagesRead, active = true,
     setIsSending(true);
     setError("");
     try {
-      const data = await sendDisputeMessage(dispute.dispute_id, message, { photo });
+      const data = await sendDisputeMessage(dispute.dispute_id, message, { photos });
       setMessages(current => mergeIssueChatMessages(current, [data.dispute_message]));
       setDraft("");
-      setPhoto(null);
+      setPhotos([]);
       onActivity?.();
     } catch (requestError) {
       setError(requestError.message || "Unable to send this message.");
@@ -134,9 +134,9 @@ function StaffConversation({ dispute, onActivity, onMessagesRead, active = true,
       {!resolved && replyNotice && <p className="staff-conversation-reply-notice"><Info size={13} aria-hidden="true" /><span>{replyNotice}</span></p>}
       {canReply && (
         <form className="staff-conversation-form" onSubmit={submitMessage}>
-          <IssueChatAttachment preview photo={photo} onChange={setPhoto} disabled={isSending} />
+          <IssueChatAttachment preview photos={photos} onChange={setPhotos} disabled={isSending} />
           <div className="issue-chat-input issue-staff-composer">
-          <IssueChatAttachment icon={Plus} onChange={setPhoto} disabled={isSending} />
+          <IssueChatAttachment icon={Plus} photos={photos} onChange={setPhotos} disabled={isSending} />
           <textarea
             ref={textarea}
             aria-label="Write a message to the resident"

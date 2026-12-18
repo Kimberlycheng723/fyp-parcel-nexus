@@ -11,6 +11,7 @@ import {
 import { requireAuth } from "../middleware/auth.middleware.js";
 import {
   getVapidPublicKey,
+  resumeBrowserPush,
   subscribeBrowserPush,
   unsubscribeBrowserPush
 } from "../controllers/pushSubscription.controller.js";
@@ -49,6 +50,11 @@ router.post(
   "/push-subscriptions",
   requireAuth,
   asyncHandler(subscribeBrowserPush)
+);
+router.post(
+  "/push-subscriptions/resume",
+  requireAuth,
+  asyncHandler(resumeBrowserPush)
 );
 router.delete(
   "/push-subscriptions",
