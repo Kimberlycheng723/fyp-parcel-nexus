@@ -28,7 +28,7 @@ normalize = transforms.Compose([
     transforms.ToTensor(),
     transforms.Normalize((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
 ])
-# Parcel Trace 3: appearance-only retrieval. See backend/docs/parcel-trace-3.md.
+# Parcel Lens: appearance-only retrieval (finds parcels that look alike).
 SIMILAR_MODEL = "dinov2_vitb14_reg"
 SIMILAR_SIZE = 224
 SIMILAR_NAMESPACE = f"similar-v2:{SIMILAR_MODEL}:{SIMILAR_SIZE}:full:pad:cls+mean".encode()

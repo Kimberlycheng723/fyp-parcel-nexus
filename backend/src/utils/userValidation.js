@@ -1,7 +1,7 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 
-export const USER_ROLES = ["SUPER_ADMIN", "ADMIN", "GUARD", "RESIDENT"];
-export const USER_STATUSES = ["PENDING_ACTIVATION", "ACTIVE", "DEACTIVATED"];
+const USER_ROLES = ["SUPER_ADMIN", "ADMIN", "GUARD", "RESIDENT"];
+const USER_STATUSES = ["PENDING_ACTIVATION", "ACTIVE", "DEACTIVATED"];
 
 export function normalizeRequiredString(value) {
   if (typeof value !== "string") {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { pool } from '../db/pool.js';
-import { COLLECTION_PHOTO_DIR } from './collectionVerification.service.js';
+import { COLLECTION_PHOTO_DIR, PARCEL_UPLOAD_DIR } from '../config/paths.js';
 import { traceDates, traceError, traceId, traceTracking } from '../utils/parcelTrace.js';
 
 const PARCEL_SELECT = `p.parcel_id, p.tracking_number, p.status, p.created_at, p.collected_at,
@@ -79,7 +79,7 @@ function registrationFile(photoPath) {
   const match = /^\/uploads\/parcels\/(\d+-[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp))$/i.exec(photoPath || '');
   if (!match) traceError(404, 'Registration photo unavailable.');
   const ext = path.extname(match[1]).toLowerCase();
-  return { root: path.resolve('uploads/parcels'), filename: match[1], mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg' };
+  return { root: PARCEL_UPLOAD_DIR, filename: match[1], mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg' };
 }
 export async function traceRegistrationCandidatePhoto(requester, parcelId, candidateId, query) {
   authorizeTrace(requester); traceId(candidateId);

@@ -1,6 +1,6 @@
 import { csvExportFilename } from './exportFilenames.js';
-import { auditDayKey, auditLabel, malaysiaAuditDate } from '../../../backend/shared/auditPresentation.mjs';
-export { auditActionCategory, auditActionGroups, auditActorName, auditDayKey, auditEntityReference, auditLabel, auditSummary, malaysiaAuditDate, malaysiaAuditTime } from '../../../backend/shared/auditPresentation.mjs';
+import { auditDayKey, malaysiaAuditDate } from '../../../backend/shared/auditPresentation.mjs';
+export { auditActionCategory, auditActionGroups, auditActorName, auditDayKey, auditLabel, auditSummary, malaysiaAuditTime } from '../../../backend/shared/auditPresentation.mjs';
 
 export function auditQuery({ search = "", date = "", from = "", to = "", actions = [], role = "", page, limit } = {}) {
   const params = new URLSearchParams();

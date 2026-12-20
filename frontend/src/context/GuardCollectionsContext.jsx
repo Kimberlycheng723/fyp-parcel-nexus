@@ -1,15 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Ban, CircleCheck, Clock3, ChevronDown, ChevronRight, ClipboardList, Minus, QrCode, RefreshCw, X } from 'lucide-react';
-import { ToastCard } from '../components/ToastCard.jsx';
+import { ToastCard } from '../components/common/ToastCard.jsx';
 import { useAuth } from './AuthContext.jsx';
 import { acquireRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
-import { getCollectionVerification, getGuardActiveCollections, requestCollectionAddition, scanGuardCollectionParcel } from '../services/api.js';
+import { getCollectionVerification, getGuardActiveCollections, scanGuardCollectionParcel } from '../services/api.js';
 import { ACTIVE_VERIFICATION, COLLECTION_COMPLETED_EVENT, remainingSeconds } from '../utils/collectionVerification.js';
 import { guardCollectionError, readGuardVerification } from '../utils/guardCollectionVerification.js';
 import { createKeyboardScanner } from '../utils/keyboardScanner.js';
 import { navigate } from '../utils/navigation.js';
 import { parcelRoomLabel } from '../utils/parcelRooms.js';
-import { GuardCollectionStatus } from '../components/GuardCollectionStatus.jsx';
+import { GuardCollectionStatus } from '../components/collection/GuardCollectionStatus.jsx';
 
 const GuardCollectionsContext = createContext(null);
 const SESSION_GROUPS = [
@@ -91,13 +91,8 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
   const [messageError, setMessageError] = useState(false);
   const [candidates, setCandidates] = useState([]);
   const busyRef = useRef(false), submitRef = useRef(null), input = useRef(null);
-  const hadRequest = useRef(false);
   const active = session.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at) > 0;
   useEffect(() => { if (active) input.current?.focus(); }, [active]);
-  useEffect(() => {
-    if (hadRequest.current && !session.pending_additions?.length) { setMessage('Parcel list updated by the resident.'); setMessageError(false); }
-    hadRequest.current = Boolean(session.pending_additions?.length);
-  }, [session.pending_additions?.length]);
   async function submit(value, parcelId) {
     if (!active || !canReceive() || busyRef.current || !value.trim()) return;
     busyRef.current = true; setBusy(true); setMessage(''); setMessageError(false); setCandidates([]);
@@ -106,7 +101,7 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
       accept(response); setTracking('');
       setMessage(response.not_in_collection ? "This parcel isn't in this collection." : response.ambiguous ? 'Choose the courier for this parcel.' : response.already_scanned ? 'Already scanned.' : '');
       setMessageError(Boolean(response.not_in_collection));
-      setCandidates(response.candidates || []);
+      setCandidates(response.ambiguous ? (response.candidates || []) : []);
     } catch (error) { setMessage(error.message || guardCollectionError(error)); setMessageError(true); void refresh(); }
     finally { busyRef.current = false; setBusy(false); }
   }
@@ -126,13 +121,6 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
     window.addEventListener('blur', reset); document.addEventListener('visibilitychange', reset);
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('blur', reset); document.removeEventListener('visibilitychange', reset); };
   }, [active, session.session_id]);
-  async function invite(parcel) {
-    if (busyRef.current || !window.confirm(`Ask the resident to add ${parcel.tracking_number} to this collection?`)) return;
-    busyRef.current = true; setBusy(true);
-    try { accept(await requestCollectionAddition(session.session_id, parcel)); setCandidates([]); setMessage('Waiting for the resident to approve this parcel.'); setMessageError(false); }
-    catch (error) { setMessage(error.message); setMessageError(true); }
-    finally { busyRef.current = false; setBusy(false); }
-  }
   if (!active) return null;
   return <section className="guard-shared-scan" aria-label="Scan into this collection">
     <form onSubmit={event => { event.preventDefault(); void submit(tracking); }}>
@@ -143,7 +131,7 @@ function CollectionScanInput({ session, accept, refresh, canReceive }) {
     </form>
     {message && <p className={messageError ? 'collection-inline-error' : undefined} role={messageError ? 'alert' : 'status'}>{message}</p>}
     {candidates.map(parcel => <div className="guard-add-candidate" key={parcel.parcel_id}><span>{parcel.tracking_number} · {parcel.courier_name}</span>
-      <button type="button" disabled={busy} onClick={() => parcel.selected ? submit(parcel.tracking_number, parcel.parcel_id) : invite(parcel)}>{parcel.selected ? 'Verify Parcel' : 'Add to Collection'}</button></div>)}
+      <button type="button" disabled={busy} onClick={() => submit(parcel.tracking_number, parcel.parcel_id)}>Verify Parcel</button></div>)}
   </section>;
 }
 

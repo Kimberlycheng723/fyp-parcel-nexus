@@ -14,7 +14,7 @@ export function verificationProgress(session, now = Date.now()) {
   const verified = parcels.filter((parcel) => parcel.barcode_status === "MATCHED" && parcel.photo_present === true).length;
   return {
     verified, total: parcels.length,
-    canConfirm: session?.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at, now) > 0 && verified > 0 && verified === parcels.length && !session.pending_additions?.length
+    canConfirm: session?.status === ACTIVE_VERIFICATION && remainingSeconds(session.expires_at, now) > 0 && verified > 0 && verified === parcels.length
   };
 }
 
@@ -33,13 +33,6 @@ export function verificationError(error) {
   if (error?.status === 429) return "Too many attempts. Please wait before trying again.";
   if (error instanceof TypeError) return "Connection interrupted. Your saved progress is safe; please try again.";
   return error?.message || "Unable to update collection verification. Please try again.";
-}
-
-export function cameraErrorMessage(error) {
-  if (["NotAllowedError", "SecurityError"].includes(error?.name)) return "Camera permission was denied. Allow camera access in your browser settings, or enter the barcode manually.";
-  if (["NotFoundError", "DevicesNotFoundError"].includes(error?.name)) return "No camera is available. Enter the tracking number manually instead.";
-  if (["NotReadableError", "TrackStartError"].includes(error?.name)) return "The camera is busy. Close other camera apps and try again.";
-  return "Unable to start the camera. Please try again or enter the tracking number manually.";
 }
 
 // Announced in this tab when a tracked guard collection finishes, so open lists can refresh.

@@ -1,10 +1,10 @@
-import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
 import { Building2, Filter, Pencil, Plus, Search } from "lucide-react";
-import { RequestError } from '../components/RequestError.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ParcelRoomDialog } from "../components/ParcelRoomDialog.jsx";
-import { ParcelFilterDropdown } from "../components/ParcelFilterDropdown.jsx";
-import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/MobileFilters.jsx';
+import { ParcelRoomDialog } from "../components/parcels/ParcelRoomDialog.jsx";
+import { ParcelFilterDropdown } from "../components/common/ParcelFilterDropdown.jsx";
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilters } from '../components/common/MobileFilters.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { useListSessionState } from '../hooks/useListSessionState.js';
 import { getParcelRooms } from "../services/api.js";

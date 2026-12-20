@@ -8,7 +8,6 @@ import {
   logout,
   activeDevices,
   renameDevice,
-  logoutAll,
   logoutDevice,
   logoutOthers,
   resetPasswordWithToken
@@ -27,7 +26,6 @@ router.get("/me", requireAuth, asyncHandler(getCurrentUser));
 router.post("/logout", requireAuth, asyncHandler(logout));
 router.get('/sessions', requireAuth, asyncHandler(activeDevices));
 router.patch('/sessions/:sessionId', requireAuth, asyncHandler(renameDevice));
-router.post('/logout-all', requireAuth, asyncHandler(logoutAll));
 router.post('/logout-others', requireAuth, asyncHandler(logoutOthers));
 router.delete('/sessions/:sessionId', requireAuth, asyncHandler(logoutDevice));
 

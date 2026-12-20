@@ -2,13 +2,13 @@ import { Building2, Check, Clock3, Lock, Mail, Pencil, Save, UserRound, X } from
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
-import { ProfilePhoto } from '../components/ProfilePhoto.jsx';
-import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
-import { EmailVerificationDialog } from '../components/EmailVerificationDialog.jsx';
-import { AuthFieldError } from '../components/AuthFieldError.jsx';
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { ModalBackdrop } from '../components/common/ModalBackdrop.jsx';
+import { ProfilePhoto } from '../components/account/ProfilePhoto.jsx';
+import { ProfilePhoneField } from '../components/common/ProfilePhoneField.jsx';
+import { EmailVerificationDialog } from '../components/account/EmailVerificationDialog.jsx';
+import { AuthFieldError } from '../components/common/AuthFieldError.jsx';
 import { useSaveFeedback } from '../hooks/useSaveFeedback.js';
 import { splitProfilePhone, profilePhoneNumber, formatProfilePhone } from '../utils/profilePhone.js';
 import { isValidAccountEmail } from '../utils/authValidation.js';
@@ -112,7 +112,6 @@ export function ProfilePage({ embedded = false, active = true, onCancel, onBusyC
 
   const isResident = profile?.role === "RESIDENT";
   const separateSettings = embedded || ['RESIDENT', 'GUARD'].includes(profile?.role);
-  const isSuperAdmin = profile?.role === "SUPER_ADMIN";
   const isNamedRole = profile && profile.role !== "RESIDENT";
   const baseline = emptyProfileForm(profile, sentEmail);
   const profileDirty = Boolean(profile && isEditing && (['email', 'full_name',
@@ -797,7 +796,7 @@ function PreferenceChannel({
   );
 }
 
-export function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown, onClose }) {
+function ChangePasswordModal({ email, hasSentEmail, onEmailSent, cooldown, onClose }) {
   const root = useRef(null), closeRef = useRef(onClose), busyRef = useRef(false);
   closeRef.current = onClose;
   const [error, setError] = useState("");

@@ -1,4 +1,4 @@
-import { Spinner } from '../components/Spinner.jsx';
+import { Spinner } from '../components/common/Spinner.jsx';
 import { BrowserQRCodeReader } from "@zxing/browser";
 import {
   AlertTriangle,

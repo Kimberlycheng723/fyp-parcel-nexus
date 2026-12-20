@@ -8,7 +8,7 @@ import { navigate, replaceNavigate } from "../utils/navigation.js";
 import { acquireRealtimeSocket, pauseRealtimeSocket, releaseRealtimeSocket } from '../services/socket.js';
 import { assertCurrentAuthAccount, bindAuthAccount, browserAuthToken, publishBrowserAuth, readBrowserAuth,
   requestBrowserAuthToken, subscribeBrowserAuth } from '../services/authTabSync.js';
-import { AccountChangedDialog } from '../components/AccountChangedDialog.jsx';
+import { AccountChangedDialog } from '../components/layout/AccountChangedDialog.jsx';
 import { stopLocalBrowserPush } from '../services/browserPush.js';
 
 const AuthContext = createContext(null);

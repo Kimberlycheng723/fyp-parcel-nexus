@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 import { readFile } from "node:fs/promises";
-import { buildIllustratedEmail, buildPasswordResetEmail } from "../templates/passwordResetEmail.js";
+import { buildIllustratedEmail, buildPasswordResetEmail } from "../templates/emailTemplates.js";
 
 let transporter;
 const systemName = 'Parcel Nexus';

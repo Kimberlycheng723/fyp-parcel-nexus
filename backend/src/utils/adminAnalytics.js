@@ -26,7 +26,7 @@ export function validateAnalyticsFilters(filters = {}, now = new Date()) {
   return { value: { ...range, group, roomId, cutoff: new Date(Math.min(new Date(range.end).getTime(), now.getTime())).toISOString() } };
 }
 
-export function analyticsBuckets(from, to, group) {
+function analyticsBuckets(from, to, group) {
   const cursor = new Date(from + 'T00:00:00Z'), end = new Date(to + 'T00:00:00Z');
   if (group === 'week') cursor.setUTCDate(cursor.getUTCDate() - (cursor.getUTCDay() + 6) % 7);
   if (group === 'month') cursor.setUTCDate(1);

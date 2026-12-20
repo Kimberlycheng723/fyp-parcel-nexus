@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import { pool } from '../db/pool.js';
-import { DISPUTE_UPLOAD_DIR, removeUploadedFiles } from '../middleware/upload.middleware.js';
+import { DISPUTE_UPLOAD_DIR } from '../config/paths.js';
+import { removeUploadedFiles } from '../middleware/upload.middleware.js';
 import { isDraftUuid, parseDraftVersion, validateDraftEvidenceIds, validateDraftPayload } from '../utils/issueDrafts.js';
 
 export async function getActiveResidentUnit(userId, client = pool, { lock = false } = {}) {

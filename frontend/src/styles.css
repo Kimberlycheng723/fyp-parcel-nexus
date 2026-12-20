@@ -1,8 +1,7 @@
 @import "./styles/typography-tokens.css";
 @import "./styles/base.css";
 @import "./styles/parcel-trace.css";
-@import "./styles/parcel-trace-3.css";
-@import "./styles/photo-analysis.css";
+@import "./styles/parcel-lens.css";
 @import "./styles/auth.css";
 @import "./styles/layout.css";
 @import "./styles/dashboard.css";

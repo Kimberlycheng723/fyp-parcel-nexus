@@ -20,10 +20,7 @@ export const COLLECTION_ERRORS = Object.freeze({
   PHOTO_UNAVAILABLE: [409, "A collection photo is unavailable. Replace it before confirming."],
   INVALID_INPUT: [400, "The request contains unsupported fields."],
   PARCEL_NOT_SELECTED: [409, "This parcel isn't in this collection."],
-  PARCEL_DIFFERENT_ROOM: [409, 'This parcel is in a different room. Use a separate collection for it.'],
   AMBIGUOUS_BARCODE: [409, "More than one parcel uses this tracking number. Ask the guard to check the courier."],
-  REQUEST_NOT_FOUND: [404, "This parcel request is no longer available."],
-  REQUESTS_PENDING: [409, "Accept or decline the pending parcel addition before confirming collection."],
   LAST_PARCEL: [409, "Cancel collection to leave without collecting any parcels."],
   PARCEL_ALREADY_SCANNED: [409, "This parcel has already been scanned and cannot be removed. Cancel the collection if you cannot collect it."]
 });

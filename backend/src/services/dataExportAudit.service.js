@@ -3,7 +3,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from './audit.service.js';
 const EXPORTS = new Map([
   ['Accounts', { format: 'CSV', roles: ['ADMIN', 'SUPER_ADMIN'] }],
   ['Parcels', { format: 'CSV', roles: ['ADMIN'] }],
-  ['Issues', { format: 'CSV', roles: ['ADMIN', 'GUARD'] }],
+  ['Issues', { format: 'CSV', roles: ['ADMIN'] }],
   ['Management Summary', { format: 'PDF', roles: ['ADMIN'] }]
 ]);
 

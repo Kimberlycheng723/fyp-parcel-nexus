@@ -16,9 +16,9 @@ import { validateResolutionResponse } from '../utils/issueResolution.js';
 import { canTransitionIssue, residentIssueStatusNotice } from '../utils/issueWorkflow.js';
 import { DISPUTE_ISSUE_TYPES as issueCategories, canChangeResidentIssueCategory, disputeIssueLabel } from '../../shared/issueLabels.mjs';
 
-export const DISPUTE_ISSUE_TYPES = ISSUE_TYPES;
+const DISPUTE_ISSUE_TYPES = ISSUE_TYPES;
 
-export const DISPUTE_STATUSES = Object.freeze([
+const DISPUTE_STATUSES = Object.freeze([
   "OPEN",
   "IN_REVIEW_GUARD",
   "ESCALATED",
@@ -1297,12 +1297,10 @@ export async function listIssueCollaborationStaff({ requester, filters = {} }) {
 async function changeIssueTeam({ requester, disputeId, action, userId, reason, successorId }) {
   if (!STAFF_ROLES.has(requester?.role) || !requester.user_id) return { error: 'FORBIDDEN' };
   if (!isUuid(disputeId)) return { error: 'INVALID_DISPUTE_ID' };
-  if (['ACCEPT', 'DECLINE', 'CANCEL'].includes(action)) return { error: 'INVITATIONS_REMOVED' };
   const selfAction = ['ASSIGN', 'LEAVE'].includes(action);
   const targetId = selfAction ? requester.user_id : userId;
   if (typeof targetId !== 'string' || !isUuid(targetId)) return { error: 'INVALID_COLLABORATOR' };
   if (action === 'INVITE' && targetId.toLowerCase() === requester.user_id.toLowerCase()) return { error: 'INVALID_COLLABORATOR' };
-  if (action === 'REMOVE') return { error: 'FORBIDDEN' };
   if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length > 1000 || reason.includes('\0'))) return { error: 'INVALID_HANDLER_REASON' };
   if (successorId !== undefined && (action !== 'LEAVE' || typeof successorId !== 'string' || !isUuid(successorId))) return { error: 'INVALID_HANDOVER_SUCCESSOR' };
   const noteReason = reason?.trim() || null;
@@ -1409,11 +1407,7 @@ async function changeIssueTeam({ requester, disputeId, action, userId, reason, s
 
 export const inviteIssueCollaborator = input => changeIssueTeam({ ...input, action: 'INVITE' });
 export const assignIssueToSelf = input => changeIssueTeam({ ...input, action: 'ASSIGN' });
-export const joinIssueCollaboration = input => changeIssueTeam({ ...input, action: 'ACCEPT' });
-export const declineIssueCollaboration = input => changeIssueTeam({ ...input, action: 'DECLINE' });
 export const leaveIssue = input => changeIssueTeam({ ...input, action: 'LEAVE' });
-export const removeIssueHandler = input => changeIssueTeam({ ...input, action: 'REMOVE' });
-export const cancelIssueInvitation = input => changeIssueTeam({ ...input, action: 'CANCEL' });
 
 export async function getDisputeParticipantPhoto({ requester, disputeId, userId }) {
   if (!STAFF_ROLES.has(requester?.role)) return { error: 'FORBIDDEN' };
@@ -1604,7 +1598,7 @@ export async function createDisputeMessage({ requester, disputeId, message = '',
   }
 }
 
-export function isDisputeTransitionAllowed(role, currentStatus, targetStatus) {
+function isDisputeTransitionAllowed(role, currentStatus, targetStatus) {
   return canTransitionIssue(role, currentStatus, targetStatus);
 }
 

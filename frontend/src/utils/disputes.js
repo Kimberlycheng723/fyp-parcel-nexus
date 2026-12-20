@@ -1,5 +1,5 @@
 import { DISPUTE_STATUS_LABELS, residentIssueStatusLabel } from '../../../backend/shared/issueLabels.mjs';
-export { DISPUTE_ISSUE_TYPES, DISPUTE_STATUS_LABELS, disputeIssueLabel, residentIssueStatusLabel } from '../../../backend/shared/issueLabels.mjs';
+export { DISPUTE_ISSUE_TYPES, disputeIssueLabel, residentIssueStatusLabel } from '../../../backend/shared/issueLabels.mjs';
 
 export function disputeStatusLabel(value) {
   return DISPUTE_STATUS_LABELS[value] || value || "Unknown";
@@ -12,11 +12,11 @@ export function issueHandlers(dispute) {
     - Number(a.is_primary || a.user_id === dispute?.primary_handler_user_id));
 }
 
-export function canChangeIssueStatus(dispute, user) {
+function canChangeIssueStatus(dispute, user) {
   return user?.role === 'ADMIN' || (user?.role === 'GUARD' && (dispute?.status === 'OPEN' || isIssueHandler(dispute, user.user_id)));
 }
 
-export const ISSUE_WORKFLOW = Object.freeze({
+const ISSUE_WORKFLOW = Object.freeze({
   GUARD: { OPEN: ['IN_REVIEW_GUARD'], IN_REVIEW_GUARD: ['ESCALATED', 'RESOLVED'] },
   ADMIN: { OPEN: ['IN_REVIEW_GUARD'], IN_REVIEW_GUARD: ['ESCALATED'],
     ESCALATED: ['IN_REVIEW_ADMIN'], IN_REVIEW_ADMIN: ['RESOLVED'] }

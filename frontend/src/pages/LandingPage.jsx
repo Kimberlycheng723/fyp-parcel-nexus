@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Building2, Check, ChevronDown, Mail, ShieldCheck, Users } from 'lucide-react';
-import './landing.css';
-import { LandingWorkflowArt } from '../components/LandingWorkflowArt.jsx';
-import { LandingFeatureArt } from '../components/LandingFeatureArt.jsx';
+import '../styles/landing.css';
+import { LandingWorkflowArt } from '../components/landing/LandingWorkflowArt.jsx';
+import { LandingFeatureArt } from '../components/landing/LandingFeatureArt.jsx';
 import contactIllustration from '../assets/contact-support-illustration.png';
-import JellyRadio from '../components/JellyRadio.jsx';
+import JellyRadio from '../components/common/JellyRadio.jsx';
 
 const clamp = value => Math.min(1, Math.max(0, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };

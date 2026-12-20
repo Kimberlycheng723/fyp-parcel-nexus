@@ -4,7 +4,7 @@ import { createClientId } from '../utils/clientId.js';
 const STATE_KEY = 'parcel_nexus_browser_auth';
 const EVENT_KEY = 'parcel_nexus_auth_event';
 const CHANNEL_NAME = 'parcel-nexus-auth';
-export const AUTH_SYNC_CHECK = 'parcel-nexus-auth-sync-check';
+const AUTH_SYNC_CHECK = 'parcel-nexus-auth-sync-check';
 let accountId = null;
 let channel = null;
 let credentials = null;
@@ -16,7 +16,7 @@ function tokenPayload(token) {
   } catch { return {}; }
 }
 
-export function tokenAccountId(token) { return tokenPayload(token).sub || null; }
+function tokenAccountId(token) { return tokenPayload(token).sub || null; }
 
 export function readBrowserAuth() {
   try {

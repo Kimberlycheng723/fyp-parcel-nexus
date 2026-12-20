@@ -2,7 +2,6 @@ import { getAccessToken } from "./tokenStorage.js";
 import { assertCurrentAuthAccount } from './authTabSync.js';
 import { auditQuery } from "../utils/audit.js";
 import { readChatbotReply } from "../utils/chatbot.js";
-import { traceQuery } from "../utils/parcelTrace.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 const SESSION_EXPIRED_EVENT = "parcel-nexus-session-expired";
@@ -184,12 +183,6 @@ export function manageParcelTraceReference(id, method) {
 export function getParcelTraceVisionPhoto(source, id, options = {}) {
   return apiDownload(`/parcel-trace/vision/photos/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, options);
 }
-export function getParcelTracePhoto(parcelId, evidenceId, filters, options = {}) {
-  const { photoSource, ...downloadOptions } = options;
-  const resource = evidenceId ? photoSource === 'REGISTRATION' ? `registration-photos/${evidenceId}/photo` : `evidence/${evidenceId}/photo` : 'registration-photo';
-  return apiDownload(`/parcel-trace/parcels/${parcelId}/${resource}?${traceQuery(filters)}`, downloadOptions);
-}
-
 export function exportAuditLogs(filters, options = {}) {
   const { search, date, from, to, actions, role } = filters;
   return apiDownload(`/audit-logs/export?${auditQuery({ search, date, from, to, actions, role })}`, options);
@@ -253,12 +246,6 @@ export function getGuardActiveCollections(options = {}) {
 }
 export function scanGuardCollectionParcel(sessionId, tracking, parcelId) {
   return apiRequest(`/collection-verifications/${sessionId}/scan`, { method: 'POST', body: { scanned_tracking_number: tracking, ...(parcelId ? { parcel_id: parcelId } : {}) } });
-}
-export function requestCollectionAddition(sessionId, parcel) {
-  return apiRequest(`/collection-verifications/${sessionId}/additions`, { method: 'POST', body: { parcel_id: parcel.parcel_id, tracking_number: parcel.tracking_number } });
-}
-export function respondCollectionAddition(sessionId, requestId, decision) {
-  return apiRequest(`/collection-verifications/${sessionId}/additions/${requestId}`, { method: 'POST', body: { decision } });
 }
 export function removeCollectionParcel(sessionId, parcelId) {
   return apiRequest(`/collection-verifications/${sessionId}/parcels/${parcelId}`, { method: 'DELETE', body: {} });

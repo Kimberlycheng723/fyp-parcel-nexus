@@ -1,6 +1,6 @@
-import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
-import { RequestError } from '../components/RequestError.jsx';
-import { ToastCard } from '../components/ToastCard.jsx';
+import { ModalBackdrop } from '../components/common/ModalBackdrop.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
+import { ToastCard } from '../components/common/ToastCard.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import { isIssuePhoto, PHOTO_FORMATS } from '../utils/issuePhotoFormats.js';
 import {
@@ -9,10 +9,10 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
 import finishArt from '../assets/registration-finish-confirm.png';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { GuidedParcelCamera } from "../components/GuidedParcelCamera.jsx";
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { GuidedParcelCamera } from "../components/common/GuidedParcelCamera.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getActiveParcelRooms } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
@@ -21,9 +21,9 @@ import { sessionHasActiveRooms } from "../utils/parcelRooms.js";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 import { useParcelRegistrationDraft } from '../hooks/useParcelRegistrationDraft.js';
-import { ParcelRegistrationExitDialog } from '../components/ParcelRegistrationExitDialog.jsx';
-import { ParcelRegistrationCourierStep, ParcelRegistrationDetailsStep, ParcelRegistrationHeader, ParcelRegistrationRoomStep, RegistrationParcelList } from '../components/ParcelRegistrationSteps.jsx';
-import { AuthFieldError } from '../components/AuthFieldError.jsx';
+import { ParcelRegistrationExitDialog } from '../components/parcels/ParcelRegistrationExitDialog.jsx';
+import { ParcelRegistrationCourierStep, ParcelRegistrationDetailsStep, ParcelRegistrationHeader, ParcelRegistrationRoomStep, RegistrationParcelList } from '../components/parcels/ParcelRegistrationSteps.jsx';
+import { AuthFieldError } from '../components/common/AuthFieldError.jsx';
 import { courierBadgeStyle as sharedCourierBadgeStyle } from '../utils/courierBadges.js';
 import { profilePhoneNumber } from '../utils/profilePhone.js';
 import { restoreRegistrationPhone } from '../utils/registrationPhone.js';

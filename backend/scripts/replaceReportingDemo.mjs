@@ -10,7 +10,7 @@ const OPERATIONAL_TYPES = ['PARCEL', 'DISPUTE', 'ISSUE', 'COLLECTION', 'INVESTIG
 const PRESERVED_TYPES = ['USER_ACCOUNT', 'AUTH_SESSION', 'PARCEL_ROOM', 'COURIER', 'COURIER_COMPANY', 'SYSTEM', 'SYSTEM_CONFIG', 'SYSTEM_CONFIGURATION', 'CONFIGURATION', 'NOTIFICATION_PREFERENCE'];
 const OPERATIONAL_NOTIFICATIONS = ['PARCEL_ARRIVAL', 'PARCEL_OVERDUE', 'DISPUTE_UPDATED', 'PARCEL_COMMUNITY_ALERT', 'PARCEL_UNIT_CHANGED', 'PARCEL_ROOM_CHANGED'];
 const TABLES = ['parcel_returns', 'parcel_investigation_notes', 'parcel_investigation_status_history', 'parcel_investigations',
-  'collection_parcel_requests', 'collection_verification_reservations', 'collection_barcode_attempts',
+  'collection_verification_reservations', 'collection_barcode_attempts',
   'collection_verification_evidence', 'collection_verification_sessions', 'parcel_collection_items', 'parcel_collections',
   'dispute_message_reads', 'dispute_message_mentions', 'dispute_messages', 'dispute_evidence',
   'dispute_status_history', 'dispute_collaborators', 'disputes', 'parcels', 'issue_drafts', 'parcel_registration_drafts'];

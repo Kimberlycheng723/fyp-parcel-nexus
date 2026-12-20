@@ -48,7 +48,6 @@ app.use("/api/auth", authRoutes);
 app.use("/api/audit-logs", auditRoutes);
 app.use("/api/couriers", courierRoutes);
 app.use("/api/dashboard", dashboardRoutes);
-app.use("/api/disputes", disputeRoutes);
 app.use('/api/issues', disputeRoutes);
 app.use("/api/health", healthRoutes);
 app.use("/api", notificationRoutes);

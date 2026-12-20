@@ -6,11 +6,6 @@ import { condominiumFilenamePrefix } from '../utils/condominiumInformation.js';
 
 const ink = '#1d2a4b', muted = '#526487', line = '#eeedf4', blue = '#4338ca', green = '#1f8a55', rose = '#b42318';
 const number = value => Number(value || 0).toLocaleString('en-MY', { maximumFractionDigits: 1 });
-const duration = value => {
-  if (value === null) return 'Not recorded';
-  const amount = value < 24 ? value : value / 24, unit = value < 24 ? 'hour' : 'day';
-  return number(amount) + ' ' + unit + (Math.round(amount * 10) / 10 === 1 ? '' : 's');
-};
 const dateTime = value => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
 export async function generateAnalyticsReport({ requester, filters = {} }) {
@@ -29,7 +24,7 @@ export async function generateAnalyticsReport({ requester, filters = {} }) {
     exportDetails: { dataset: REPORT_TYPES[type], format: format.toUpperCase(), filters: [`${data.range.from} to ${data.range.to}`, data.room.name] } };
 }
 
-export function renderAnalyticsCsv(data) {
+function renderAnalyticsCsv(data) {
   const rows = [['Chart','Category','Series','Value','Unit','From','To','Parcel room','Updated','Scope']];
   const add = (chart, category, series, value, unit='parcels', scope='Selected period') => rows.push([chart,category,series,value ?? '',unit,data.range.from,data.range.to,data.room.name,new Date(data.as_of).toISOString(),scope]);
   for (const row of data.registration_trend) for (const [field,label] of [['registered','Registered'],['collected','Collected']]) add('Parcel activity',row.key,label,row[field]);
@@ -46,7 +41,7 @@ export function renderAnalyticsCsv(data) {
   return '\ufeff' + rows.map(row=>row.map(cell).join(',')).join('\r\n');
 }
 
-export function renderAnalyticsPdf(data, type = 'full', orientation = 'portrait', condominiumName = 'GEMS Residences') {
+function renderAnalyticsPdf(data, type = 'full', orientation = 'portrait', condominiumName = 'GEMS Residences') {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: orientation, margin: 42, bufferPages: true, info: { Title: REPORT_TYPES[type], Author: condominiumName } });
     const chunks = [];

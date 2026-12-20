@@ -7,7 +7,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { readResidentAssistantSettings, saveResidentAssistantSettings } from '../services/residentAssistantSettings.service.js';
 import { ChatbotError } from '../utils/chatbot.js';
 
-export function createChatbotRouter({ authenticate = requireAuth, controller = sendMessage, limiter = createChatbotLimiter(),
+function createChatbotRouter({ authenticate = requireAuth, controller = sendMessage, limiter = createChatbotLimiter(),
   readSettings = readResidentAssistantSettings } = {}) {
   const router = Router();
   router.get('/availability', authenticate, requireRole('RESIDENT'), asyncHandler(async (req, res) => {

@@ -1,7 +1,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AuthLayout } from "../components/AuthLayout.jsx";
-import { AuthFieldError } from "../components/AuthFieldError.jsx";
+import { AuthLayout } from "../components/auth/AuthLayout.jsx";
+import { AuthFieldError } from "../components/common/AuthFieldError.jsx";
 import { OTHER_TAB_SIGNED_OUT_MESSAGE, SESSION_EXPIRED_MESSAGE, useAuth } from "../context/AuthContext.jsx";
 import { navigate } from "../utils/navigation.js";
 import { signInDestination } from '../utils/securityAlerts.js';

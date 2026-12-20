@@ -70,7 +70,7 @@
 :root[data-workspace-theme=dark] .adm-operations .ops-metric-artwork { background-image: url('../assets/dashboard/parcel-summary-reference-dark-v2.png'); background-size: 1115.625% 382.291667%; transform: scale(1.05); clip-path: circle(44% at 50% 50%); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric::before { background: radial-gradient(ellipse 250px 175px at var(--spotlight-x, 18%) var(--spotlight-y, 20%), color-mix(in srgb, var(--workspace-accent-soft) 58%, transparent) 0%, color-mix(in srgb, var(--workspace-accent-soft) 26%, transparent) 42%, transparent 74%); }
 :root[data-workspace-theme=dark] .adm-operations .ops-parcel-metrics .ops-metric:hover { border-color: color-mix(in srgb, var(--workspace-accent) 14%, var(--workspace-border)); }
-:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
+:root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) .adm-link { color: var(--workspace-nav-accent); }
 :root[data-workspace-theme=dark] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active, .chatbot-suggestions button svg) { color: var(--workspace-nav-accent); }
 :root[data-workspace-theme=dark] :is(.parcel-workspace-shell, .workspace-theme-surface) input { color-scheme: dark; }
 :root[data-workspace-theme=dark] .analytics-chart svg circle { fill: var(--workspace-surface); }
@@ -141,9 +141,6 @@
 :root[data-workspace-theme=dark] .parcel-row-actions button:hover,
 :root[data-workspace-theme=dark] .parcel-step-pill.active,
 :root[data-workspace-theme=dark] .summary-actions > span,
-:root[data-workspace-theme=dark] .trace-link,
-:root[data-workspace-theme=dark] .trace-photo-dialog header button,
-:root[data-workspace-theme=dark] .trace-photo-stage button > span,
 :root[data-workspace-theme=dark] body .parcel-workspace-shell .mobile-filter-toggle:is([aria-expanded="true"], [data-active="true"]),
 :root[data-workspace-theme=dark] body .parcel-workspace-shell .mobile-filter-toggle.is-forced:is([aria-expanded="true"], [data-active="true"]),
 :root[data-workspace-theme=dark] .parcel-workspace-shell :is(.dispute-tabs button.active, .notification-tabs button.active) { color: var(--workspace-nav-accent); }

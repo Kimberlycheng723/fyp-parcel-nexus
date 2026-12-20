@@ -16,7 +16,7 @@ const STAFF_NOTIFICATION_TYPES = Object.freeze(['DISPUTE_UPDATED', 'NEW_DEVICE_S
 // Sign-in and password events shown under the Security tab.
 const SECURITY_ACTIVITY_SQL = `type IN (${['NEW_DEVICE_SIGN_IN', ...SECURITY_NOTICE_TYPES].map(type => `'${type}'`).join(', ')})`;
 
-export const NOTIFICATION_TYPES = Object.freeze([
+const NOTIFICATION_TYPES = Object.freeze([
   "PARCEL_ARRIVAL",
   "PARCEL_OVERDUE",
   "PARCEL_UNIT_CHANGED",

@@ -1,4 +1,4 @@
-// Parcel Trace 3 scoring. Thresholds come from the benchmark in backend/docs/parcel-trace-3.md.
+// Parcel Lens similarity scoring. The thresholds below were tuned on a benchmark of real parcel photos.
 // Only the closest few get the slower detail check; results under the cutoff are not shown.
 export const VERIFY_TOP = 5;
 export const MAX_RESULTS = 12;

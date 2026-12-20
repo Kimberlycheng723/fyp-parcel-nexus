@@ -101,8 +101,6 @@
 .guard-session-overflow-row.completed > button > svg:first-child { color: var(--workspace-status-collected); }
 .guard-session-overflow-row:is(.expired, .cancelled) > button > svg:first-child { color: var(--workspace-muted); }
 .guard-collection-toast { position: fixed; right: 20px; top: 80px; z-index: 80; }
-.collection-addition-request { padding: 16px 0; border-top: 1px solid var(--workspace-border); }
-.collection-addition-request > div { display: flex; gap: 8px; }
 .collection-selected-parcels .collection-remove-parcel { display: grid; place-items: center; flex-shrink: 0; width: 36px; min-height: 36px; margin: 0; padding: 0; }
 
 /* Keep the non-modal verification window distinct from the dark dashboard behind it. */

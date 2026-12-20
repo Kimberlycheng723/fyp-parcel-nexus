@@ -4,13 +4,9 @@ import { discardIssueDraft, getIssueDraft, getIssueDraftEvidence, saveIssueDraft
 import {
   createDisputeMessage,
   listIssueCollaborationStaff,
-  joinIssueCollaboration,
   inviteIssueCollaborator,
-  declineIssueCollaboration,
   assignIssueToSelf,
   leaveIssue,
-  removeIssueHandler,
-  cancelIssueInvitation,
   createDispute,
   createStaffIssue,
   listStaffIssueParcels,
@@ -33,10 +29,8 @@ import {
   updateGuardResponse,
   updateResidentDispute
 } from "../services/dispute.service.js";
-import {
-  DISPUTE_UPLOAD_DIR,
-  removeUploadedFiles
-} from "../middleware/upload.middleware.js";
+import { DISPUTE_UPLOAD_DIR } from '../config/paths.js';
+import { removeUploadedFiles } from "../middleware/upload.middleware.js";
 
 const ERROR_RESPONSES = Object.freeze({
   INVALID_RESOLUTION_RESPONSE: [400, 'Explain how this issue was resolved using 1 to 2000 characters.'],
@@ -44,7 +38,6 @@ const ERROR_RESPONSES = Object.freeze({
   INVALID_MENTIONS: [400, 'Mention up to 10 active Admins or Guards in a staff-only message. You cannot mention yourself.'],
   COLLABORATION_NOT_INVITED: [403, 'You do not have a pending invitation to this handling team.'],
   COLLABORATION_ALREADY_INVITED: [409, 'This staff member is already handling the issue.'],
-  INVITATIONS_REMOVED: [410, 'Handler invitations are no longer used. Handlers are added immediately.'],
   INVALID_REVIEW_HANDLER: [400, 'Assign review to yourself or select an active Guard. Admin investigation must be assigned to the Admin starting it.'],
   INVALID_COLLABORATOR: [400, 'Choose another active Admin or Guard.'],
   INVITE_ROLE_FORBIDDEN: [403, 'Guards can add other Guards. Mention an Admin for advice or escalate the issue for intervention.'],
@@ -362,16 +355,8 @@ export async function getIssueCollaborationStaff(req, res) {
   return sendResult(res, await listIssueCollaborationStaff({ requester: req.user, filters: req.query }));
 }
 
-export async function joinIssueCollaborationRecord(req, res) {
-  return sendResult(res, await joinIssueCollaboration({ requester: req.user, disputeId: req.params.disputeId }));
-}
-
 export async function inviteIssueCollaboratorRecord(req, res) {
   return sendResult(res, await inviteIssueCollaborator({ requester: req.user, disputeId: req.params.disputeId, userId: req.body.user_id }), 201);
-}
-
-export async function declineIssueCollaborationRecord(req, res) {
-  return sendResult(res, await declineIssueCollaboration({ requester: req.user, disputeId: req.params.disputeId, reason: req.body.reason }));
 }
 
 export async function assignIssueToSelfRecord(req, res) {
@@ -380,19 +365,6 @@ export async function assignIssueToSelfRecord(req, res) {
 
 export async function leaveIssueRecord(req, res) {
   return sendResult(res, await leaveIssue({ requester: req.user, disputeId: req.params.disputeId, reason: req.body.reason, successorId: req.body.successor_user_id }));
-}
-
-export async function removeIssueHandlerRecord(req, res) {
-  return sendResult(res, await removeIssueHandler({ requester: req.user, disputeId: req.params.disputeId, userId: req.params.userId, reason: req.body.reason }));
-}
-
-export async function cancelIssueInvitationRecord(req, res) {
-  return sendResult(res, await cancelIssueInvitation({ requester: req.user, disputeId: req.params.disputeId, userId: req.params.userId, reason: req.body.reason }));
-}
-
-export async function getIssueInvitations(req, res) {
-  res.setHeader('Cache-Control', 'private, no-store');
-  return sendResult(res, { disputes: [], pagination: { page: 1, limit: 20, total: 0, total_pages: 0 } });
 }
 
 export async function getDisputeEvidence(req, res, next) {

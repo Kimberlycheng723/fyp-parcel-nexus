@@ -3,14 +3,9 @@ import { Router } from "express";
 import {
   createDisputeMessageRecord,
   getIssueCollaborationStaff,
-  joinIssueCollaborationRecord,
   inviteIssueCollaboratorRecord,
-  declineIssueCollaborationRecord,
   assignIssueToSelfRecord,
   leaveIssueRecord,
-  removeIssueHandlerRecord,
-  cancelIssueInvitationRecord,
-  getIssueInvitations,
   createDisputeRecord,
   createStaffIssueRecord,
   getStaffIssueParcels,
@@ -66,7 +61,6 @@ router.get('/tracking-check', requireRole('RESIDENT', 'ADMIN', 'GUARD'), asyncHa
 router.get('/report-recipients', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueReportResidents));
 router.get('/report-recipients/:userId/photo', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueReportRecipientPhoto));
 router.get('/collaboration-staff', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueCollaborationStaff));
-router.get('/invitations', requireRole('ADMIN', 'GUARD'), asyncHandler(getIssueInvitations));
 router.get('/on-behalf/draft', requireRole('ADMIN', 'GUARD'), asyncHandler(getStaffIssueDraft));
 router.put('/on-behalf/draft', requireRole('ADMIN', 'GUARD'), disputeEvidenceUpload, handleUploadError,
   asyncHandler(validateDisputeEvidenceContent), asyncHandler(saveStaffIssueDraft));
@@ -103,13 +97,9 @@ router.delete(
   asyncHandler(deleteResidentDisputeRecord)
 );
 router.get("/:disputeId/history", asyncHandler(getDisputeHistoryRecords));
-router.post('/:disputeId/collaborators/join', requireRole('ADMIN', 'GUARD'), asyncHandler(joinIssueCollaborationRecord));
 router.post('/:disputeId/collaborators', requireRole('ADMIN', 'GUARD'), asyncHandler(inviteIssueCollaboratorRecord));
-router.post('/:disputeId/collaborators/decline', requireRole('ADMIN', 'GUARD'), asyncHandler(declineIssueCollaborationRecord));
 router.post('/:disputeId/handlers/self', requireRole('ADMIN', 'GUARD'), asyncHandler(assignIssueToSelfRecord));
 router.post('/:disputeId/handlers/leave', requireRole('ADMIN', 'GUARD'), asyncHandler(leaveIssueRecord));
-router.post('/:disputeId/handlers/:userId/remove', requireRole('ADMIN'), asyncHandler(removeIssueHandlerRecord));
-router.post('/:disputeId/collaborators/:userId/cancel', requireRole('ADMIN', 'GUARD'), asyncHandler(cancelIssueInvitationRecord));
 router.get("/:disputeId/messages", asyncHandler(getDisputeMessageRecords));
 router.post('/:disputeId/messages/read', requireRole('ADMIN', 'GUARD', 'RESIDENT'), asyncHandler(markDisputeMessagesReadRecord));
 router.post("/:disputeId/messages", disputeMessagePhotoUpload, handleUploadError,

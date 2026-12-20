@@ -169,7 +169,7 @@
 }
 :root[data-workspace-palette=bright-blue] .jelly-radio { --jr-active-text: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell .nav-item.active > svg { color: var(--workspace-icon-accent); }
-:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .trace-link, .issue-parcel-detail-link, .parcel-history-photo-link, .admin-case-handler i, .profile-email-status.is-new) { color: var(--workspace-nav-accent); }
+:root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(.adm-link, .issue-parcel-detail-link, .parcel-history-photo-link, .admin-case-handler i, .profile-email-status.is-new) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .parcel-workspace-shell :is(.accounts-tabs button.active, .dispute-tabs button.active, .notification-tabs button.active) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) [role=tab][aria-selected=true] { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .account-actions-menu .blue-menu-item { color: var(--workspace-nav-accent) !important; }
@@ -184,7 +184,6 @@
 :root[data-workspace-palette=bright-blue] :is(.guard-action-banner, .resident-waiting-banner) { border-color: var(--workspace-border); background: var(--workspace-accent-surface); }
 :root[data-workspace-palette=bright-blue] :is(.guard-quick-card-arrow, .trace-step, .trace-method-icon, .trace-camera-button) { background: var(--workspace-accent-soft); color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] .guard-illustrated-action { color: var(--workspace-nav-accent); }
-:root[data-workspace-palette=bright-blue] .parcel-workspace-shell :is(.trace-method-action, .trace-disclosure > summary, .photo-score-details > summary) { color: var(--workspace-nav-accent); }
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) :is(input, textarea) { caret-color: var(--workspace-ink); }
 :root[data-workspace-palette=bright-blue] :is(.parcel-workspace-shell, .workspace-theme-surface) ::selection { background: var(--workspace-selection); color: var(--workspace-ink); }
 

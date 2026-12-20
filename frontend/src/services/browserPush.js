@@ -37,7 +37,7 @@ function urlBase64ToUint8Array(value) {
   return Uint8Array.from(raw, (character) => character.charCodeAt(0));
 }
 
-export function isBrowserPushSupported() {
+function isBrowserPushSupported() {
   return Boolean(
     window.isSecureContext
     && "serviceWorker" in navigator

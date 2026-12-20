@@ -1,7 +1,7 @@
-import { PageLoading } from './components/Spinner.jsx';
+import { PageLoading } from './components/common/Spinner.jsx';
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 
-import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
+import { ProtectedRoute } from "./components/layout/ProtectedRoute.jsx";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import { CondominiumInformationProvider } from './context/CondominiumInformationContext.jsx';
 import { ResidentNotificationProvider } from "./context/ResidentNotificationContext.jsx";
@@ -9,19 +9,19 @@ import { GuardCollectionsProvider } from './context/GuardCollectionsContext.jsx'
 import { AccountsPage } from "./pages/AccountsPage.jsx";
 import { AuditTrailPage } from "./pages/AuditTrailPage.jsx";
 import { DashboardPage } from "./pages/DashboardPage.jsx";
-import { preloadQuickActionArt } from "./components/ParcelQuickActionArt.jsx";
+import { preloadQuickActionArt } from "./components/landing/ParcelQuickActionArt.jsx";
 import { LoginPage } from "./pages/LoginPage.jsx";
 import { HelpContactPage } from "./pages/HelpContactPage.jsx";
 import { ParcelManagementPage } from "./pages/ParcelManagementPage.jsx";
 import { ParcelRegistrationPage } from "./pages/ParcelRegistrationPage.jsx";
-import { ParcelTrace3Page } from "./pages/ParcelTrace3Page.jsx";
+import { ParcelLensPage } from "./pages/ParcelLensPage.jsx";
 import { ProfilePage } from "./pages/ProfilePage.jsx";
 import { PrivacyNoticePage } from "./pages/PrivacyNoticePage.jsx";
 import { TermsOfUsePage } from "./pages/TermsOfUsePage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
 import { GuardVerifyCollectionPage } from "./pages/GuardVerifyCollectionPage.jsx";
 import { ResidentCollectionPage } from "./pages/ResidentCollectionPage.jsx";
-import { ResidentChatbot } from "./components/ResidentChatbot.jsx";
+import { ResidentChatbot } from "./components/chatbot/ResidentChatbot.jsx";
 import { ResidentDisputeDetailPage } from "./pages/ResidentDisputeDetailPage.jsx";
 import { ResidentDisputesPage } from "./pages/ResidentDisputesPage.jsx";
 import { StaffDisputesPage } from "./pages/StaffDisputesPage.jsx";
@@ -211,7 +211,7 @@ function Router() {
   }
 
   if (path === "/parcel-lens") {
-    return <ProtectedRoute allowedRoles={["ADMIN", "GUARD"]}><ParcelTrace3Page /></ProtectedRoute>;
+    return <ProtectedRoute allowedRoles={["ADMIN", "GUARD"]}><ParcelLensPage /></ProtectedRoute>;
   }
 
   if (path === "/dashboard") {

@@ -53,7 +53,7 @@ async function fill(cache, candidates, endpoint, pick, signal, size = BATCH, onB
 
 // Reads numbers and descriptors for stored photos ahead of time so searches only do the comparison.
 let indexing = false;
-export async function indexTracePhotos() {
+async function indexTracePhotos() {
   if (indexing || !process.env.PARCEL_VISION_URL) return;
   indexing = true;
   try {

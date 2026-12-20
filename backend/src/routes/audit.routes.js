@@ -9,7 +9,7 @@ import { recordDataExport } from '../services/dataExportAudit.service.js';
 const router = Router();
 
 router.use(requireAuth);
-router.post('/data-export', requireRole('SUPER_ADMIN', 'ADMIN', 'GUARD'), asyncHandler(async (req, res) => {
+router.post('/data-export', requireRole('SUPER_ADMIN', 'ADMIN'), asyncHandler(async (req, res) => {
   const result = await recordDataExport(req.user, req.body);
   if (result.status === 204) return res.status(204).end();
   return res.status(result.status).json({ message: result.message });

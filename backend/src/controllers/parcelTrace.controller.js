@@ -3,7 +3,7 @@ import { storeReference, loadReference, deleteReference } from '../services/parc
 import { traceVisionPhoto } from '../services/parcelTraceVision.service.js';
 import { findSimilarParcelPhotos } from '../services/parcelTraceSimilar.service.js';
 
-export function traceHandler(operation) {
+function traceHandler(operation) {
   return async (req, res, next) => {
     try { return await operation(req, res, next); }
     catch (error) {

@@ -7,7 +7,7 @@ const OVERDUE_SWEEP_INTERVAL_MS = 60 * 1000;
 let schedulerTimer = null;
 let sweepInProgress = false;
 
-export async function runOverdueNotificationSweep() {
+async function runOverdueNotificationSweep() {
   if (sweepInProgress) {
     return {
       skipped: true,

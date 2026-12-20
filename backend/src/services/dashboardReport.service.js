@@ -76,7 +76,7 @@ function ageLabel(elapsed) {
   return minutes ? minutes + ' min' : 'less than 1 min';
 }
 
-export function renderDashboardPdf({ trend, operations, issueCategories, photos = new Map(), exportedBy = 'Admin', exportedAt = operations.as_of, condominiumName = 'GEMS Residences' }, orientation = 'portrait') {
+function renderDashboardPdf({ trend, operations, issueCategories, photos = new Map(), exportedBy = 'Admin', exportedAt = operations.as_of, condominiumName = 'GEMS Residences' }, orientation = 'portrait') {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', layout: orientation, margin: 0, info: { Title: title, Author: condominiumName } });
     const chunks = [];

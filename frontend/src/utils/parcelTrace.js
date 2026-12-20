@@ -1,10 +1,5 @@
 import { formatParcelTableDateTime } from './parcelTableDateTime.js';
 
-export function traceQuery(filters = {}) {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (value !== '' && value !== null && value !== undefined) query.set(key, String(value));
-  return query.toString();
-}
 export function traceTime(value) {
   return formatParcelTableDateTime(value, { fallback: 'Not recorded' });
 }

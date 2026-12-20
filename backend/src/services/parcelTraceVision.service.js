@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { pool } from '../db/pool.js';
-import { COLLECTION_PHOTO_DIR } from './collectionVerification.service.js';
+import { COLLECTION_PHOTO_DIR, PARCEL_UPLOAD_DIR } from '../config/paths.js';
 import { authorizeTrace } from './parcelTrace.service.js';
 import { traceError, traceId } from '../utils/parcelTrace.js';
 import { requestWhenVisionReady } from '../utils/parcelVisionQueue.js';
@@ -38,7 +38,7 @@ export function candidateFile(source, row) {
   const match = /^\/uploads\/parcels\/(\d+-[0-9a-f-]{36}\.(?:jpe?g|png|webp))$/i.exec(row.filename);
   if (!match) return null;
   const ext = path.extname(match[1]).toLowerCase();
-  return { root: path.resolve('uploads/parcels'), filename: match[1], mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg' };
+  return { root: PARCEL_UPLOAD_DIR, filename: match[1], mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg' };
 }
 
 export async function readPhoto(file) {

@@ -1,8 +1,8 @@
-import { RequestError } from '../components/RequestError.jsx';
-import { ToastCard } from '../components/ToastCard.jsx';
-import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
+import { ToastCard } from '../components/common/ToastCard.jsx';
+import { ModalBackdrop } from '../components/common/ModalBackdrop.jsx';
 import parcelDeleteArt from '../assets/parcel-delete-confirm.png';
-import { ParcelEmptyArt } from '../components/ParcelEmptyArt.jsx';
+import { ParcelEmptyArt } from '../components/parcels/ParcelEmptyArt.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import {
   Building2,
@@ -30,24 +30,24 @@ import {
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from 'react-dom';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
 import { useParcelListFilters } from '../hooks/useParcelListFilters.js';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
 import { useListSessionState } from '../hooks/useListSessionState.js';
 import { defaultParcelSort, hasParcelFilters, PARCEL_SORT_OPTIONS, parcelDateLabel, parcelFilterQuery, readParcelFilters } from '../utils/parcelListFilters.js';
-import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
-import { ParcelCollectionPhoto, ParcelDetailStatusBadge, parcelDetailStatusLabel, ParcelDetailRow, ParcelHistoryLog, ParcelRecordHeading, ParcelPhotoCard, useParcelHistory } from '../components/ParcelDetailSections.jsx';
-import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
-import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
-import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
-import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
+import { ParcelDetailsDialog } from "../components/parcels/ParcelDetailsDialog.jsx";
+import { ParcelCollectionPhoto, ParcelDetailStatusBadge, parcelDetailStatusLabel, ParcelDetailRow, ParcelHistoryLog, ParcelRecordHeading, ParcelPhotoCard, useParcelHistory } from '../components/parcels/ParcelDetailSections.jsx';
+import { CompactTablePagination } from '../components/common/CompactTablePagination.jsx';
+import { ParcelFilterDropdown } from '../components/common/ParcelFilterDropdown.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/common/MobileFilters.jsx';
+import { ProfilePhoneField } from '../components/common/ProfilePhoneField.jsx';
 import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, getParcelRooms, getActiveParcelRooms, getParcelRegistrationPhoto } from "../services/api.js";
 import { parcelRoomLabel, parcelRoomUpdate } from "../utils/parcelRooms.js";
 import { buildParcelCsv } from '../utils/parcelCsv.js';
 import { navigate } from "../utils/navigation.js";
-import { ParcelCourier } from '../components/ParcelCourier.jsx';
+import { ParcelCourier } from '../components/parcels/ParcelCourier.jsx';
 import { formatParcelTableDateTime as formatDatetime } from '../utils/parcelTableDateTime.js';
 import { csvExportFilename } from '../utils/exportFilenames.js';
 import { downloadAuditedFile } from '../utils/auditedDownload.js';
@@ -771,7 +771,6 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
   const [isRoomOpen, setIsRoomOpen] = useState(false);
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [isUnitOpen, setIsUnitOpen] = useState(false);
-  const [isLoadingCouriers, setIsLoadingCouriers] = useState(false);
   const [isSearchingUnits, setIsSearchingUnits] = useState(false);
   const [unitSearchError, setUnitSearchError] = useState('');
   const [unitSearchRetry, setUnitSearchRetry] = useState(0);
@@ -898,8 +897,6 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
     let isMounted = true;
 
     async function loadCouriers() {
-      setIsLoadingCouriers(true);
-
       try {
         const data = await apiRequest("/couriers");
 
@@ -909,10 +906,6 @@ export function ParcelEditModal({ parcel, onClose, onCancel = onClose, onSaved, 
       } catch (error) {
         if (isMounted) {
           setFormError(error.message || "Unable to load courier companies.");
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoadingCouriers(false);
         }
       }
     }

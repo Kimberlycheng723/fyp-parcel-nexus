@@ -102,7 +102,7 @@
     [data-mobile-form] .account-modal-footer { gap: 4px; }
   }
 
-  :root dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox, .trace-photo-dialog, .profile-crop-dialog)[open] {
+  :root dialog:is(.parcel-photo-lightbox, .issue-photo-lightbox, .profile-crop-dialog)[open] {
     position: fixed;
     inset: 0;
     box-sizing: border-box;
@@ -140,7 +140,7 @@
     height: 44px;
   }
 
-  dialog:is(.trace-photo-dialog, .profile-crop-dialog)[open] {
+  dialog.profile-crop-dialog[open] {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -148,11 +148,9 @@
     overflow: auto;
   }
 
-  dialog:is(.trace-photo-dialog, .profile-crop-dialog)[open] h2 { color: inherit; }
-  :is(.trace-photo-dialog, .profile-crop-dialog) :is(header, footer) { flex-shrink: 0; }
-  :is(.trace-photo-dialog, .profile-crop-dialog) header { margin: 0; }
-  .trace-photo-dialog header button { min-width: 44px; min-height: 44px; }
-  .trace-photo-dialog .trace-photo-zoom { flex: 1; min-height: 0; max-height: none; background: transparent; }
+  dialog.profile-crop-dialog[open] h2 { color: inherit; }
+  .profile-crop-dialog :is(header, footer) { flex-shrink: 0; }
+  .profile-crop-dialog header { margin: 0; }
   .profile-crop-dialog .profile-crop-icon { color: inherit; }
   .profile-crop-dialog .profile-crop-icon:hover:not(:disabled) { background: transparent; color: inherit; }
   .profile-crop-dialog .profile-crop-tools { display: flex; margin: 0 auto; width: 100%; flex-shrink: 0; }

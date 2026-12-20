@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { ResetEmailSentArt } from "../components/ResetEmailSentArt.jsx";
+import { ResetEmailSentArt } from "../components/auth/ResetEmailSentArt.jsx";
 
-import { AuthFieldError } from "../components/AuthFieldError.jsx";
-import { AuthSuccessDialog } from "../components/AuthSuccessDialog.jsx";
+import { AuthFieldError } from "../components/common/AuthFieldError.jsx";
+import { AuthSuccessDialog } from "../components/auth/AuthSuccessDialog.jsx";
 import { useResendCooldown } from "../hooks/useResendCooldown.js";
 import { sendPasswordResetLink } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";

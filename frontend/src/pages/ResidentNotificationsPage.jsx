@@ -1,5 +1,5 @@
-import { RequestError } from '../components/RequestError.jsx';
-import { NotificationIcon } from '../components/NotificationIcon.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
+import { NotificationIcon } from '../components/common/NotificationIcon.jsx';
 import {
   CheckCheck,
   Clock3,
@@ -11,9 +11,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import notificationsEmptyArt from '../assets/notifications-empty.png';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { CompactTablePagination } from '../components/common/CompactTablePagination.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { useListSessionState } from '../hooks/useListSessionState.js';
 import { useResidentNotifications } from "../context/ResidentNotificationContext.jsx";

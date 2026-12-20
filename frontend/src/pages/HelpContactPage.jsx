@@ -3,9 +3,9 @@ import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
 import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
-import { InformationPageBack } from '../components/InformationPageBack.jsx';
-import './information-pages.css';
-import './help-contact.css';
+import { InformationPageBack } from '../components/layout/InformationPageBack.jsx';
+import '../styles/information-pages.css';
+import '../styles/help-contact.css';
 
 const supportTopics = [
   {

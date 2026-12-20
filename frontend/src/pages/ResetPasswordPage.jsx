@@ -1,9 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { AuthLayout } from "../components/AuthLayout.jsx";
-import { PasswordField } from "../components/PasswordField.jsx";
-import { AuthSuccessDialog } from "../components/AuthSuccessDialog.jsx";
+import { AuthLayout } from "../components/auth/AuthLayout.jsx";
+import { PasswordField } from "../components/auth/PasswordField.jsx";
+import { AuthSuccessDialog } from "../components/auth/AuthSuccessDialog.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiRequest, confirmProfileEmailChange } from "../services/api.js";
 import { getQueryParam, navigate } from "../utils/navigation.js";

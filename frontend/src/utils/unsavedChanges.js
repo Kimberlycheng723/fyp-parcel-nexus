@@ -1,6 +1,6 @@
 const nudgeAnimations = new WeakMap();
 
-export function hasUnsavedChanges(root) {
+function hasUnsavedChanges(root) {
   return Boolean(root?.matches('[data-unsaved-changes="true"]')
     || root?.querySelector('[data-unsaved-changes="true"]'));
 }

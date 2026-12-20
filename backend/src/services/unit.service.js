@@ -110,17 +110,3 @@ export async function searchUnits({ search, requireResident = false }) {
     units: result.rows
   };
 }
-
-export async function getUnitById(unitId, client = pool) {
-  const result = await client.query(
-    `
-      SELECT unit_id, block, floor, unit_number, full_unit_code
-      FROM units
-      WHERE unit_id = $1
-      LIMIT 1
-    `,
-    [unitId]
-  );
-
-  return result.rows[0] || null;
-}

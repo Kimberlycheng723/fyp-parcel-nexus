@@ -151,10 +151,10 @@ export async function createResidentCollection({ requester, parcelIds }) {
           qr_expiry,
           collection_status
         )
-        VALUES ($1, $2, NOW() + INTERVAL '2 minutes', 'ACTIVE')
+        VALUES ($1, $2, NOW() + $3::int * INTERVAL '1 minute', 'ACTIVE')
         RETURNING collection_id, qr_expiry
       `,
-      [requester.user_id, tokenHash]
+      [requester.user_id, tokenHash, QR_EXPIRY_MINUTES]
     );
     const collection = collectionResult.rows[0];
 

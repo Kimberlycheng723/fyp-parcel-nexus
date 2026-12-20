@@ -7,7 +7,7 @@ export const PARCEL_SORT_OPTIONS = [
   { value: 'collected_newest', label: 'Recently Collected', by: 'collected_at', order: 'desc' },
   { value: 'collected_oldest', label: 'Oldest Collected', by: 'collected_at', order: 'asc' }
 ];
-export const PARCEL_STATUSES = ['ALL', 'UNCOLLECTED', 'PENDING_COLLECTION', 'OVERDUE', 'COLLECTED'];
+const PARCEL_STATUSES = ['ALL', 'UNCOLLECTED', 'PENDING_COLLECTION', 'OVERDUE', 'COLLECTED'];
 const overdueBuckets = ['1-7','8-30','31-60','61-plus'];
 const dateKeys = ['date_from', 'date_to', 'collected_from', 'collected_to'];
 export function defaultParcelSort(status) {

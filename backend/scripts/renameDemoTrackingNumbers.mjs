@@ -5,7 +5,7 @@ import { demoTrackingNumber } from './replaceReportingDemo.mjs';
 
 const tables = {
   parcels: 'parcel_id', disputes: 'dispute_id', collection_verification_evidence: 'evidence_id',
-  collection_barcode_attempts: 'attempt_id', collection_parcel_requests: 'request_id',
+  collection_barcode_attempts: 'attempt_id',
   audit_logs: 'audit_log_id', notifications: 'notification_id',
   issue_drafts: 'user_id', parcel_registration_drafts: 'user_id'
 };

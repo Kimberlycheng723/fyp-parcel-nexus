@@ -11,7 +11,7 @@ import { deliverNotificationsInBackground, persistAccountSecurityNotice } from "
 
 // A self-service change is confirmed straight away by the person at the screen.
 // A change made by management may reach the resident later, so its link lasts longer.
-export const EMAIL_CHANGE_EXPIRY_MINUTES = Object.freeze({ SELF: 30, MANAGEMENT: 24 * 60 });
+const EMAIL_CHANGE_EXPIRY_MINUTES = Object.freeze({ SELF: 30, MANAGEMENT: 24 * 60 });
 
 const OPEN_REQUEST = "completed_at IS NULL AND cancelled_at IS NULL";
 
@@ -41,7 +41,7 @@ export function toPendingEmailChange(row) {
   };
 }
 
-export async function isEmailUsedByAnotherUser(email, userId, client = pool) {
+async function isEmailUsedByAnotherUser(email, userId, client = pool) {
   const result = await client.query(
     "SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) AND user_id <> $2 LIMIT 1",
     [email, userId]

@@ -2,7 +2,7 @@ import { activateAccount } from "../services/activation.service.js";
 import { getSafeUserById, loginWithEmailAndPassword } from "../services/auth.service.js";
 import { createPasswordResetToken, resetPassword } from "../services/passwordReset.service.js";
 import { AUDIT_ACTIONS, recordAuditLogSafely } from "../services/audit.service.js";
-import { describeDevice, listActiveSessions, renameOwnSession, revokeAllSessions, revokeOwnSession, revokeOtherSessions } from '../services/authSession.service.js';
+import { describeDevice, listActiveSessions, renameOwnSession, revokeOwnSession, revokeOtherSessions } from '../services/authSession.service.js';
 import { disconnectAuthSessions } from '../realtime/socket.js';
 import { BROWSER_COOKIE, browserCookieOptions, readBrowserToken } from '../utils/securityAlerts.js';
 import { loginAuditTarget } from '../utils/loginAudit.js';
@@ -261,14 +261,6 @@ export async function renameDevice(req, res) {
   if (!session) return res.status(404).json({ message: 'This device session is no longer active.' });
   return res.json({ session });
 }
-export async function logoutAll(req, res) {
-  const sessionCount = await revokeAllSessions(req.user.user_id);
-  await recordAuditLogSafely({ actor: req.user, action: AUDIT_ACTIONS.DEVICE_SIGNED_OUT, entityType: 'AUTH_SESSION', entityId: req.user.user_id,
-    description: 'Signed out of all devices.', metadata: { scope: 'All devices', session_count: sessionCount, account_role: req.user.role } });
-  disconnectAuthSessions(req.user.user_id);
-  return res.json({ message: 'Signed out of all devices, including this one.' });
-}
-
 export async function logoutDevice(req, res) {
   const id = req.params.sessionId?.toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return res.status(400).json({ message: 'Choose a valid device session.' });

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ToastCard } from '../components/ToastCard.jsx';
+import { ToastCard } from '../components/common/ToastCard.jsx';
 
 import { useAuth } from "./AuthContext.jsx";
 import { getUnreadNotificationCount, markNotificationRead } from "../services/api.js";

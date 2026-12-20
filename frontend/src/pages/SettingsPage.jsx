@@ -1,12 +1,12 @@
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
 import { ParcelRoomSettings } from "./ParcelRoomsPage.jsx";
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Bot, Building2, ChevronRight, Clock3, House, X } from 'lucide-react';
-import { useMobileFilterLayout } from '../components/MobileFilters.jsx';
+import { useMobileFilterLayout } from '../components/common/MobileFilters.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { CollectionPolicySettings } from '../components/CollectionPolicySettings.jsx';
-import { ResidentAssistantSettings } from '../components/ResidentAssistantSettings.jsx';
-import { CondominiumInformationSettings } from '../components/CondominiumInformationSettings.jsx';
+import { CollectionPolicySettings } from '../components/settings/CollectionPolicySettings.jsx';
+import { ResidentAssistantSettings } from '../components/settings/ResidentAssistantSettings.jsx';
+import { CondominiumInformationSettings } from '../components/settings/CondominiumInformationSettings.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
 import { replaceNavigate } from '../utils/navigation.js';
 
@@ -14,7 +14,7 @@ const tabs = [
   ['condominium', 'Property', Building2],
   ['rooms', 'Parcel Rooms', House],
   ['policy', 'Collection Policy', Clock3],
-  ['assistant', 'Parcy', Bot],
+  ['assistant', 'AI Assistant', Bot],
 ];
 
 export function SettingsPage({ initialTab = tabs[0][0] }) {

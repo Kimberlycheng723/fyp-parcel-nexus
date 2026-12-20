@@ -28,7 +28,7 @@ const SAMSUNG_MODELS = {
   'SM-A256': 'Galaxy A25', 'SM-A166': 'Galaxy A16', 'SM-A165': 'Galaxy A16', 'SM-A156': 'Galaxy A15', 'SM-A155': 'Galaxy A15'
 };
 
-export function describePhoneModel(model = '') {
+function describePhoneModel(model = '') {
   const code = String(model).replace(/[^\w .+()-]/g, '').trim().slice(0, 40);
   if (!code || code === 'K') return '';
   const galaxy = SAMSUNG_MODELS[code.toUpperCase().slice(0, 7)];

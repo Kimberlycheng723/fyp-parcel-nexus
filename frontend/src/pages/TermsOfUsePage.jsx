@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
 import { useCondominiumInformation } from '../context/CondominiumInformationContext.jsx';
-import { InformationPageBack } from '../components/InformationPageBack.jsx';
-import './information-pages.css';
+import { InformationPageBack } from '../components/layout/InformationPageBack.jsx';
+import '../styles/information-pages.css';
 
 const sections = ['about', 'account', 'parcels', 'issues', 'notifications', 'misuse', 'availability', 'restrictions', 'changes', 'contact'];
 const revisionDate = '2026-12-12';

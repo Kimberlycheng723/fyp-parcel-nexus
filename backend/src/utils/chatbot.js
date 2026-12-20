@@ -88,10 +88,8 @@ Actual implemented workflows:
   marks all selected parcels COLLECTED together; there is no partial collection or second Guard confirmation.
   Creating a QR does not collect parcels. An expired QR can be regenerated before verification starts;
   an expired or cancelled verification requires returning to My Parcels to start a new collection.
-- If a Guard scans an extra parcel for the Resident from the same room, the Parcel Collection screen
-  asks the Resident to approve adding it. Check the tracking number and courier, then select Accept Parcel
-  only if it is the parcel being collected, or select Decline. A pending request must be answered before
-  confirming. An accepted parcel also needs a collection photo before confirmation.
+- Parcels cannot be added after verification starts. To collect a parcel that was not selected,
+  return to My Parcels and start a separate collection for it.
 - PENDING_COLLECTION (and legacy PENDING) means waiting for collection. COLLECTED means collection
   was confirmed by the Resident. Overdue is calculated from the collection deadline, NOT a new stored status, and
   overdue parcels remain collectible. Use the actual deadline from the tool, not an invented one.

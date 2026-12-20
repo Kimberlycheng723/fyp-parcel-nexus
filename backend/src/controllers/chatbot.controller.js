@@ -5,7 +5,7 @@ import { listDisputes } from '../services/dispute.service.js';
 
 const replyToResident = createChatbotService({ executeTool: createChatbotParcelTools(pool, { listDisputes }) });
 
-export function createChatbotController(reply = replyToResident) {
+function createChatbotController(reply = replyToResident) {
   return async (req, res) => {
     const controller = new AbortController();
     const onClose = () => { if (!res.writableEnded) controller.abort(); };

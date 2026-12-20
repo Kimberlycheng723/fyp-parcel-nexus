@@ -7,7 +7,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { isRegistrationPhotoPath } from '../utils/parcelRegistrationValidation.js';
 
 const router = Router();
-const root = path.resolve('uploads/parcels');
+import { PARCEL_UPLOAD_DIR as root } from '../config/paths.js';
 router.use((req, res, next) => {
   res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
   next();

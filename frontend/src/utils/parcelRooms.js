@@ -1,4 +1,4 @@
-export function normalizeRoomName(value) {
+function normalizeRoomName(value) {
   return value.trim().replace(/\s+/g, " ");
 }
 
@@ -24,11 +24,6 @@ export function sessionHasActiveRooms(parcels, activeRooms) {
 
 export function parcelRoomLabel(parcel) {
   return parcel?.parcel_room_name?.trim() || "Not Assigned";
-}
-
-export function parcelRoomCsvValue(value) {
-  const text = String(value || "Not Assigned");
-  return /^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
 }
 
 export function parcelRoomUpdate(parcel, selectedRoomId, activeRooms) {

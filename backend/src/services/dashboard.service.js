@@ -1105,21 +1105,6 @@ function addPdfSystemCards(doc, rows) {
   doc.y = y + cardHeight + 12;
 }
 
-function addPdfBars(doc, rows, labelKey, valueKey) {
-  const maxValue = Math.max(1, ...rows.map((row) => numberValue(row[valueKey])));
-
-  rows.forEach((row) => {
-    ensurePdfSpace(doc, 28);
-    const value = numberValue(row[valueKey]);
-    const barWidth = Math.round((value / maxValue) * 180);
-    const y = doc.y + 3;
-    doc.fontSize(8).fillColor("#2c3742").text(`${row[labelKey]} (${value})`, doc.x, doc.y, { width: 170 });
-    doc.rect(doc.x + 180, y, 180, 8).fill("#edf0f2");
-    doc.rect(doc.x + 180, y, barWidth, 8).fill("#0b2239");
-    doc.moveDown(0.7);
-  });
-}
-
 function drawEmptyChartMessage(doc, x, y, width, height, message) {
   doc
     .roundedRect(x, y, width, height, 8)

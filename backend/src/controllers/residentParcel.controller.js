@@ -5,7 +5,7 @@ import {
   listResidentParcels
 } from "../services/residentParcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
-import { COLLECTION_PHOTO_DIR } from '../services/collectionVerification.service.js';
+import { COLLECTION_PHOTO_DIR } from '../config/paths.js';
 
 function residentParcelErrorResponse(error) {
   const responses = {

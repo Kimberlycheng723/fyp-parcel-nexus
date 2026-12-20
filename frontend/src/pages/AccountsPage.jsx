@@ -1,7 +1,7 @@
-import { RequestError } from '../components/RequestError.jsx';
-import { ToastCard } from '../components/ToastCard.jsx';
-import { AccountChangedDialog } from '../components/AccountChangedDialog.jsx';
-import { AuthFieldError } from '../components/AuthFieldError.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
+import { ToastCard } from '../components/common/ToastCard.jsx';
+import { AccountChangedDialog } from '../components/layout/AccountChangedDialog.jsx';
+import { AuthFieldError } from '../components/common/AuthFieldError.jsx';
 import accountsEmptyArt from '../assets/accounts-empty.png';
 import { residentAvatarInitial } from '../../../backend/shared/residentAvatar.mjs';
 import {
@@ -25,18 +25,18 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { ModalBackdrop } from '../components/common/ModalBackdrop.jsx';
 import { blockUnsavedDismissal } from '../utils/unsavedChanges.js';
-import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
-import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
-import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
+import { CompactTablePagination } from '../components/common/CompactTablePagination.jsx';
+import { ParcelFilterDropdown } from '../components/common/ParcelFilterDropdown.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/common/MobileFilters.jsx';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
 import { useSearchQuery } from '../hooks/useSearchQuery.js';
 import { useListSessionState } from '../hooks/useListSessionState.js';
 import { useProfilePhoto } from '../hooks/useProfilePhoto.js';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { ProfilePhoneField } from '../components/ProfilePhoneField.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { ProfilePhoneField } from '../components/common/ProfilePhoneField.jsx';
 import { profilePhoneNumber, splitProfilePhone } from '../utils/profilePhone.js';
 import { isValidAccountEmail } from '../utils/authValidation.js';
 import { useAuth } from "../context/AuthContext.jsx";

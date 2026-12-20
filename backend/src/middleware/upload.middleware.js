@@ -5,8 +5,7 @@ import { pipeline } from "node:stream/promises";
 
 import multer from "multer";
 
-const PARCEL_UPLOAD_DIR = path.resolve("uploads/parcels");
-export const DISPUTE_UPLOAD_DIR = path.resolve("uploads/disputes");
+import { DISPUTE_UPLOAD_DIR, PARCEL_UPLOAD_DIR } from '../config/paths.js';
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 

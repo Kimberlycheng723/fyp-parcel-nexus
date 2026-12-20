@@ -1,11 +1,12 @@
 import { COLLECTION_ERRORS, validCollectionId } from "../utils/collectionVerification.js";
-import { COLLECTION_PHOTO_DIR, cancelCollectionVerification, confirmCollectionVerification,
+import { COLLECTION_PHOTO_DIR } from '../config/paths.js';
+import { cancelCollectionVerification, confirmCollectionVerification,
   getActiveCollectionVerifications, getCollectionPhoto, getCollectionVerification,
   saveCollectionPhoto } from "../services/collectionVerification.service.js";
-import { scanGuardCollectionParcel, requestCollectionAddition, respondCollectionAddition, removeCollectionParcel } from '../services/collectionVerification.service.js';
+import { scanGuardCollectionParcel, removeCollectionParcel } from '../services/collectionVerification.service.js';
 import { emitToUser } from "../realtime/socket.js";
 
-export function sendVerificationResult(res, result) {
+function sendVerificationResult(res, result) {
   if (result.error) {
     const [status, message] = COLLECTION_ERRORS[result.error] || [409, "Collection is no longer available for verification."];
     return res.status(status).json({ message });
@@ -27,12 +28,6 @@ export async function verificationDetails(req, res) {
 }
 export async function guardScanParcel(req, res) {
   return sendVerificationResult(res, await scanGuardCollectionParcel({ ...args(req), input: req.body }));
-}
-export async function requestAddition(req, res) {
-  return sendVerificationResult(res, await requestCollectionAddition({ ...args(req), input: req.body }));
-}
-export async function respondAddition(req, res) {
-  return sendVerificationResult(res, await respondCollectionAddition({ ...args(req), requestId: req.params.requestId, input: req.body }));
 }
 export async function removeParcel(req, res) {
   if (Object.keys(req.body || {}).length) return sendVerificationResult(res, { error: 'INVALID_INPUT' });

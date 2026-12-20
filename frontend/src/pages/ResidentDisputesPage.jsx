@@ -1,19 +1,19 @@
-import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, CircleCheck, Clock, List, Plus, Search, Send } from "lucide-react";
-import { RequestError } from '../components/RequestError.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilters } from '../components/MobileFilters.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilters } from '../components/common/MobileFilters.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useListSessionState } from '../hooks/useListSessionState.js';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { CompactTablePagination } from "../components/CompactTablePagination.jsx";
-import { ParcelCourier } from "../components/ParcelCourier.jsx";
-import { ResidentIssueStatusBadge } from "../components/ResidentIssueStatusBadge.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { CompactTablePagination } from "../components/common/CompactTablePagination.jsx";
+import { ParcelCourier } from "../components/parcels/ParcelCourier.jsx";
+import { ResidentIssueStatusBadge } from "../components/issues/ResidentIssueStatusBadge.jsx";
 import { getDisputes } from "../services/api.js";
 import { navigate } from "../utils/navigation.js";
 import { formatParcelTableDateTime } from "../utils/parcelTableDateTime.js";
-import { IssueEmptyArt } from "../components/IssueEmptyArt.jsx";
+import { IssueEmptyArt } from "../components/issues/IssueEmptyArt.jsx";
 import {
   disputeIssueLabel,
   RESIDENT_ISSUE_STATUS_TABS as STATUS_TABS

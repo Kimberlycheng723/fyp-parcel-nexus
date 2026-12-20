@@ -1,6 +1,5 @@
-import path from 'node:path';
 import { pool } from '../db/pool.js';
-import { COLLECTION_PHOTO_DIR } from './collectionVerification.service.js';
+import { COLLECTION_PHOTO_DIR } from '../config/paths.js';
 import { residentAvatarInitial } from '../../shared/residentAvatar.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -148,7 +147,7 @@ export async function getStaffParcelCollectionPhoto(requester, parcelId, history
   [parcelId, historyEventId])).rows[0] : (await pool.query(COLLECTION_PHOTO, [parcelId])).rows[0];
   if (!photo || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(photo.photo_filename)
     || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.photo_mime_type)) return { error: 'COLLECTION_PHOTO_NOT_FOUND' };
-  return { filename: photo.photo_filename, mime: photo.photo_mime_type, root: path.resolve(COLLECTION_PHOTO_DIR) };
+  return { filename: photo.photo_filename, mime: photo.photo_mime_type, root: COLLECTION_PHOTO_DIR };
 }
 
 export async function getParcelHistoryResidentPhoto(requester, parcelId, eventId) {

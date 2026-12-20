@@ -123,7 +123,7 @@ export function readChatbotReply(data) {
   return data.reply.trim();
 }
 
-export function retryAfterSeconds(header, now = Date.now()) {
+function retryAfterSeconds(header, now = Date.now()) {
   if (typeof header !== "string" || !header.trim()) return 10;
   const value = header.trim();
   if (/^\d+$/.test(value)) return Number.isFinite(Number(value)) ? Math.max(1, Number(value)) : 10;

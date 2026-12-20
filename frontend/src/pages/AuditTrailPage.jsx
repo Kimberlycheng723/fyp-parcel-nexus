@@ -1,14 +1,14 @@
 import { AlertCircle, ChevronDown, ChevronRight, Download, FileText, Filter, KeyRound, Lock, MessageSquare, Package, QrCode, Search, Settings, Users, X } from "lucide-react";
-import { RequestError } from '../components/RequestError.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
 import auditEmptyArt from '../assets/audit-trail-empty.png';
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { ParcelFilterDropdown } from "../components/ParcelFilterDropdown.jsx";
-import { DateRangeFilter } from '../components/DateRangeFilter.jsx';
-import { MobileFilterPanel, MobileFilterToggle, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
-import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { ParcelFilterDropdown } from "../components/common/ParcelFilterDropdown.jsx";
+import { DateRangeFilter } from '../components/common/DateRangeFilter.jsx';
+import { MobileFilterPanel, MobileFilterToggle, useMobileFilterLayout, useMobileFilters } from '../components/common/MobileFilters.jsx';
+import { CompactTablePagination } from '../components/common/CompactTablePagination.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import { useFilterMenuAlignment } from "../hooks/useFilterMenuAlignment.js";
 import { useListSessionState } from '../hooks/useListSessionState.js';
@@ -145,7 +145,6 @@ export function AuditTrailPage() {
   const [selected, setSelected] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
-  const [exportSuccess, setExportSuccess] = useState("");
   const exportController = useRef(null);
   const isAdmin = ['SUPER_ADMIN', 'ADMIN'].includes(user?.role);
   const hasFilters = Boolean(filters.search || filters.preset !== 'month' || filters.actions.length || filters.role);
@@ -203,7 +202,6 @@ export function AuditTrailPage() {
   function updateFilter(key, value) {
     setFilters((current) => ({ ...current, [key]: value }));
     setPage(1);
-    setExportSuccess("");
   }
 
   async function downloadCsv() {
@@ -212,7 +210,6 @@ export function AuditTrailPage() {
     exportController.current = controller;
     setExporting(true);
     setExportError("");
-    setExportSuccess("");
     try {
       const result = await exportAuditLogs({ ...filters, from, to }, { signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -253,13 +250,13 @@ export function AuditTrailPage() {
         <div className="audit-search audit-control"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search audit logs" maxLength={120} placeholder={user?.role === 'SUPER_ADMIN' ? 'Search by Admin name or email' : 'Search by name, unit, tracking number or issue ID'} value={search} onChange={event => changeSearch(event.target.value)} /><MobileFilterToggle {...mobileFilters.toggle} /></div>
         <MobileFilterPanel {...mobileFilters.panel} onReset={() => {
           setFilters(current => ({ ...DEFAULT_FILTERS, search: current.search }));
-          setPage(1); setExportError(''); setExportSuccess('');
+          setPage(1); setExportError('');
         }}><div className="audit-filter-panel">
         <DateRangeFilter className="audit-date" options={DATE_OPTIONS} value={filters.preset} customValue="custom"
           from={filters.from} to={filters.to} max={today} onPreset={value => updateFilter('preset', value)}
           onRange={(from, to) => {
             setFilters(current => ({ ...current, preset: 'custom', from, to }));
-            setPage(1); setExportSuccess('');
+            setPage(1);
           }} />
         {!mobileLayout && <ActionFilter options={options.actions || []} selected={filters.actions} onChange={(value) => updateFilter("actions", value)} />}
         <ParcelFilterDropdown id="role" className="audit-role" label="Role:" icon={Users}

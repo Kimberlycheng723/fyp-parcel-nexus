@@ -1,5 +1,5 @@
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { MissingPhoto } from '../components/MissingPhoto.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { MissingPhoto } from '../components/common/MissingPhoto.jsx';
 import {
   AlertCircle,
   ArrowLeft,
@@ -15,12 +15,12 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePhoneLayout } from '../hooks/usePhoneLayout.js';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { IssueAttachmentPreview } from "../components/IssueAttachmentPreview.jsx";
-import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
-import { parcelDetailStatusLabel } from "../components/ParcelDetailSections.jsx";
-import { ResidentDisputeActions, ResidentDisputeConversation, ResidentDisputeEditor } from "../components/ResidentDisputeWorkspace.jsx";
-import { ResidentIssueStatusBadge } from "../components/ResidentIssueStatusBadge.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { IssueAttachmentPreview } from "../components/issues/IssueAttachmentPreview.jsx";
+import { ParcelDetailsDialog } from "../components/parcels/ParcelDetailsDialog.jsx";
+import { parcelDetailStatusLabel } from "../components/parcels/ParcelDetailSections.jsx";
+import { ResidentDisputeActions, ResidentDisputeConversation, ResidentDisputeEditor } from "../components/issues/ResidentDisputeWorkspace.jsx";
+import { ResidentIssueStatusBadge } from "../components/issues/ResidentIssueStatusBadge.jsx";
 import {
   getDispute,
   getDisputeEvidence,

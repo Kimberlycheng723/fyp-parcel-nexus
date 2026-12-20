@@ -84,7 +84,7 @@ export function displayValue(value, key) {
   return String(value);
 }
 
-export const ROOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ROOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function recordedRoomName(value) {
   return typeof value === "string" && value.trim() && !ROOM_UUID.test(value.trim()) ? value : "Room name not recorded";

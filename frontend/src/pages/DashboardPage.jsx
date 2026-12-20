@@ -1,5 +1,5 @@
-import { RequestError } from '../components/RequestError.jsx';
-import { LoadingSkeleton } from '../components/Spinner.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
 import {
   ArrowRight,
   Building2,
@@ -8,20 +8,20 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from 'react-dom';
-import { ModalBackdrop } from '../components/ModalBackdrop.jsx';
+import { ModalBackdrop } from '../components/common/ModalBackdrop.jsx';
 
-import { ProtectedLayout } from "../components/ProtectedLayout.jsx";
-import { ParcelDetailsDialog } from "../components/ParcelDetailsDialog.jsx";
-import { AdminDashboardView, GuardIssues, OverviewRoomFilter, ParcelSummary } from "../components/AdminDashboardView.jsx";
+import { ProtectedLayout } from "../components/layout/ProtectedLayout.jsx";
+import { ParcelDetailsDialog } from "../components/parcels/ParcelDetailsDialog.jsx";
+import { AdminDashboardView, GuardIssues, OverviewRoomFilter, ParcelSummary } from "../components/dashboard/AdminDashboardView.jsx";
 import { useSearchQuery } from '../hooks/useSearchQuery.js';
-import { DashboardGreeting } from "../components/DashboardStatus.jsx";
-import { ParcelQuickActionArt } from '../components/ParcelQuickActionArt.jsx';
-import { CollectionQrAnimation } from '../components/CollectionQrAnimation.jsx';
-import { CompactTablePagination } from '../components/CompactTablePagination.jsx';
-import { ParcelFilterDropdown } from '../components/ParcelFilterDropdown.jsx';
-import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/MobileFilters.jsx';
-import { ResidentAttention, ResidentNotice, ResidentParcelList, ResidentParcelSearch, ResidentParcelTabs } from '../components/ResidentParcelOverview.jsx';
-import { useResidentCollectionResume } from '../components/ResidentCollectionResume.jsx';
+import { DashboardGreeting } from "../components/dashboard/DashboardStatus.jsx";
+import { ParcelQuickActionArt } from '../components/landing/ParcelQuickActionArt.jsx';
+import { CollectionQrAnimation } from '../components/collection/CollectionQrAnimation.jsx';
+import { CompactTablePagination } from '../components/common/CompactTablePagination.jsx';
+import { ParcelFilterDropdown } from '../components/common/ParcelFilterDropdown.jsx';
+import { MobileFilterPanel, MobileFilterToggle, MobileSortOptions, useMobileFilterLayout, useMobileFilters } from '../components/common/MobileFilters.jsx';
+import { ResidentAttention, ResidentNotice, ResidentParcelList, ResidentParcelSearch, ResidentParcelTabs } from '../components/dashboard/ResidentParcelOverview.jsx';
+import { useResidentCollectionResume } from '../components/collection/ResidentCollectionResume.jsx';
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   apiRequest,

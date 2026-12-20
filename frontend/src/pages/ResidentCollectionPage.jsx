@@ -1,14 +1,14 @@
-import { LoadingSkeleton } from '../components/Spinner.jsx';
-import { RequestError } from '../components/RequestError.jsx';
+import { LoadingSkeleton } from '../components/common/Spinner.jsx';
+import { RequestError } from '../components/common/RequestError.jsx';
 import { Hourglass, QrCode as QrCodeIcon } from "lucide-react";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWorkspaceTheme } from '../hooks/useWorkspaceTheme.js';
-import { CollectionVerificationFlow } from "../components/CollectionVerificationFlow.jsx";
-import { CollectionConfirmationDialog } from "../components/CollectionConfirmationDialog.jsx";
-import { CollectionSuccess } from "../components/CollectionSuccess.jsx";
-import { CollectionExpired } from "../components/CollectionExpired.jsx";
-import { ResidentCollectionActions, ResidentCollectionCountdown, ResidentCollectionHeader, ResidentCollectionParcels, ResidentCollectionReadiness } from "../components/ResidentCollectionSummary.jsx";
+import { CollectionVerificationFlow } from "../components/collection/CollectionVerificationFlow.jsx";
+import { CollectionConfirmationDialog } from "../components/collection/CollectionConfirmationDialog.jsx";
+import { CollectionSuccess } from "../components/collection/CollectionSuccess.jsx";
+import { CollectionExpired } from "../components/collection/CollectionExpired.jsx";
+import { ResidentCollectionActions, ResidentCollectionCountdown, ResidentCollectionHeader, ResidentCollectionParcels, ResidentCollectionReadiness } from "../components/collection/ResidentCollectionSummary.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCollectionVerification } from "../hooks/useCollectionVerification.js";
 import { cancelCollectionVerification, confirmCollectionVerification, createResidentCollection,
@@ -39,7 +39,6 @@ export function ResidentCollectionPage() {
   const [error, setError] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [parcelDetails, setParcelDetails] = useState({});
-  const [isLoadingRooms, setIsLoadingRooms] = useState(false);
   const [roomError, setRoomError] = useState("");
   const [pendingPhotos, setPendingPhotos] = useState(() => new Set());
   const onPhotoPending = useCallback((parcelId, pending) => {
@@ -86,7 +85,7 @@ export function ResidentCollectionPage() {
     const controller = new AbortController();
     async function refreshRooms() {
       if (pending || !collection?.parcels?.length || verification) return;
-      pending = true; setIsLoadingRooms(true); setRoomError("");
+      pending = true; setRoomError("");
       const entries = await Promise.all(collection.parcels.map(async (parcel) => {
         try {
           const data = await getResidentParcelDetails(parcel.parcel_id, { signal: controller.signal });
@@ -95,7 +94,7 @@ export function ResidentCollectionPage() {
         } catch { return [parcel.parcel_id, { label: "Room information unavailable", unavailable: true }]; }
       }));
       if (!disposed) {
-        setParcelDetails(Object.fromEntries(entries)); setIsLoadingRooms(false);
+        setParcelDetails(Object.fromEntries(entries));
         setRoomError(entries.some(([, room]) => room.unavailable) ? "Some parcel room details are unavailable." : "");
       }
       pending = false;
