@@ -1,20 +1,44 @@
 # Parcel Nexus
 
-Parcel Nexus is a web-based parcel management platform for GEM Condominium.
-
-## Project Overview
-
-Parcel Nexus digitalises the parcel handling process at GEM Condominium. The system replaces the manual logbook process with a clearer workflow for account access, parcel registration, parcel management and parcel collection.
+Parcel Nexus is a web app for condominium parcel operations. It replaces the
+manual logbook with a record of each delivery, pickup and reported issue.
 
 ## Tech Stack
 
 - React + Vite frontend
 - Express.js backend
 - PostgreSQL database
-- Docker Compose development environment
+- Socket.IO for live notifications and collection updates
+- Docker Compose for local development and Caddy for production HTTPS
 - JWT authentication
-- Gmail SMTP for system emails
-- DBeaver as an optional database management and visualisation tool
+- SMTP for system emails and standards-based Web Push for browser alerts
+- Optional Python vision worker for Parcel Lens and Google Gemini for Parcy
+
+## Where to Start in the Code
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/src/App.jsx` | Browser routes and the roles allowed to open each page |
+| `frontend/src/pages/` | One file per screen (a route in `App.jsx`) |
+| `frontend/src/components/` | Pieces of the screens, grouped by feature: `account`, `auth`, `chatbot`, `collection`, `common`, `dashboard`, `issues`, `landing`, `layout`, `parcels`, `settings` |
+| `frontend/src/styles/` | CSS files, one per screen or feature, loaded by `styles.css` and the pages |
+| `frontend/src/utils/` | Small formatting and helper functions used by the UI |
+| `frontend/src/context/`, `hooks/`, `services/` | Shared UI state, reusable logic and API calls |
+| `backend/src/server.js`, `app.js` | Server startup, scheduled jobs and route mounting |
+| `backend/src/routes/`, `middleware/`, `controllers/`, `services/` | HTTP endpoints, access checks, request handling and business rules |
+| `backend/src/utils/`, `templates/`, `realtime/` | Shared helpers, email templates and the Socket.IO server |
+| `backend/src/db/migrations/` | Ordered PostgreSQL schema and data changes |
+| `backend/src/config/paths.js` | Upload directories resolved from the backend, independent of where Node is started |
+| `backend/shared/` | Labels, date formatting and other rules imported by both apps |
+| `backend/vision/` | Optional image search worker, evaluation script and unit tests |
+| `frontend/scripts/`, `backend/scripts/` | Local HTTPS, Web Push setup and demo-data tools; not run on startup |
+| `frontend/docs/` | Short UI design notes (tables, modals, typography, filters) |
+
+Request path on the backend: `routes/*.routes.js` (URL, sign-in and role check)
+→ `controllers/*.controller.js` (reads the request, sends the response)
+→ `services/*.service.js` (business rules and SQL; a few small controllers
+query the database directly). The code says "dispute"
+where the screens say "Issue", because the database tables are named `disputes`.
 
 ## Current Implemented Scope
 
@@ -22,8 +46,8 @@ The project currently includes:
 
 - Accounts for Super Admin, Admin, Guard and Resident, with email activation, password reset and active devices
 - Parcel registration by guards, with parcel rooms, courier details, barcode scanning and photos
-- Parcel list, parcel details and CSV export
-- QR-based parcel collection, where the guard scans each parcel and the resident confirms
+- Parcel list, parcel details and admin-only CSV export
+- QR collection: the resident selects parcels from one room, the guard verifies the labels, and the resident uploads photos and confirms. Extra parcels need a separate collection.
 - Issue reporting and handling, with chat, photos and handler teams
 - In-app, email and browser push notifications
 - Dashboards, analytics and PDF reports
@@ -33,6 +57,10 @@ The project currently includes:
 - Resident AI Assistant (Google Gemini)
 - Landing, Help & Contact, Privacy Notice and Terms of Use pages
 
+Super Admin manages admin accounts and the corresponding audit records. Admins
+manage condominium operations and exports. Guards register, verify and handle
+day-to-day issues without export controls. Residents see and act on their own
+parcel and issue records. Access is also checked on the backend.
 
 ## Environment Setup
 
@@ -68,6 +96,17 @@ Local URLs:
 
 - Frontend: `http://localhost:5173`
 - Backend: `http://localhost:5000`
+- PostgreSQL: `localhost:5432`
+
+On a fresh database, run the migration and seed commands below before signing in.
+
+To include Parcel Lens, start the optional vision worker alongside the app:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vision.yml up --build
+```
+
+The first startup can take longer while the vision worker loads its models.
 
 ### Local HTTPS for iPad/mobile camera testing
 
@@ -99,7 +138,6 @@ Return to normal HTTP mode with:
 ```bash
 docker compose -f docker-compose.yml up -d --force-recreate frontend
 ```
-- PostgreSQL: `localhost:5432`
 
 ## Database Setup
 
@@ -206,16 +244,29 @@ Development uses `docker-compose.yml`. A Linux server (Ubuntu VPS with Docker) u
 
    Add `-f docker-compose.vision.yml` after the production file to include Parcel Lens.
 
-   Deploy a committed release that includes both production Dockerfiles, the Caddyfile, the production Compose file, both lockfiles, and the new migration and source files. Building from Git does not include local, untracked files.
+   Deploy a committed release that includes the production Dockerfiles, Caddyfile,
+   Compose files, lockfiles, source files and migrations. A Git checkout does not
+   include untracked local files.
 
 Uploaded photos and the database are kept in Docker volumes, so rebuilding or restarting keeps them. Some providers block outgoing email port 587; use an SMTP service that offers port 2525 in that case.
 
 Before upgrading a live deployment, back up PostgreSQL and both upload volumes. Test restoring them together in a separate environment. Before inviting residents, verify activation and reset email delivery, browser push over public HTTPS, and a physical QR handover. Test Parcy and Parcel Lens on the target server if you enable them.
 
-## Notes And Warnings
+## Verification
 
-- The local automated test suites are not included. Test commands in older
-  feature notes refer to those previous local suites.
+Run `npm ci` at the repository root, then `npm run build --workspace frontend`.
+For the vision unit tests, use Python with Pillow, NumPy and OpenCV installed.
+The tests use sample images and mocks; they do not start the model worker:
+
+```bash
+python -m unittest discover -s backend/vision
+```
+
+Before a demo, check sign-in with each role, parcel registration and collection,
+issue handling, and admin-only exports using demo accounts and parcels.
+
+## Local Data
+
 - Do not commit `.env`.
 - Do not commit real uploaded files.
 - Do not commit `node_modules`.
