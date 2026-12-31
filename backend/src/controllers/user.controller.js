@@ -19,6 +19,7 @@ function validationResponse(error) {
     FORBIDDEN_ROLE: [403, "You do not have permission to manage this role."],
     EMAIL_REQUIRED: [400, "Email is required."],
     INVALID_EMAIL: [400, "Email format is invalid."],
+    PRIVATE_SETUP_TEST_ALIAS_REQUIRED: [400, "Private setup requires a Gmail +alias of the configured test inbox."],
     PHONE_REQUIRED: [400, "Phone number is required."],
     INVALID_PHONE: [400, "Enter a valid phone number for the selected country."],
     ACCOUNT_CHANGED: [409, "This account changed. Refresh the Accounts page and try again."],
@@ -88,6 +89,7 @@ export async function createUser(req, res) {
     return res.status(response.status).json(response.body);
   }
 
+  if (result.privateSetupLink) res.set("Cache-Control", "no-store");
   return res.status(201).json(result);
 }
 

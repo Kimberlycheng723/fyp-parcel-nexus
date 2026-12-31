@@ -55,6 +55,7 @@ function emptyCreateForm(role) {
     phone_country: 'MY',
     phone_national: '',
     full_unit_code: "",
+    privateSetup: false,
     createAnother: false
   };
 }
@@ -170,6 +171,7 @@ export function AccountsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [createRole, setCreateRole] = useState(null);
+  const [privateSetupAvailable, setPrivateSetupAvailable] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [editFormVersion, setEditFormVersion] = useState(0);
   const [statusAction, setStatusAction] = useState(null);
@@ -229,6 +231,7 @@ export function AccountsPage() {
 
       const data = await apiRequest(`/users?${query.toString()}`);
       if (version !== requestVersion.current) return;
+      setPrivateSetupAvailable(data.privateSetupAvailable === true);
       const lastPage = Math.max(1, Number(data.pagination?.totalPages) || 1);
       if (page > lastPage) { setPage(lastPage); return; }
       setUsers(data.users || []);
@@ -530,6 +533,7 @@ export function AccountsPage() {
           mode="create"
           role={createRole}
           allowedRoles={visibleRoles}
+          privateSetupAvailable={privateSetupAvailable}
           onClose={() => setCreateRole(null)}
           onSaved={async (message, createAnother, savedRole, deliveryFailed) => {
             if (savedRole !== activeRole) {
@@ -773,7 +777,7 @@ function ActionsMenu({ user, onEdit, onResend, onStatus, onEmailChange, activati
   );
 }
 
-function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole], user, onClose, onSaved, onRefresh }) {
+function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole], privateSetupAvailable = false, user, onClose, onSaved, onRefresh }) {
   const phoneId = useId();
   const identityId = useId();
   const emailId = useId();
@@ -798,12 +802,14 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
   const [fieldErrors, setFieldErrors] = useState({});
   const [accountChanged, setAccountChanged] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [privateSetupLink, setPrivateSetupLink] = useState("");
   const initialForm = useRef(form);
   const dirty = ['fullName', 'email', 'phone_country', 'phone_national', 'full_unit_code']
     .some(key => form[key] !== (mode === 'create' ? emptyCreateForm(form.role) : initialForm.current)[key]);
 
   const role = form.role;
   const isCreate = mode === "create";
+  const privateSetup = isCreate && privateSetupAvailable && form.privateSetup;
   const pendingChange = isCreate ? null : user.pending_email_change;
   const unitLocked = role === 'RESIDENT' && !isCreate && user.status !== 'PENDING_ACTIVATION';
   const typedEmail = form.email.trim().toLowerCase();
@@ -819,7 +825,7 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
   const title = canChooseRole ? 'Add New Account' : isCreate ? `Add New ${ROLE_LABELS[role]} Account` : `Edit ${ROLE_LABELS[role]} Account`;
   const subtitle = isCreate
     ? canChooseRole ? null
-      : `Create a new ${ROLE_LABELS[role]} account. They'll receive an activation email.`
+      : `Create a new ${ROLE_LABELS[role]} account.`
     : null;
 
   function updateField(field, value) {
@@ -881,7 +887,13 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
       setIsSaving(true);
       const path = isCreate ? "/users" : `/users/${user.user_id}`;
       const method = isCreate ? "POST" : "PUT";
-      const data = await apiRequest(path, { method, body: isCreate ? payload : { ...payload, expected_revision: user.edit_revision } });
+      const body = isCreate ? { ...payload, ...(privateSetup ? { private_setup: true } : {}) }
+        : { ...payload, expected_revision: user.edit_revision };
+      const data = await apiRequest(path, { method, body });
+      if (data.privateSetupLink) {
+        setPrivateSetupLink(data.privateSetupLink);
+        return;
+      }
       const activationFailed = data.activationEmail && data.activationEmail.sent !== true;
       const emailFailed = activationFailed || (data.emailChange && data.emailChange.verification?.sent !== true);
       const message = isCreate
@@ -909,7 +921,7 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
         return;
       }
       const field = {
-        EMAIL_REQUIRED: 'email', INVALID_EMAIL: 'email', EMAIL_ALREADY_EXISTS: 'email',
+        EMAIL_REQUIRED: 'email', INVALID_EMAIL: 'email', EMAIL_ALREADY_EXISTS: 'email', PRIVATE_SETUP_TEST_ALIAS_REQUIRED: 'email',
         PHONE_REQUIRED: 'phone', INVALID_PHONE: 'phone', NAME_REQUIRED: 'fullName',
         UNIT_REQUIRED: 'full_unit_code', UNIT_ALREADY_HAS_RESIDENT: 'full_unit_code', RESIDENT_UNIT_LOCKED: 'full_unit_code'
       }[requestError.code];
@@ -920,6 +932,40 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function finishPrivateSetup() {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await onSaved("Test account created. No activation email was sent.", form.createAnother, role, false);
+    } finally {
+      setForm(emptyCreateForm(role));
+      setPrivateSetupLink("");
+      setIsSaving(false);
+    }
+  }
+
+  if (privateSetupLink) {
+    return (
+      <ModalShell key="private-setup" title="Private Setup Link" subtitle={payload.email}
+        onClose={finishPrivateSetup} busy={isSaving} className="account-form-modal">
+        <div className="mobile-form-fields">
+          <div className="account-modal-grid">
+            <div className="account-modal-field wide">
+              <label htmlFor={emailId}>Single-use setup link</label>
+              <input id={emailId} data-initial-focus readOnly value={privateSetupLink} onFocus={event => event.target.select()} />
+            </div>
+          </div>
+        </div>
+        <footer className="account-modal-footer">
+          <div className="modal-footer-actions">
+            <a className="dispute-secondary-button" href={privateSetupLink} target="_blank" rel="noopener noreferrer">Open Setup Link</a>
+            <button className="dispute-primary-button" type="button" onClick={finishPrivateSetup} disabled={isSaving}>Done</button>
+          </div>
+        </footer>
+      </ModalShell>
+    );
   }
 
   return (
@@ -1013,8 +1059,14 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
         {isCreate && (
           <div className="activation-info-box account-activation-notice account-new-activation-notice">
             <div>
-              <strong>Activation email will be sent automatically</strong>
-              <p>An activation email containing a single-use password setup link will be sent to the recipient. The link is valid for 30 days.</p>
+              {privateSetupAvailable && <label className="create-another">
+                <input type="checkbox" checked={Boolean(privateSetup)} disabled={isSaving}
+                  onChange={event => updateField("privateSetup", event.target.checked)} />
+                Use private setup link for this test account
+              </label>}
+              {privateSetup
+                ? <p>Use a Gmail +alias of the configured test inbox. No activation email will be sent.</p>
+                : <p>An activation email containing a single-use password setup link will be sent to the recipient. The link is valid for 30 days.</p>}
             </div>
           </div>
         )}
@@ -1036,7 +1088,7 @@ function AccountFormModal({ mode, role: initialRole, allowedRoles = [initialRole
           <div className="modal-footer-actions">
             <button className="dispute-secondary-button" type="button" onClick={onClose} disabled={isSaving}>Cancel</button>
             <button data-unsaved-save className="dispute-primary-button" type="submit" aria-busy={isSaving} disabled={!canSubmit}>
-              {isCreate ? "Save & Send Activation" : "Save Changes"}
+              {isCreate ? (privateSetup ? "Save & Show Setup Link" : "Save & Send Activation") : "Save Changes"}
             </button>
           </div>
         </footer>
