@@ -23,6 +23,8 @@ services:
           name: parcel-nexus-viva-db
           property: connectionString
       - key: SEED_SUPER_ADMIN_EMAIL
+        sync: false
+      - key: SEED_SUPER_ADMIN_PREVIOUS_EMAIL
         value: viva-admin@parcel-nexus.example
       - key: SEED_SUPER_ADMIN_PASSWORD
         generateValue: true

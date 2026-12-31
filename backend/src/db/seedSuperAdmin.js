@@ -45,6 +45,19 @@ async function seedSuperAdmin() {
     return;
   }
 
+  const previousEmail = process.env.SEED_SUPER_ADMIN_PREVIOUS_EMAIL?.trim().toLowerCase();
+  if (previousEmail) {
+    const renamed = await pool.query(
+      `UPDATE users SET email = $1
+       WHERE LOWER(email) = $2 AND phone_number = $3 AND role = 'SUPER_ADMIN'`,
+      [seedConfig.email, previousEmail, seedConfig.phoneNumber]
+    );
+    if (renamed.rowCount > 0) {
+      console.log("SUPER_ADMIN seed email updated. Password unchanged.");
+      return;
+    }
+  }
+
   const passwordHash = await hashPassword(seedConfig.password);
 
   await pool.query(
