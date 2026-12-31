@@ -5,8 +5,8 @@ The five `account-*.jpg` images are the supplied account artwork. The six
 issue, and security illustrations with pale blue backdrops.
 
 The shared email template displays the images at their natural aspect ratio.
-The backend embeds the matching JPEG from `backend/assets/email` as an inline
-image so recipients do not have to load it from the website. Keep both copies
-in sync when changing the artwork. A public HTTPS `EMAIL_ASSET_BASE_URL` (or
-`FRONTEND_URL`) can serve `/email/` as a fallback if the backend asset is missing.
+When `EMAIL_ASSET_BASE_URL` (or `FRONTEND_URL`) is public HTTPS, the email loads
+the matching JPEG from `/email/` without an attachment. For local URLs the
+backend embeds the matching JPEG from `backend/assets/email` instead. Keep
+both copies in sync when changing the artwork.
 Email buttons still use `FRONTEND_URL`.

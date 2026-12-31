@@ -22,6 +22,8 @@ function hostedEmailIllustration(filename) {
 
 async function emailIllustration(filename) {
   if (!/^(account|notice)-[a-z-]+\.jpg$/.test(filename || '')) return {};
+  const hostedUrl = hostedEmailIllustration(filename);
+  if (hostedUrl) return { imageUrl: hostedUrl };
   try {
     const content = await readFile(new URL(`../../assets/email/${filename}`, import.meta.url));
     const cid = `${filename}@parcel-nexus`;
@@ -30,7 +32,7 @@ async function emailIllustration(filename) {
       attachments: [{ filename, content, contentType: 'image/jpeg', contentDisposition: 'inline', cid }]
     };
   } catch {
-    return { imageUrl: hostedEmailIllustration(filename) };
+    return {};
   }
 }
 
