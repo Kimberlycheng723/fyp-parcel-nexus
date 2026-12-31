@@ -1,11 +1,11 @@
 services:
   - type: web
     name: parcel-nexus
-    runtime: node
+    runtime: docker
     plan: free
     region: singapore
-    buildCommand: npm ci --include=dev && npm run build --workspace frontend -- --outDir ../backend/frontend-dist
-    startCommand: npm run db:migrate --workspace backend && npm run db:seed:superadmin --workspace backend && npm start --workspace backend
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
     healthCheckPath: /api/health/db
     envVars:
       - key: NODE_VERSION
