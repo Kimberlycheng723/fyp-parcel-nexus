@@ -243,18 +243,6 @@ export function getAllowedManagedRoles(requesterRole) {
   return allowedRolesForRequester(requesterRole);
 }
 
-function privateSetupTestInbox() {
-  const inbox = normalizeEmail(process.env.PRIVATE_SETUP_TEST_INBOX);
-  return /^[a-z0-9]+(?:\.[a-z0-9]+)*@gmail\.com$/.test(inbox) ? inbox : null;
-}
-
-function isPrivateSetupTestAlias(email, inbox) {
-  if (!inbox) return false;
-  const [local, domain] = email.split("@");
-  const prefix = `${inbox.split("@")[0]}+`;
-  return domain === "gmail.com" && local.startsWith(prefix) && local.length > prefix.length;
-}
-
 export async function createManagedUser({ requester, input }) {
   if (!requester?.user_id) {
     return { error: "FORBIDDEN" };
@@ -270,13 +258,8 @@ export async function createManagedUser({ requester, input }) {
   }
 
   const data = validation.value;
-  const privateSetup = input.private_setup === true;
-  if (privateSetup && !isPrivateSetupTestAlias(data.email, privateSetupTestInbox())) {
-    return { error: "PRIVATE_SETUP_TEST_ALIAS_REQUIRED" };
-  }
   const client = await pool.connect();
   let createdUserId;
-  let privateToken;
 
   try {
     await client.query("BEGIN");
@@ -338,14 +321,10 @@ export async function createManagedUser({ requester, input }) {
         last_name: data.lastName,
         account_role: data.role,
         account_status: "PENDING_ACTIVATION",
-        ...(privateSetup ? { activation_delivery: "private_test_link" } : {}),
         unit: data.role === "RESIDENT" ? data.fullUnitCode : null
       }
     });
 
-    if (privateSetup) {
-      privateToken = await rotateActivationToken(client, insertResult.rows[0].user_id);
-    }
     await client.query("COMMIT");
     createdUserId = insertResult.rows[0].user_id;
   } catch (error) {
@@ -359,13 +338,6 @@ export async function createManagedUser({ requester, input }) {
     throw error;
   } finally {
     client.release();
-  }
-
-  if (privateToken) {
-    return {
-      user: toSafeUser(await getUserRowById(createdUserId)),
-      privateSetupLink: buildActivationLink(privateToken.rawToken)
-    };
   }
 
   const activationToken = await createActivationTokenForUser(createdUserId, data.email);
@@ -481,7 +453,6 @@ export async function listManagedUsers({ requester, filters = {} }) {
 
   return {
     users: result.rows.map(toSafeUser),
-    privateSetupAvailable: Boolean(privateSetupTestInbox()),
     pagination: {
       page,
       limit,
