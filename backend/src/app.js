@@ -1,4 +1,7 @@
 import cors from "cors";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import collectionPolicyRoutes from './routes/collectionPolicy.routes.js';
 import condominiumInformationRoutes from './routes/condominiumInformation.routes.js';
 import express from "express";
@@ -62,6 +65,23 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/resident", residentParcelRoutes);
 app.use("/api/units", unitRoutes);
 app.use("/api/users", userRoutes);
+
+// The shared-hosting package bundles the UI. Docker continues to serve it separately.
+const frontendDirectory = fileURLToPath(new URL("../frontend-dist/", import.meta.url));
+const frontendIndex = resolve(frontendDirectory, "index.html");
+if (existsSync(frontendIndex)) {
+  const serveFrontend = express.static(frontendDirectory, { index: false, redirect: false });
+  app.use((req, res, next) => {
+    if (/^\/(?:api|uploads|socket\.io)(?:\/|$)/.test(req.path)) return next();
+    serveFrontend(req, res, next);
+  });
+  app.get("*", (req, res, next) => {
+    if (/^\/(?:api|uploads|socket\.io|assets|\.[^/]*)(?:\/|$)/.test(req.path)
+      || /\.[^/]+$/.test(req.path) || !req.accepts("html")) return next();
+    res.set("Cache-Control", "no-cache");
+    return res.sendFile(frontendIndex);
+  });
+}
 
 app.use((req, res) => {
   res.status(404).json({
