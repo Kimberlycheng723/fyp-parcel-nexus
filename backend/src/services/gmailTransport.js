@@ -29,7 +29,12 @@ export async function sendGmail({ brand, to, subject, text, html, attachments })
     }),
     signal: AbortSignal.timeout(5000)
   });
-  if (!tokenResponse.ok) throw providerError(tokenResponse.status, true);
+  if (!tokenResponse.ok) {
+    const { error: reason } = await tokenResponse.json().catch(() => ({}));
+    const knownReasons = ['invalid_client', 'invalid_grant', 'unauthorized_client', 'invalid_scope'];
+    console.warn(`Gmail token refresh failed: HTTP ${tokenResponse.status} (${knownReasons.includes(reason) ? reason : 'unknown'}).`);
+    throw providerError(tokenResponse.status, true);
+  }
   const { access_token: token } = await tokenResponse.json();
   if (!token) throw providerError(401, true);
 
@@ -42,7 +47,12 @@ export async function sendGmail({ brand, to, subject, text, html, attachments })
     body: JSON.stringify({ raw: message.toString("base64url") }),
     signal: AbortSignal.timeout(8000)
   });
-  if (!sendResponse.ok) throw providerError(sendResponse.status);
+  if (!sendResponse.ok) {
+    const reason = (await sendResponse.json().catch(() => ({}))).error?.status;
+    const knownReasons = ['UNAUTHENTICATED', 'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED', 'INVALID_ARGUMENT'];
+    console.warn(`Gmail send failed: HTTP ${sendResponse.status} (${knownReasons.includes(reason) ? reason : 'unknown'}).`);
+    throw providerError(sendResponse.status);
+  }
   const { id } = await sendResponse.json();
   return id ? { sent: true, messageId: id, accepted: [to], rejected: [] } : { sent: false };
 }
