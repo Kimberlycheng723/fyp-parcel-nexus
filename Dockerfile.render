@@ -5,6 +5,7 @@ COPY backend/package.json backend/package.json
 COPY frontend/package.json frontend/package.json
 RUN npm ci --include=dev
 COPY frontend/ frontend/
+COPY backend/shared/ backend/shared/
 ENV VITE_API_BASE_URL=/api
 RUN npm run build --workspace frontend -- --outDir ../backend/frontend-dist
 RUN npm prune --omit=dev --workspace backend --include-workspace-root=false
