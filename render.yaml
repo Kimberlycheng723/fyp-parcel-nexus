@@ -9,7 +9,7 @@ services:
     healthCheckPath: /api/health/db
     envVars:
       - key: NODE_VERSION
-        value: 24.22.1
+        value: 22.23.4
       - key: NODE_ENV
         value: production
       - key: VITE_API_BASE_URL
