@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     buildCommand: npm ci --include=dev && npm run build --workspace frontend -- --outDir ../backend/frontend-dist
-    startCommand: npm start --workspace backend
+    startCommand: npm run db:migrate --workspace backend && npm run db:seed:superadmin --workspace backend && npm start --workspace backend
     healthCheckPath: /api/health/db
     envVars:
       - key: NODE_VERSION
@@ -22,6 +22,16 @@ services:
         fromDatabase:
           name: parcel-nexus-viva-db
           property: connectionString
+      - key: SEED_SUPER_ADMIN_EMAIL
+        value: viva-admin@parcel-nexus.example
+      - key: SEED_SUPER_ADMIN_PASSWORD
+        generateValue: true
+      - key: SEED_SUPER_ADMIN_FIRST_NAME
+        value: Demo
+      - key: SEED_SUPER_ADMIN_LAST_NAME
+        value: Admin
+      - key: SEED_SUPER_ADMIN_PHONE
+        value: "+12025550102"
 
 databases:
   - name: parcel-nexus-viva-db
