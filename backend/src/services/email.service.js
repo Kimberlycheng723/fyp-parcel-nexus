@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { readFile } from "node:fs/promises";
 import { buildIllustratedEmail, buildPasswordResetEmail } from "../templates/emailTemplates.js";
+import { isGmailConfigured, sendGmail } from "./gmailTransport.js";
 
 let transporter;
 const systemName = 'Parcel Nexus';
@@ -79,6 +80,10 @@ function senderAddress() {
 }
 
 async function sendMail({ to, subject, text, html, attachments }) {
+  if (isGmailConfigured()) {
+    return sendGmail({ brand: systemName, to, subject, text, html, attachments });
+  }
+
   if (!isSmtpConfigured()) {
     if (process.env.NODE_ENV === "development") {
       console.warn("SMTP is not fully configured. Email was not sent.");
@@ -187,7 +192,7 @@ export function sendEmailChangeRequestedEmail({ to, maskedNewEmail, source }) {
 }
 
 export async function sendNotificationEmail({ to, name, title, message, group, actionPath, actionLabel, required }) {
-  if (!isSmtpConfigured()) return sendMail({ to });
+  if (!isSmtpConfigured() && !isGmailConfigured()) return sendMail({ to });
   const brand = systemName;
   const actionUrl = actionPath ? new URL(actionPath, getFrontendUrl()).href : undefined;
   const { imageUrl, attachments } = await emailIllustration(group ? `notice-${group}.jpg` : null);
