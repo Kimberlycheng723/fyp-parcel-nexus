@@ -61,6 +61,8 @@ export async function traceVisionPhoto(requester, source, id) {
 export async function visionRequest(endpoint, images, signal) {
   const url = process.env.PARCEL_VISION_URL;
   if (!url) traceError(503, 'Photo comparison is not configured on this server.');
+  const bridgeToken = process.env.PARCEL_VISION_BRIDGE_TOKEN?.trim();
+  if (bridgeToken && !/^https:\/\//i.test(url)) traceError(503, 'Photo comparison requires a secure bridge URL.');
   const headers = images.map(image => {
     const size = Buffer.alloc(4); size.writeUInt32BE(image.length); return size;
   });
@@ -70,6 +72,7 @@ export async function visionRequest(endpoint, images, signal) {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
     response = await requestWhenVisionReady(requestSignal => fetch(new URL(endpoint, url), {
       method: 'POST', body: payload, signal: requestSignal,
+      ...(bridgeToken ? { headers: { Authorization: `Bearer ${bridgeToken}` }, redirect: 'error' } : {}),
     }), deadline);
     if (response.ok) return await response.json();
   } catch (error) {
