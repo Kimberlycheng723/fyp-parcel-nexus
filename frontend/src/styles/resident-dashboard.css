@@ -164,6 +164,11 @@
   .resident-attention-header p { font-size: var(--font-size-control); }
   .resident-attention-header > div,
   .resident-attention-summary .resident-attention-overdue { transform: translateY(6px); }
+  .resident-attention:not(.is-empty):not(:has(.resident-attention-overdue)) .resident-attention-header > div {
+    grid-row: 1 / span 2;
+    align-self: center;
+    transform: none;
+  }
   .resident-attention-summary .resident-attention-overdue { grid-area: 2 / 1; align-self: start; justify-self: start; justify-content: flex-start; width: auto; min-height: 36px; margin: 6px 0 0; padding: 6px 0; background: transparent; border-radius: 0; font-size: var(--font-size-secondary); }
   .resident-attention-divider { display: none; }
   .resident-attention-disclosure, .resident-attention-disclosure.is-expanded { grid-area: 1 / 2 / span 2; grid-template-rows: 1fr; min-width: 0; border-inline-start: 1px solid var(--workspace-border); padding-inline-start: 12px; opacity: 1; }
