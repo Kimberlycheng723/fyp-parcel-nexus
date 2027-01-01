@@ -522,6 +522,7 @@ export function ParcelRegistrationPage() {
   async function uploadPhotoFile(file, previewUrl) {
     setParcelFormError("");
     setIsUploadingPhoto(true);
+    setPhotoPreviewUrl(previewUrl);
 
     const formData = new FormData();
     formData.append("photo", file);
@@ -536,9 +537,9 @@ export function ParcelRegistrationPage() {
         URL.revokeObjectURL(photoPreviewUrl);
         objectUrlsRef.current.delete(photoPreviewUrl);
       }
-      setPhotoPreviewUrl(previewUrl);
       setUploadedPhoto(data.photo || data);
     } catch (error) {
+      setPhotoPreviewUrl(photoPreviewUrl);
       setParcelFormError(error.status === 0 ? 'The photo upload did not finish. Check your connection and try again.' : error.message || 'Photo upload failed. Please try again.');
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
