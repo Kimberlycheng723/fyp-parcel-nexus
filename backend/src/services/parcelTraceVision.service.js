@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { readFile, stat } from 'node:fs/promises';
+import { readStoredPhoto } from './photoStorage.service.js';
 import { pool } from '../db/pool.js';
 import { COLLECTION_PHOTO_DIR, PARCEL_UPLOAD_DIR } from '../config/paths.js';
 import { authorizeTrace } from './parcelTrace.service.js';
@@ -42,15 +42,7 @@ export function candidateFile(source, row) {
 }
 
 export async function readPhoto(file) {
-  if (!file) return null;
-  const location = path.join(file.root, file.filename);
-  try {
-    if ((await stat(location)).size > MAX_PHOTO_BYTES) return null;
-    return await readFile(location);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return null;
-  }
+  return file ? readStoredPhoto(file.root, file.filename) : null;
 }
 
 export async function traceVisionPhoto(requester, source, id) {

@@ -1,6 +1,7 @@
 import { pool } from "../db/pool.js";
 import { getActiveCourierById } from "./courier.service.js";
-import { stat } from 'node:fs/promises';
+import { PARCEL_UPLOAD_DIR } from '../config/paths.js';
+import { photoExists } from './photoStorage.service.js';
 import { isDraftUuid } from '../utils/issueDrafts.js';
 import {
   deliverPersistedNotification,
@@ -196,7 +197,7 @@ export async function registerParcelSession({ requester, input }) {
         return { error: "UNIT_NOT_FOUND", errors: details };
       }
 
-      if (parcel.parcel_photo_url && !await stat(`.${parcel.parcel_photo_url}`).then(file => file.isFile(), () => false)) {
+      if (parcel.parcel_photo_url && !await photoExists(PARCEL_UPLOAD_DIR, parcel.parcel_photo_url.split('/').pop(), client)) {
         await client.query('ROLLBACK');
         return { error: 'INVALID_PARCEL_PHOTO', errors: details };
       }

@@ -37,7 +37,14 @@ if (/^\d+$/.test(process.env.TRUST_PROXY || '')) app.set('trust proxy', Number(p
 const allowedOrigins = new Set((process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173')
   .split(',').map(origin => origin.trim().replace(/\/+$/, '')).filter(Boolean));
 
-app.use(helmet());
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      // Authenticated photo previews use browser-generated object URLs.
+      imgSrc: ["'self'", "data:", "blob:"]
+    }
+  }
+}));
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
   exposedHeaders: ["Content-Disposition"]

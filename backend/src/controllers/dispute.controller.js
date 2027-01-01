@@ -1,4 +1,5 @@
 import path from "node:path";
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 import { discardIssueDraft, getIssueDraft, getIssueDraftEvidence, saveIssueDraft } from '../services/issueDraft.service.js';
 
 import {
@@ -133,8 +134,8 @@ export async function discardStaffIssueDraft(req, res) {
   return sendResult(res, await discardIssueDraft({ requester: req.user, input: req.body, staff: true }));
 }
 
-export async function getStaffIssueDraftEvidence(req, res, next) {
-  return sendDraftEvidence(req, res, next, true);
+export async function getStaffIssueDraftEvidence(req, res) {
+  return sendDraftEvidence(req, res, true);
 }
 
 export async function saveResidentIssueDraft(req, res) {
@@ -145,11 +146,11 @@ export async function discardResidentIssueDraft(req, res) {
   return sendResult(res, await discardIssueDraft({ requester: req.user, input: req.body }));
 }
 
-export async function getResidentIssueDraftEvidence(req, res, next) {
-  return sendDraftEvidence(req, res, next, false);
+export async function getResidentIssueDraftEvidence(req, res) {
+  return sendDraftEvidence(req, res, false);
 }
 
-async function sendDraftEvidence(req, res, next, staff) {
+async function sendDraftEvidence(req, res, staff) {
   const result = await getIssueDraftEvidence({ requester: req.user, evidenceId: req.params.evidenceId, staff });
   if (result.error) return sendResult(res, result);
   const file = result.evidence;
@@ -157,9 +158,7 @@ async function sendDraftEvidence(req, res, next, staff) {
   res.setHeader('Cache-Control', 'private, no-store');
   res.type(file.mime_type);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.original_filename)}"`);
-  return res.sendFile(file.stored_filename, { root: DISPUTE_UPLOAD_DIR }, error => {
-    if (error && !res.headersSent) next(error);
-  });
+  return sendStoredPhoto(res, DISPUTE_UPLOAD_DIR, file.stored_filename, 'Issue evidence was not found.');
 }
 
 export async function getEligibleParcels(req, res) {
@@ -330,7 +329,7 @@ export async function getIssueParticipantPhoto(req, res) {
   return res.type(result.photo.profile_photo_type).send(result.photo.profile_photo);
 }
 
-export async function getDisputeMessagePhoto(req, res, next) {
+export async function getDisputeMessagePhoto(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   const result = await getDisputeMessagePhotoFile({
     requester: req.user, disputeId: req.params.disputeId, messageId: req.params.messageId,
@@ -342,12 +341,7 @@ export async function getDisputeMessagePhoto(req, res, next) {
     return sendResult(res, { error: 'MESSAGE_PHOTO_NOT_FOUND' });
   }
   res.type(mime);
-  return res.sendFile(filename, { root: DISPUTE_UPLOAD_DIR }, error => {
-    if (error && !res.headersSent) {
-      if (error.code === 'ENOENT') return sendResult(res, { error: 'MESSAGE_PHOTO_NOT_FOUND' });
-      next(error);
-    }
-  });
+  return sendStoredPhoto(res, DISPUTE_UPLOAD_DIR, filename, 'Message photo was not found.');
 }
 
 export async function getIssueCollaborationStaff(req, res) {
@@ -367,7 +361,7 @@ export async function leaveIssueRecord(req, res) {
   return sendResult(res, await leaveIssue({ requester: req.user, disputeId: req.params.disputeId, reason: req.body.reason, successorId: req.body.successor_user_id }));
 }
 
-export async function getDisputeEvidence(req, res, next) {
+export async function getDisputeEvidence(req, res) {
   const result = await getDisputeEvidenceFile({
     requester: req.user,
     disputeId: req.params.disputeId,
@@ -385,11 +379,7 @@ export async function getDisputeEvidence(req, res, next) {
 
   res.type(result.evidence.mime_type);
   res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(result.evidence.original_filename)}"`);
-  return res.sendFile(storedFilename, { root: DISPUTE_UPLOAD_DIR }, (error) => {
-    if (error && !res.headersSent) {
-      next(error);
-    }
-  });
+  return sendStoredPhoto(res, DISPUTE_UPLOAD_DIR, storedFilename, 'Issue evidence was not found.');
 }
 
 export async function transitionDisputeRecord(req, res) {

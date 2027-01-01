@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import path from 'node:path';
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.middleware.js';
 import { requireRole } from '../middleware/role.middleware.js';
@@ -24,10 +25,6 @@ router.get('/:filename', asyncHandler(async (req, res) => {
   // Staff also need authenticated access to their uploaded, not-yet-registered previews.
   const extension = path.extname(filename).toLowerCase();
   res.type(extension === '.png' ? 'image/png' : extension === '.webp' ? 'image/webp' : 'image/jpeg');
-  return res.sendFile(filename, { root, cacheControl: false, dotfiles: 'deny' }, (error) => {
-    if (!error) return;
-    if (!res.headersSent) res.status(error.status === 404 ? 404 : 500).json({ message: 'Parcel photo unavailable.' });
-    else res.destroy();
-  });
+  return sendStoredPhoto(res, root, filename, 'Parcel photo unavailable.');
 }));
 export default router;

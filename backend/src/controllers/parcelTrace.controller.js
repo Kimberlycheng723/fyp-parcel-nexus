@@ -1,4 +1,5 @@
 import * as trace from '../services/parcelTrace.service.js';
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 import { storeReference, loadReference, deleteReference } from '../services/parcelTraceReference.service.js';
 import { traceVisionPhoto } from '../services/parcelTraceVision.service.js';
 import { findSimilarParcelPhotos } from '../services/parcelTraceSimilar.service.js';
@@ -14,14 +15,10 @@ function traceHandler(operation) {
     }
   };
 }
-function photoHandler(operation) { return traceHandler(async (req, res, next) => {
+function photoHandler(operation) { return traceHandler(async (req, res) => {
   const file = await operation(req);
   res.type(file.mime).set({ 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' });
-  return res.sendFile(file.filename, { root: file.root, dotfiles: 'deny' }, (error) => {
-    if (!error || res.headersSent) return;
-    if (error.code === 'ENOENT' || error.status === 404) res.status(404).json({ message: 'Photo unavailable.' });
-    else next(error);
-  });
+  return sendStoredPhoto(res, file.root, file.filename);
 }); }
 export const photo = photoHandler((req) => trace.tracePhoto(req.user, req.params.parcelId, req.params.evidenceId, req.query));
 export const registrationCandidatePhoto = photoHandler((req) => trace.traceRegistrationCandidatePhoto(req.user, req.params.parcelId, req.params.candidateId, req.query));

@@ -6,6 +6,7 @@ import {
 } from "../services/residentParcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
 import { COLLECTION_PHOTO_DIR } from '../config/paths.js';
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 
 function residentParcelErrorResponse(error) {
   const responses = {
@@ -64,7 +65,7 @@ export async function getParcel(req, res) {
   return res.json(result);
 }
 
-export async function getCollectionPhoto(req, res, next) {
+export async function getCollectionPhoto(req, res) {
   res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
   const result = await getResidentCollectionPhoto({ requester: req.user, parcelId: req.params.parcelId?.trim() });
   if (result.error) {
@@ -73,10 +74,5 @@ export async function getCollectionPhoto(req, res, next) {
   }
   res.type(result.file.mime);
   res.set('Content-Disposition', 'inline');
-  return res.sendFile(result.file.filename, { root: COLLECTION_PHOTO_DIR, cacheControl: false, dotfiles: 'deny' }, error => {
-    if (!error) return;
-    if (!res.headersSent && (error.code === 'ENOENT' || error.status === 404)) return res.status(404).json({ message: 'Collection photo was not found.' });
-    if (!res.headersSent) next(error);
-    else res.destroy();
-  });
+  return sendStoredPhoto(res, COLLECTION_PHOTO_DIR, result.file.filename, 'Collection photo was not found.');
 }

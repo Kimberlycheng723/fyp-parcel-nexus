@@ -1,4 +1,5 @@
 import { COLLECTION_ERRORS, validCollectionId } from "../utils/collectionVerification.js";
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 import { COLLECTION_PHOTO_DIR } from '../config/paths.js';
 import { cancelCollectionVerification, confirmCollectionVerification,
   getActiveCollectionVerifications, getCollectionPhoto, getCollectionVerification,
@@ -37,19 +38,14 @@ export async function uploadPhoto(req, res) {
   if (!req.file) return sendVerificationResult(res, { error: "PHOTO_REQUIRED" });
   return sendVerificationResult(res, await saveCollectionPhoto({ ...args(req), file: req.file }));
 }
-export async function collectionPhoto(req, res, next) {
+export async function collectionPhoto(req, res) {
   const result = await getCollectionPhoto(args(req));
   if (result.error) return sendVerificationResult(res, result);
   res.type(result.file.mime);
   res.set("Cache-Control", "private, no-store");
   res.set("Content-Disposition", "inline");
   res.set("X-Content-Type-Options", "nosniff");
-  return res.sendFile(result.file.filename, { root: COLLECTION_PHOTO_DIR }, (error) => {
-    if (error && !res.headersSent) {
-      if (error.code === "ENOENT" || error.status === 404) res.status(404).json({ message: "Collection photo was not found." });
-      else next(error);
-    }
-  });
+  return sendStoredPhoto(res, COLLECTION_PHOTO_DIR, result.file.filename, 'Collection photo was not found.');
 }
 export async function confirmVerification(req, res) {
   if (req.body && Object.keys(req.body).length) return sendVerificationResult(res, { error: "INVALID_INPUT" });

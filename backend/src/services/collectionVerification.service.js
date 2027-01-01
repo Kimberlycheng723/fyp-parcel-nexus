@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { deleteStoredPhoto, persistPhotos, readStoredPhoto, storePhoto } from './photoStorage.service.js';
 import path from "node:path";
 import { pool } from "../db/pool.js";
 import { hashToken } from "../utils/token.js";
@@ -273,7 +274,7 @@ export async function removeCollectionParcel({ requester, sessionId, parcelId })
 
 async function removePhoto(filename) {
   if (!filename || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(filename)) return;
-  try { await unlink(path.join(COLLECTION_PHOTO_DIR, filename)); }
+  try { await deleteStoredPhoto(COLLECTION_PHOTO_DIR, filename); }
   catch (error) { if (error.code !== "ENOENT") console.error("Collection photo cleanup failed; private file requires cleanup."); }
 }
 
@@ -294,9 +295,13 @@ export async function saveCollectionPhoto({ requester, sessionId, parcelId, file
       if (!evidence.included) return { error: 'PARCEL_NOT_IN_SESSION' };
       if (evidence.photo_sha256 === validation.digest) return details(client, session);
       const filename = `${randomUUID()}.${validation.extension}`;
-      await mkdir(COLLECTION_PHOTO_DIR, { recursive: true, mode: 0o700 });
-      await writeFile(path.join(COLLECTION_PHOTO_DIR, filename), file.buffer, { flag: "wx", mode: 0o600 });
-      written = filename;
+      if (persistPhotos) {
+        await storePhoto(COLLECTION_PHOTO_DIR, filename, file.buffer, client);
+      } else {
+        await mkdir(COLLECTION_PHOTO_DIR, { recursive: true, mode: 0o700 });
+        await writeFile(path.join(COLLECTION_PHOTO_DIR, filename), file.buffer, { flag: "wx", mode: 0o600 });
+        written = filename;
+      }
       await client.query(`UPDATE collection_verification_evidence SET photo_filename = $1, photo_mime_type = $2,
         photo_size = $3, photo_sha256 = $4, photo_uploaded_at = clock_timestamp() WHERE evidence_id = $5`,
       [filename, validation.mime, validation.size, validation.digest, evidence.evidence_id]);
@@ -379,8 +384,9 @@ export async function confirmCollectionVerification({ requester, sessionId }) {
     for (const item of evidence) {
       if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(item.photo_filename)) return { error: "PHOTO_UNAVAILABLE" };
       let content;
-      try { content = await readFile(path.join(COLLECTION_PHOTO_DIR, item.photo_filename)); }
+      try { content = await readStoredPhoto(COLLECTION_PHOTO_DIR, item.photo_filename, client); }
       catch { return { error: "PHOTO_UNAVAILABLE" }; }
+      if (!content) return { error: "PHOTO_UNAVAILABLE" };
       const photo = await validateCollectionPhoto({ buffer: content, mimetype: item.photo_mime_type });
       if (photo.error || photo.digest !== item.photo_sha256 || photo.size !== item.photo_size) return { error: "PHOTO_UNAVAILABLE" };
     }

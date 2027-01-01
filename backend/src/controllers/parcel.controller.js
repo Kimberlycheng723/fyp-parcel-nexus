@@ -10,6 +10,7 @@ import {
 } from "../services/parcel.service.js";
 import { PARCEL_ROOM_ERROR_RESPONSES } from "../utils/parcelRoomValidation.js";
 import { getParcelHistory, getStaffParcelCollectionPhoto, getParcelHistoryResidentPhoto } from '../services/parcelHistory.service.js';
+import { sendStoredPhoto } from '../services/photoStorage.service.js';
 
 function parcelErrorResponse(error) {
   const responses = {
@@ -152,9 +153,7 @@ export async function getParcelCollectionPhotoRecord(req, res) {
     return res.status(response.status).json(response.body);
   }
   res.set({ 'Content-Type': result.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-  return res.sendFile(result.filename, { root: result.root }, error => {
-    if (error && !res.headersSent) res.status(error.status === 404 ? 404 : 500).json({ message: 'Collection photo unavailable.' });
-  });
+  return sendStoredPhoto(res, result.root, result.filename, 'Collection photo unavailable.');
 }
 
 export async function updateParcelRecord(req, res) {

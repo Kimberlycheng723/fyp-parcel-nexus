@@ -6,6 +6,7 @@ import { pipeline } from "node:stream/promises";
 import multer from "multer";
 
 import { DISPUTE_UPLOAD_DIR, PARCEL_UPLOAD_DIR } from '../config/paths.js';
+import { deleteStoredPhoto, persistPhotos, storePhoto } from '../services/photoStorage.service.js';
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
@@ -112,24 +113,20 @@ function hasValidImageSignature(buffer, mimeType) {
   return false;
 }
 
-async function validateImageContents(files, res, next) {
+async function validateImageContents(files, root, res, next) {
   try {
     for (const file of files) {
-      const handle = await fs.promises.open(file.path, "r");
-      const buffer = Buffer.alloc(16);
-      let bytesRead;
-
-      try {
-        ({ bytesRead } = await handle.read(buffer, 0, buffer.length, 0));
-      } finally {
-        await handle.close();
-      }
-
-      if (!hasValidImageSignature(buffer.subarray(0, bytesRead), file.mimetype)) {
+      const buffer = await fs.promises.readFile(file.path);
+      if (!hasValidImageSignature(buffer, file.mimetype)) {
         await removeUploadedFiles(files);
         return res.status(400).json({
           message: "Photos must contain valid JPG, JPEG, PNG or WebP image data."
         });
+      }
+      if (persistPhotos) {
+        await storePhoto(root, file.filename, buffer);
+        file.persisted = true;
+        await fs.promises.unlink(file.path);
       }
     }
 
@@ -141,16 +138,26 @@ async function validateImageContents(files, res, next) {
 }
 
 export function validateDisputeEvidenceContent(req, res, next) {
-  return validateImageContents(Array.isArray(req.files) ? req.files : [], res, next);
+  return validateImageContents(Array.isArray(req.files) ? req.files : [], DISPUTE_UPLOAD_DIR, res, next);
 }
 
 export function validateParcelPhotoContent(req, res, next) {
-  return validateImageContents(req.file ? [req.file] : [], res, next);
+  return validateImageContents(req.file ? [req.file] : [], PARCEL_UPLOAD_DIR, res, next);
 }
 
 export async function removeUploadedFiles(files = []) {
   await Promise.all(
-    files.map((file) => fs.promises.unlink(file.path).catch(() => undefined))
+    files.map(async (file) => {
+      try {
+        if (file.persisted || !file.filename && path.dirname(file.path) === DISPUTE_UPLOAD_DIR) {
+          await deleteStoredPhoto(path.dirname(file.path), path.basename(file.path));
+        } else {
+          await fs.promises.unlink(file.path);
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') console.error('Photo cleanup failed:', error.code || error.name);
+      }
+    })
   );
 }
 
