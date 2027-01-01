@@ -46,8 +46,8 @@ export function AdminIssueDetailSummary({ dispute, evidence, onParcelUpdated }) 
       <h3 id="admin-issue-attachments-title"><Paperclip size={16} aria-hidden="true" />{`Attachments (${evidence.length})`}</h3>
       {evidence.length ? <div className="admin-issue-attachment-list">{evidence.map(item => <div className="admin-issue-attachment" key={item.evidence_id}>
         {item.url ? <IssueAttachmentPreview className="admin-issue-attachment-preview" photo={item} />
-          : <span className="admin-issue-attachment-preview"><MissingPhoto /></span>}
-        <div className="admin-issue-attachment-copy"><span title={item.original_filename}>{item.original_filename}</span><small>{item.url ? attachmentMeta(item) : 'Image unavailable'}</small></div>
+          : <span className="admin-issue-attachment-preview">{item.unavailable && <MissingPhoto />}</span>}
+        <div className="admin-issue-attachment-copy"><span title={item.original_filename}>{item.original_filename}</span><small>{item.unavailable ? 'Image unavailable' : attachmentMeta(item)}</small></div>
         {item.url && <a className="admin-issue-attachment-download" href={item.url} download={item.original_filename} aria-label={`Download ${item.original_filename}`} title={`Download ${item.original_filename}`}><Download size={16} aria-hidden="true" /></a>}
       </div>)}</div> : <p className="staff-dispute-empty-copy">No attachments.</p>}
     </section>

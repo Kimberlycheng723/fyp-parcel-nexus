@@ -166,6 +166,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
   const { user } = useAuth();
   const objectUrlsRef = useRef([]);
   const requestRef = useRef(0);
+  const detailController = useRef(null);
+  const historyRequest = useRef(0);
   const dialogRef = useRef(null);
   const tabPositions = useRef({});
   const drawer = presentation === "drawer";
@@ -173,7 +175,8 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
   const [isResolving, setIsResolving] = useState(initialResolve);
   const [confirmStatus, setConfirmStatus] = useState(null);
   const [dispute, setDispute] = useState(null);
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState(null);
+  const [historyError, setHistoryError] = useState(false);
   const [evidence, setEvidence] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -190,43 +193,80 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
     objectUrlsRef.current = [];
   }, []);
 
+  const loadHistory = useCallback(async (signal) => {
+    const request = ++historyRequest.current;
+    setHistoryError(false);
+    try {
+      const result = await getDisputeHistory(disputeId, { signal });
+      if (request === historyRequest.current) setHistory(result.history || []);
+    } catch {
+      if (request === historyRequest.current && !signal?.aborted) setHistoryError(true);
+    }
+  }, [disputeId]);
+
   const loadDetail = useCallback(async ({ quiet = false } = {}) => {
     const request = ++requestRef.current;
+    detailController.current?.abort();
+    const controller = new AbortController();
+    detailController.current = controller;
+    const { signal } = controller;
     if (!quiet) setIsLoading(true);
     setError("");
-    clearObjectUrls();
+    const progressive = import.meta.env.VITE_RENDER_ISSUE_FAST_LOAD === 'true';
+    if (progressive) void loadHistory(signal);
     try {
       const [detailData, historyData] = await Promise.all([
-        getDispute(disputeId),
-        getDisputeHistory(disputeId)
+        getDispute(disputeId, { signal }),
+        progressive ? null : getDisputeHistory(disputeId, { signal })
       ]);
       const nextDispute = detailData.dispute;
       if (request !== requestRef.current) return;
-      const loadedEvidence = await Promise.all((nextDispute.evidence || []).map(async (item) => {
+      clearObjectUrls();
+      const attachments = nextDispute.evidence || [];
+      const loadAttachment = async (item) => {
+        let update;
         try {
-          const result = await getDisputeEvidence(disputeId, item.evidence_id);
-          if (request !== requestRef.current) return { ...item, url: "" };
+          const result = await getDisputeEvidence(disputeId, item.evidence_id, { signal });
+          if (request !== requestRef.current) return;
           const url = URL.createObjectURL(result.blob);
           objectUrlsRef.current.push(url);
-          return { ...item, url };
+          update = { ...item, url };
         } catch {
-          return { ...item, url: "", unavailable: true };
+          if (request !== requestRef.current) return;
+          update = { ...item, unavailable: true };
         }
-      }));
-      if (request !== requestRef.current) return;
-      setDispute(nextDispute);
-      setHistory(historyData.history || []);
-      setEvidence(loadedEvidence);
+        return update;
+      };
+      if (progressive) {
+        setDispute(nextDispute);
+        setEvidence(attachments);
+        for (const item of attachments) void loadAttachment(item).then(update => {
+          if (update && request === requestRef.current) {
+            setEvidence(current => current.map(photo => photo.evidence_id === item.evidence_id ? update : photo));
+          }
+        });
+      } else {
+        const loaded = await Promise.all(attachments.map(loadAttachment));
+        if (request !== requestRef.current) return;
+        setDispute(nextDispute);
+        setHistory(historyData.history || []);
+        setEvidence(loaded);
+      }
     } catch (requestError) {
       if (request === requestRef.current) setError(requestError.message || "Unable to load this issue.");
     } finally {
       if (request === requestRef.current) setIsLoading(false);
     }
-  }, [clearObjectUrls, disputeId]);
+  }, [clearObjectUrls, disputeId, loadHistory]);
 
   useEffect(() => {
     void loadDetail();
-    return () => { ++requestRef.current; clearObjectUrls(); };
+    return () => {
+      ++requestRef.current;
+      ++historyRequest.current;
+      detailController.current?.abort();
+      clearObjectUrls();
+    };
   }, [clearObjectUrls, loadDetail]);
 
   useEffect(() => {
@@ -238,14 +278,13 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
         const result = await getDispute(disputeId);
         if (current) setDispute(result.dispute);
         if (['TEAM_CHANGED', 'COLLABORATOR_JOINED', 'COLLABORATOR_INVITED', 'COLLABORATOR_DECLINED', 'STATUS_CHANGED'].includes(event.action)) {
-          const historyData = await getDisputeHistory(disputeId);
-          if (current) setHistory(historyData.history || []);
+          if (current) void loadHistory();
         }
       } catch { /* Preserve the open draft on temporary refresh errors. */ }
     };
     socket.on('dispute:changed', changed);
     return () => { current = false; socket.off('dispute:changed', changed); releaseRealtimeSocket(); };
-  }, [disputeId]);
+  }, [disputeId, loadHistory]);
 
   const mentionsRead = useCallback(() => {
     onMessagesRead?.();
@@ -305,8 +344,7 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
 
   function updateHandling(result) {
     setDispute(result.dispute); setError(''); onChanged?.();
-    const generation = requestRef.current;
-    void getDisputeHistory(disputeId).then(data => { if (requestRef.current === generation) setHistory(data.history || []); }).catch(() => {});
+    void loadHistory();
   }
 
   function requestTransition(option) {
@@ -358,7 +396,10 @@ export function StaffDisputeDetailModal({ disputeId, onClose, onChanged, onMessa
               <div className="issue-chat-tab" hidden={tab !== 'conversation'}><StaffConversation dispute={dispute} onActivity={onMessageSent} onMessagesRead={onMessagesRead} active={tab === 'conversation'} showHeading={false} /></div>
               <div className="issue-chat-tab" hidden={tab !== 'collaboration'}>
                 <IssueStaffCollaboration key={dispute.dispute_id} dispute={dispute} onActivity={onMessageSent} onMentionsRead={mentionsRead} active={tab === 'collaboration'} showHeading={false} /></div>
-              {drawer && tab === 'activity' && <AdminIssueTimeline disputeId={dispute.dispute_id} resident={dispute.resident} history={history} showHeading={false} />}
+              {drawer && tab === 'activity' && <>
+                {historyError && <div className="dispute-message error" role="alert">Unable to load activity history. <button type="button" className="dispute-secondary-button" onClick={() => void loadHistory()}>Try Again</button></div>}
+                {history && <AdminIssueTimeline disputeId={dispute.dispute_id} resident={dispute.resident} history={history} showHeading={false} />}
+              </>}
             </div>
             </div>
             </div>

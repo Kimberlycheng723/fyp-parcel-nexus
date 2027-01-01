@@ -471,8 +471,8 @@ export function getDisputeHistory(disputeId, options) {
   return apiRequest(`/issues/${disputeId}/history`, options);
 }
 
-export function getDisputeEvidence(disputeId, evidenceId) {
-  return apiDownload(`/issues/${disputeId}/evidence/${evidenceId}`);
+export function getDisputeEvidence(disputeId, evidenceId, options) {
+  return apiDownload(`/issues/${disputeId}/evidence/${evidenceId}`, options);
 }
 
 export function updateResidentDispute({
