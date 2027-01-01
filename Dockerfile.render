@@ -8,6 +8,7 @@ COPY frontend/ frontend/
 COPY backend/shared/ backend/shared/
 ENV VITE_API_BASE_URL=/api
 ENV VITE_RENDER_ISSUE_FAST_LOAD=true
+ENV VITE_RENDER_LENS_INSTANT_PREVIEW=true
 RUN npm run build --workspace frontend -- --outDir ../backend/frontend-dist
 RUN npm prune --omit=dev --workspace backend --include-workspace-root=false
 

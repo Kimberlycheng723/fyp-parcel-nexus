@@ -28,18 +28,20 @@ const TIME_WINDOWS = { TODAY: 'Today', WEEK: '7 days', MONTH: '30 days', QUARTER
 const DATE_OPTIONS = Object.entries(TIME_WINDOWS).map(([value, label]) => ({ value, label }));
 const PHOTO_REQUIREMENTS = `${PHOTO_FORMATS} up to 5 MB`;
 const CHECKING_TRACKING = 'Checking tracking numbers\u2026';
+const INSTANT_REFERENCE_PREVIEW = import.meta.env.VITE_RENDER_LENS_INSTANT_PREVIEW === 'true';
 
 function validDates(start, end) {
   return Boolean(start && end && start <= end && end <= traceDay(Date.now()));
 }
 
-function Photo({ id, source, label, hasPhoto = true, onOpen, onExpired }) {
+function Photo({ id, source, label, hasPhoto = true, onOpen, onExpired, localUrl }) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const immediateUrl = attempt === 0 ? localUrl : '';
   useEffect(() => {
-    if (!hasPhoto) return;
+    if (!hasPhoto || immediateUrl) return;
     const controller = new AbortController();
     let created;
     setUrl(''); setFailed(false); setOpen(false);
@@ -53,22 +55,23 @@ function Photo({ id, source, label, hasPhoto = true, onOpen, onExpired }) {
       else setFailed(true);
     });
     return () => { controller.abort(); if (created) URL.revokeObjectURL(created); };
-  }, [id, source, hasPhoto, onExpired, attempt]);
+  }, [id, source, hasPhoto, onExpired, attempt, immediateUrl]);
+  const displayedUrl = immediateUrl || url;
   return <span className="trace-similar-photo">
-    {url && !failed
+    {displayedUrl && !failed
       ? <button className="trace-photo-frame" type="button" aria-label={`Enlarge ${label}`} onClick={event => {
           if (onOpen) onOpen(event.currentTarget);
           else setOpen(true);
         }}>
-          <img className="trace-photo-fill" src={url} alt="" />
-          <img className="trace-photo-original" src={url} alt={label} onError={() => setFailed(true)} />
+          <img className="trace-photo-fill" src={displayedUrl} alt="" />
+          <img className="trace-photo-original" src={displayedUrl} alt={label} onError={() => setFailed(true)} />
         </button>
       : failed || !hasPhoto ? <span className="trace-photo-placeholder">
         <MissingPhoto />Photo unavailable
-        {failed && source === 'UPLOAD' && <button type="button" className="trace-photo-browse" onClick={() => setAttempt(value => value + 1)}>Try Again</button>}
+        {failed && source === 'UPLOAD' && id && <button type="button" className="trace-photo-browse" onClick={() => setAttempt(value => value + 1)}>Try Again</button>}
       </span>
       : <span className="sr-only" role="status">Loading photo</span>}
-    {open && <PhotoZoom src={url} title={label} onClose={() => setOpen(false)} />}
+    {open && <PhotoZoom src={displayedUrl} title={label} onClose={() => setOpen(false)} />}
   </span>;
 }
 
@@ -91,6 +94,9 @@ export function ParcelLensPage() {
 function ParcelTraceSearch({ user, owner, onExpired }) {
   const [saved] = useState(() => readTraceSession(owner));
   const [reference, setReference] = useState(saved.reference?.uploadId ? saved.reference : null);
+  const [preview, setPreview] = useState(null);
+  const previewUrl = preview?.url;
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
   const [source, setSource] = useState(() => PHOTO_OPTIONS.some(option => option.value === saved.source)
     ? saved.source : saved.status === 'COLLECTED' ? 'COLLECTION' : saved.status ? 'REGISTRATION' : 'ALL');
   const [openFilter, setOpenFilter] = useState(null);
@@ -180,6 +186,7 @@ function ParcelTraceSearch({ user, owner, onExpired }) {
   function changeReference(next) {
     if (reference?.uploadId && reference.uploadId !== next?.uploadId) void manageParcelTraceReference(reference.uploadId, 'DELETE').catch(() => {});
     setReference(next); setSearchOutcome(null); clearResults();
+    if (!next) setPreview(null);
   }
   function choosePhoto(event) {
     const file = event.target.files?.[0];
@@ -198,10 +205,20 @@ function ParcelTraceSearch({ user, owner, onExpired }) {
       return;
     }
     clearResults();
+    const localUrl = INSTANT_REFERENCE_PREVIEW ? URL.createObjectURL(file) : '';
+    if (localUrl) setPreview({ url: localUrl });
     void run('Uploading reference photo\u2026', async (signal, job) => {
-      const { id } = await uploadParcelTraceReference(file, { signal });
+      let id;
+      try {
+        ({ id } = await uploadParcelTraceReference(file, { signal }));
+      } finally {
+        if (localUrl && (!id || signal.aborted)) {
+          setPreview(current => current?.url === localUrl ? null : current);
+        }
+      }
       if (signal.aborted) return;
       changeReference({ uploadId: id });
+      if (localUrl) setPreview({ url: localUrl, uploadId: id });
       const latest = currentFilters.current;
       if (latest.range === 'CUSTOM' && !validDates(latest.from, latest.to)) {
         setError('Choose a valid start and end date to search.');
@@ -333,8 +350,9 @@ function ParcelTraceSearch({ user, owner, onExpired }) {
         addPhoto(event.dataTransfer.files[0]);
       }}>
       <input ref={uploadInput} type="file" aria-label="Upload parcel photo" accept="image/jpeg,image/png,image/webp" hidden disabled={Boolean(busy)} onChange={choosePhoto} />
-      {reference ? <div className="trace-upload-preview">
-        <Photo key={reference.uploadId} id={reference.uploadId} source="UPLOAD" label="Uploaded photo" onExpired={onExpired} />
+      {reference || preview ? <div className="trace-upload-preview">
+        <Photo key={previewUrl || reference.uploadId} id={preview ? preview.uploadId : reference?.uploadId} source="UPLOAD"
+          label="Uploaded photo" onExpired={onExpired} localUrl={previewUrl} />
         {!busy && <button className="trace-upload-remove" type="button"
           aria-label="Remove uploaded photo" title="Remove uploaded photo" onClick={() => {
             changeReference(null);
