@@ -15,7 +15,9 @@ function luminance(hex) {
 // Each courier has its own badge colour. The code stays white, as in the brand badges,
 // unless white would be hard to read on that colour (below 3:1, e.g. orange or yellow).
 export const courierBadgeStyle = courier => {
-  const color = courier?.badge_color || '#EF4444';
+  const baseColor = courier?.badge_color || '#EF4444';
+  const color = courierCode(courier) === 'SPX' && baseColor.toUpperCase() === '#F97316'
+    ? '#C2410C' : baseColor;
   const background = luminance(color);
   const onWhite = background === null ? Infinity : 1.05 / (background + 0.05);
   return { backgroundColor: color, color: onWhite >= 3 ? '#fff' : DARK_TEXT };
